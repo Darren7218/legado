@@ -127,16 +127,31 @@ class AudioPlayService : BaseService(),
     }
 
     private val useWakeLock = AppConfig.audioPlayUseWakeLock
-    private val wakeLock by lazy {
+    private val wakeLockDelegate = lazy {
         powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "legado:AudioPlayService")
             .apply {
                 this.setReferenceCounted(false)
             }
     }
-    private val wifiLock by lazy {
+    private val wakeLock by wakeLockDelegate
+    private val wifiLockDelegate = lazy {
         @Suppress("DEPRECATION")
         wifiManager?.createWifiLock(WIFI_MODE_FULL_HIGH_PERF, "legado:AudioPlayService")?.apply {
             setReferenceCounted(false)
+        }
+    }
+    private val wifiLock by wifiLockDelegate
+
+    private fun releaseLocksSafely() {
+        if (wakeLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                if (wakeLock.isHeld) wakeLock.release()
+            }
+        }
+        if (wifiLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                wifiLock?.takeIf { it.isHeld }?.release()
+            }
         }
     }
     private val mFocusRequest: AudioFocusRequestCompat by lazy {
@@ -262,8 +277,7 @@ class AudioPlayService : BaseService(),
         AudioPlay.upReadTime()
         defaultSharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            releaseLocksSafely()
         }
         isRun = false
         timeMinute = 0
@@ -275,14 +289,22 @@ class AudioPlayService : BaseService(),
         playerListener?.let(exoPlayer::removeListener)
         playerListener = null
         exoPlayer.release()
-        mediaSessionCompat.release()
-        unregisterReceiver(broadcastReceiver)
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        mediaSessionCompat.release()
+        broadcastReceiver?.let { receiver ->
+            kotlin.runCatching { unregisterReceiver(receiver) }
+        }
+        broadcastReceiver = null
         AudioPlay.status = Status.STOP
         postEvent(EventBus.AUDIO_STATE, Status.STOP)
         AudioPlay.unregisterService()
-        upNotificationJob?.invokeOnCompletion {
+        val notificationJob = upNotificationJob
+        if (notificationJob == null) {
             notificationManager.cancel(NotificationId.AudioPlayService)
+        } else {
+            notificationJob.invokeOnCompletion {
+                notificationManager.cancel(NotificationId.AudioPlayService)
+            }
         }
     }
 
@@ -372,8 +394,7 @@ class AudioPlayService : BaseService(),
      */
     private fun pause(abandonFocus: Boolean = true) {
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            releaseLocksSafely()
         }
         try {
             pause = true

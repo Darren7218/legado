@@ -831,36 +831,13 @@ object BookHelp {
         newChapterList: List<BookChapter>,
         oldChapterListSize: Int = 0,
         searchAllChapterNumbers: Boolean = false,
-    ): Int {
-        if (oldDurChapterIndex <= 0) return 0
-        if (newChapterList.isEmpty()) return oldDurChapterIndex
-        val oldChapterNum = getChapterNum(oldDurChapterName)
-        val newChapterSize = newChapterList.size
-        val durIndex =
-            if (oldChapterListSize == 0) oldDurChapterIndex
-            else (oldDurChapterIndex.toLong() * newChapterSize / oldChapterListSize).toInt()
-        val min = max(0, min(oldDurChapterIndex, durIndex) - 10)
-        val max = min(newChapterSize - 1, max(oldDurChapterIndex, durIndex) + 10)
-        findNearestChapterTitleIndex(
-            oldDurChapterName,
-            newChapterList,
-            min..max,
-            durIndex,
-        )?.let { return it }
-        if (searchAllChapterNumbers && oldChapterNum > 0) {
-            findNearestChapterNumberIndex(
-                newChapterList.map { getChapterNum(it.title) },
-                oldChapterNum,
-                durIndex,
-            )?.let { return it }
-        }
-        if (oldChapterNum > 0) {
-            for (i in min..max) {
-                if (getChapterNum(newChapterList[i].title) == oldChapterNum) return i
-            }
-        }
-        return min(max(0, newChapterList.size - 1), oldDurChapterIndex)
-    }
+    ): Int = resolveDurChapterIndex(
+        oldDurChapterIndex = oldDurChapterIndex,
+        oldDurChapterName = oldDurChapterName,
+        newChapterList = newChapterList,
+        oldChapterListSize = oldChapterListSize,
+        searchAllChapterNumbers = searchAllChapterNumbers,
+    )
 
     fun getDurChapter(
         oldBook: Book,
@@ -871,6 +848,43 @@ object BookHelp {
         }
     }
 
+}
+
+internal fun resolveDurChapterIndex(
+    oldDurChapterIndex: Int,
+    oldDurChapterName: String?,
+    newChapterList: List<BookChapter>,
+    oldChapterListSize: Int = 0,
+    searchAllChapterNumbers: Boolean = false,
+): Int {
+    if (oldDurChapterIndex <= 0) return 0
+    if (newChapterList.isEmpty()) return oldDurChapterIndex
+    val oldChapterNum = getChapterNum(oldDurChapterName)
+    val newChapterSize = newChapterList.size
+    val durIndex =
+        if (oldChapterListSize == 0) oldDurChapterIndex
+        else (oldDurChapterIndex.toLong() * newChapterSize / oldChapterListSize).toInt()
+    val min = max(0, min(oldDurChapterIndex, durIndex) - 10)
+    val max = min(newChapterSize - 1, max(oldDurChapterIndex, durIndex) + 10)
+    findNearestChapterTitleIndex(
+        oldDurChapterName,
+        newChapterList,
+        min..max,
+        durIndex,
+    )?.let { return it }
+    if (searchAllChapterNumbers && oldChapterNum > 0) {
+        findNearestChapterNumberIndex(
+            newChapterList.map { getChapterNum(it.title) },
+            oldChapterNum,
+            durIndex,
+        )?.let { return it }
+    }
+    if (oldChapterNum > 0) {
+        for (i in min..max) {
+            if (getChapterNum(newChapterList[i].title) == oldChapterNum) return i
+        }
+    }
+    return min(max(0, newChapterList.size - 1), oldDurChapterIndex)
 }
 
 internal fun matchChapterSource(

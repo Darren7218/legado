@@ -193,6 +193,37 @@ internal fun <T> replaceStagedExport(
     }
 }
 
+internal class ExportBookQueue<T> {
+    private val items = linkedMapOf<String, T>()
+
+    @Synchronized
+    fun enqueueIfAbsent(key: String, value: T): Boolean {
+        if (items.containsKey(key)) return false
+        items[key] = value
+        return true
+    }
+
+    @Synchronized
+    fun pollFirst(): Pair<String, T>? {
+        val iterator = items.entries.iterator()
+        if (!iterator.hasNext()) return null
+        val entry = iterator.next()
+        val pair = entry.key to entry.value
+        iterator.remove()
+        return pair
+    }
+
+    @Synchronized
+    fun size(): Int = items.size
+
+    @Synchronized
+    fun drainKeys(): List<String> {
+        val keys = items.keys.toList()
+        items.clear()
+        return keys
+    }
+}
+
 /**
  * 导出书籍服务
  */
@@ -211,7 +242,7 @@ class ExportBookService : BaseService() {
     )
 
     private val groupKey = "${appCtx.packageName}.exportBook"
-    private val waitExportBooks = linkedMapOf<String, ExportConfig>()
+    private val waitExportBooks = ExportBookQueue<ExportConfig>()
     private var exportJob: Job? = null
     private var notificationContentText = appCtx.getString(R.string.service_starting)
 
@@ -219,18 +250,24 @@ class ExportBookService : BaseService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             IntentAction.start -> kotlin.runCatching {
-                val bookUrl = intent.getStringExtra("bookUrl")!!
+                val bookUrl = intent.getStringExtra("bookUrl")?.takeIf { it.isNotBlank() }
+                    ?: throw NoStackTraceException("缺少书籍地址")
+                val exportPath = intent.getStringExtra("exportPath")?.takeIf { it.isNotBlank() }
+                    ?: throw NoStackTraceException("缺少导出路径")
+                val exportType = intent.getStringExtra("exportType")?.takeIf { it.isNotBlank() }
+                    ?: throw NoStackTraceException("缺少导出类型")
                 if (!exportProgress.contains(bookUrl)) {
                     val exportConfig = ExportConfig(
-                        path = intent.getStringExtra("exportPath")!!,
-                        type = intent.getStringExtra("exportType")!!,
+                        path = exportPath,
+                        type = exportType,
                         epubSize = intent.getIntExtra("epubSize", 1),
                         epubScope = intent.getStringExtra("epubScope")
                     )
-                    waitExportBooks[bookUrl] = exportConfig
-                    exportMsg[bookUrl] = getString(R.string.export_wait)
-                    postEvent(EventBus.EXPORT_BOOK, bookUrl)
-                    export()
+                    if (waitExportBooks.enqueueIfAbsent(bookUrl, exportConfig)) {
+                        exportMsg[bookUrl] = getString(R.string.export_wait)
+                        postEvent(EventBus.EXPORT_BOOK, bookUrl)
+                        export()
+                    }
                 }
             }.onFailure {
                 toastOnUi(it.localizedMessage)
@@ -245,10 +282,12 @@ class ExportBookService : BaseService() {
     }
 
     override fun onDestroy() {
+        exportJob?.cancel()
+        exportJob = null
         super.onDestroy()
         exportProgress.clear()
         exportMsg.clear()
-        waitExportBooks.keys.forEach {
+        waitExportBooks.drainKeys().forEach {
             postEvent(EventBus.EXPORT_BOOK, it)
         }
     }
@@ -291,14 +330,13 @@ class ExportBookService : BaseService() {
         }
         exportJob = lifecycleScope.launch(IO) {
             while (isActive) {
-                val (bookUrl, exportConfig) = waitExportBooks.entries.firstOrNull() ?: let {
+                val (bookUrl, exportConfig) = waitExportBooks.pollFirst() ?: let {
                     notificationContentText = "导出完成"
                     upExportNotification(true)
                     stopSelf()
                     return@launch
                 }
                 exportProgress[bookUrl] = 0
-                waitExportBooks.remove(bookUrl)
                 val book = appDb.bookDao.getBook(bookUrl)
                 try {
                     book ?: throw NoStackTraceException("获取${bookUrl}书籍出错")
@@ -306,7 +344,7 @@ class ExportBookService : BaseService() {
                     notificationContentText = getString(
                         R.string.export_book_notification_content,
                         book.name,
-                        waitExportBooks.size
+                        waitExportBooks.size()
                     )
                     upExportNotification()
                     when (exportConfig.type) {

@@ -18,6 +18,7 @@ import com.bumptech.glide.load.resource.bitmap.CenterCrop
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
+import io.legado.app.constant.BookType
 import io.legado.app.constant.PreferKey
 import io.legado.app.base.BaseActivity
 import io.legado.app.base.adapter.ItemViewHolder
@@ -28,9 +29,12 @@ import io.legado.app.data.entities.ReadRecordShow
 import io.legado.app.data.entities.ReadRecordAuthors
 import io.legado.app.databinding.ActivityReadRecordBinding
 import io.legado.app.databinding.ItemReadRecordDisplayBinding
+import io.legado.app.help.book.ReadRecordCoverCache
+import io.legado.app.help.book.addType
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
-import io.legado.app.help.book.ReadRecordCoverCache
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.lib.dialogs.alert
@@ -40,7 +44,6 @@ import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.applyTint
-import io.legado.app.utils.cnCompare
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatDrawable
@@ -77,7 +80,7 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
     private var dataJob: Job? = null
     private var booksByIdentity: Map<Pair<String, String>, Book> = emptyMap()
     private var sortMode
-        get() = LocalConfig.getInt("readRecordSort")
+        get() = LocalConfig.getInt("readRecordSort", READ_RECORD_SORT_LAST_READ)
         set(value) {
             LocalConfig.putInt("readRecordSort", value)
         }
@@ -98,39 +101,49 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_read_record, menu)
+        syncMenuState(menu)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        syncMenuState(menu)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+        syncMenuState(menu)
+        return super.onMenuOpened(featureId, menu)
+    }
+
+    private fun syncMenuState(menu: Menu) {
         menu.findItem(R.id.menu_enable_record)?.isChecked = AppConfig.enableReadRecord
         menu.findItem(R.id.menu_simple_layout)?.isChecked = AppConfig.readRecordSimpleLayout
         menu.findItem(R.id.menu_use_days)?.isChecked = AppConfig.readRecordUseDays
         menu.findItem(R.id.menu_show_seconds)?.isChecked = AppConfig.readRecordShowSeconds
         menu.findItem(R.id.menu_fixed_card)?.isChecked = AppConfig.readRecordFixedCard
         when (sortMode) {
-            1 -> menu.findItem(R.id.menu_sort_read_long)?.isChecked = true
-            2 -> menu.findItem(R.id.menu_sort_read_time)?.isChecked = true
+            READ_RECORD_SORT_DURATION -> menu.findItem(R.id.menu_sort_read_long)?.isChecked = true
+            READ_RECORD_SORT_LAST_READ -> menu.findItem(R.id.menu_sort_read_time)?.isChecked = true
             else -> menu.findItem(R.id.menu_sort_name)?.isChecked = true
         }
-        return super.onMenuOpened(featureId, menu)
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.menu_sort_name -> {
-                sortMode = 0
+                sortMode = READ_RECORD_SORT_NAME
                 item.isChecked = true
                 initData()
             }
 
             R.id.menu_sort_read_long -> {
-                sortMode = 1
+                sortMode = READ_RECORD_SORT_DURATION
                 item.isChecked = true
                 initData()
             }
 
             R.id.menu_sort_read_time -> {
-                sortMode = 2
+                sortMode = READ_RECORD_SORT_LAST_READ
                 item.isChecked = true
                 initData()
             }
@@ -209,16 +222,7 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
                 val all = appDb.readRecordDao.allShow
                 val filtered = if (searchKey.isNullOrBlank()) all
                     else appDb.readRecordDao.search(searchKey)
-                val sorted = filtered.let { records ->
-                    when (sortMode) {
-                        1 -> records.sortedByDescending { it.readTime }
-                        2 -> records.sortedByDescending { it.lastRead }
-                        else -> records.sortedWith { o1, o2 ->
-                            o1.bookName.cnCompare(o2.bookName).takeIf { it != 0 }
-                                ?: o1.displayAuthor.cnCompare(o2.displayAuthor)
-                        }
-                    }
-                }
+                val sorted = sortReadRecords(filtered, sortMode)
                 Triple(all, sorted, bookshelf)
             }
             booksByIdentity = books
@@ -304,7 +308,7 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
     inner class RecordAdapter(context: Context) :
         RecyclerAdapter<ReadRecordShow, ItemReadRecordDisplayBinding>(context) {
 
-        private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+        private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
         override fun getViewBinding(parent: ViewGroup): ItemReadRecordDisplayBinding {
             return ItemReadRecordDisplayBinding.inflate(inflater, parent, false)
@@ -338,10 +342,18 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
                 binding.enhanced.apply {
                     tvBookName.text = item.bookName
                     tvAuthor.text = author
-                    tvChapter.text = booksByIdentity[item.bookName to item.author]?.durChapterTitle
-                        ?.takeIf { it.isNotBlank() }
-                        ?: item.lastChapterTitle?.takeIf { it.isNotBlank() }
-                        ?: getString(R.string.read_record_no_chapter)
+                    val book = booksByIdentity[item.bookName to item.author]
+                    val shouldPreferSnapshotTitle =
+                        book != null && resolveReadRecordRestoreTarget(book, item) != null
+                    tvChapter.text = if (shouldPreferSnapshotTitle) {
+                        item.lastChapterTitle?.takeIf { it.isNotBlank() }
+                            ?: book.durChapterTitle?.takeIf { it.isNotBlank() }
+                            ?: getString(R.string.read_record_no_chapter)
+                    } else {
+                        book?.durChapterTitle?.takeIf { it.isNotBlank() }
+                            ?: item.lastChapterTitle?.takeIf { it.isNotBlank() }
+                            ?: getString(R.string.read_record_no_chapter)
+                    }
                     tvReadingTime.text = formatDuring(item.readTime, AppConfig.readRecordUseDays, AppConfig.readRecordShowSeconds)
                     tvLastReadTime.text = if (item.lastRead > 0) dateFormat.format(item.lastRead) else ""
                     loadCover(ivCover, item)
@@ -361,15 +373,102 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
                 root.setOnClickListener {
                     val item = getItemByLayoutPosition(holder.layoutPosition) ?: return@setOnClickListener
                     lifecycleScope.launch {
-                        val book = withContext(IO) {
-                            appDb.bookDao.findByName(item.bookName)
-                                .filter { it.author == item.author }
-                                .maxByOrNull { it.durChapterTime }
+                        val launchTarget = withContext(IO) {
+                            val physicalRecords =
+                                appDb.readRecordDao.getRecords(item.bookName, item.author)
+                            val candidateNames = readRecordCandidateNames(item, physicalRecords)
+                            val existingBook = if (candidateNames.isEmpty()) {
+                                null
+                            } else {
+                                findBookForReadRecord(
+                                    item = item,
+                                    physicalRecords = physicalRecords,
+                                    candidates = appDb.bookDao.findByName(*candidateNames.toTypedArray()),
+                                )
+                            }
+                            if (existingBook != null) {
+                                val restoreTarget =
+                                    resolveReadRecordRestoreTarget(existingBook, item)
+                                if (restoreTarget != null) {
+                                    val chapters =
+                                        appDb.bookChapterDao.getChapterList(existingBook.bookUrl)
+                                    val (resolvedIndex, resolvedPos) =
+                                        resolveChapterPositionFromReadRecord(restoreTarget, chapters)
+                                    existingBook.durChapterIndex = resolvedIndex
+                                    existingBook.durChapterPos = resolvedPos
+                                    existingBook.durChapterTitle =
+                                        chapters.getOrNull(resolvedIndex)?.title
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: restoreTarget.chapterTitle?.takeIf { it.isNotBlank() }
+                                            ?: existingBook.durChapterTitle
+                                    existingBook.update()
+                                    existingBook to ReadRecordRestoreTarget(
+                                        chapterIndex = resolvedIndex,
+                                        chapterPos = resolvedPos,
+                                        chapterTitle = restoreTarget.chapterTitle,
+                                    )
+                                } else {
+                                    existingBook to null
+                                }
+                            } else {
+                                val searchBook = resolveSearchBookIdentityCandidates(item, physicalRecords)
+                                    .asSequence()
+                                    .mapNotNull { (name, author) ->
+                                        if (author.isNotBlank()) {
+                                            appDb.searchBookDao.getFirstByNameAuthor(name, author)
+                                        } else {
+                                            appDb.searchBookDao.getFirstByName(name)
+                                        }
+                                    }
+                                    .firstOrNull()
+                                if (searchBook != null) {
+                                    val snapshotTarget =
+                                        if (item.lastChapterIndex >= 0 || !item.lastChapterTitle.isNullOrBlank()) {
+                                            ReadRecordRestoreTarget(
+                                                chapterIndex = item.lastChapterIndex.coerceAtLeast(0),
+                                                chapterPos = item.lastChapterPos.coerceAtLeast(0),
+                                                chapterTitle = item.lastChapterTitle,
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    val tempBook = searchBook.toBook().apply {
+                                        addType(BookType.notShelf)
+                                        snapshotTarget?.let { target ->
+                                            durChapterIndex = target.chapterIndex
+                                            durChapterPos = target.chapterPos
+                                            target.chapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                                                durChapterTitle = title
+                                            }
+                                        }
+                                    }
+                                    val resolvedTempBook = if (appDb.bookDao.insertIgnore(tempBook) == -1L) {
+                                        appDb.bookDao.getBook(tempBook.bookUrl) ?: tempBook
+                                    } else {
+                                        tempBook
+                                    }
+                                    resolvedTempBook to snapshotTarget
+                                } else {
+                                    null
+                                }
+                            }
                         }
-                        if (book == null) {
+                        if (launchTarget == null) {
                             SearchActivity.start(this@ReadRecordActivity, item.bookName)
                         } else {
-                            startActivityForBook(book)
+                            val (targetBook, restoreTarget) = launchTarget
+                            startActivityForBook(targetBook) {
+                                putExtra("inBookshelf", !targetBook.isNotShelf)
+                                if (restoreTarget != null) {
+                                    putExtra("chapterChanged", true)
+                                    putExtra(EXTRA_FROM_READ_RECORD, true)
+                                    putExtra("index", restoreTarget.chapterIndex)
+                                    putExtra("chapterPos", restoreTarget.chapterPos)
+                                    restoreTarget.chapterTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                                        putExtra(EXTRA_READ_RECORD_CHAPTER_TITLE, title)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

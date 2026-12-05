@@ -119,7 +119,8 @@ class PdfFile(var book: Book) : AutoCloseable {
         val descriptor = if (uri.isContentScheme()) {
             appCtx.contentResolver.openFileDescriptor(uri, "r")
         } else {
-            ParcelFileDescriptor.open(File(uri.path!!), ParcelFileDescriptor.MODE_READ_ONLY)
+            val path = uri.path?.takeIf { it.isNotBlank() } ?: return null
+            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
         } ?: return null
         return try {
             PdfRenderer(descriptor).also {
@@ -161,14 +162,17 @@ class PdfFile(var book: Book) : AutoCloseable {
      * @return
      */
     private fun openPdfPage(renderer: PdfRenderer, index: Int): Bitmap? {
-        if (index >= renderer.pageCount) {
+        if (index !in 0 until renderer.pageCount) {
             return null
         }
         return renderer.openPage(index).use { page ->
-            createBitmap(
-                SystemUtils.screenWidthPx,
-                (SystemUtils.screenWidthPx.toDouble() * page.height / page.width).toInt()
-            ).apply {
+            val targetWidth = SystemUtils.screenWidthPx.coerceAtLeast(1)
+            val targetHeight = computePdfPageBitmapHeight(
+                targetWidthPx = targetWidth,
+                pageWidth = page.width,
+                pageHeight = page.height,
+            ) ?: return null
+            createBitmap(targetWidth, targetHeight).apply {
                 this.eraseColor(Color.WHITE)
                 page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             }
@@ -197,20 +201,17 @@ class PdfFile(var book: Book) : AutoCloseable {
 
 
     private fun getImage(href: String): InputStream? {
-        if (pdfRenderer == null) {
-            return null
-        }
+        val renderer = pdfRenderer ?: return null
         return try {
             val index = href.toInt()
-            val bitmap = openPdfPage(pdfRenderer!!, index)
-            if (bitmap != null) {
+            val bitmap = openPdfPage(renderer, index) ?: return null
+            try {
                 BitmapUtils.toInputStream(bitmap)
-            } else {
-                null
+            } finally {
+                bitmap.recycle()
             }
-
         } catch (_: Exception) {
-            return null
+            null
         }
     }
 
@@ -236,15 +237,24 @@ class PdfFile(var book: Book) : AutoCloseable {
     private fun upBookCover(fastCheck: Boolean = false) {
         try {
             pdfRenderer?.let { renderer ->
-                if (book.coverUrl.isNullOrEmpty()) {
-                    book.coverUrl = LocalBook.getCoverPath(book)
-                }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
+                val coverPath = book.coverUrl?.takeIf { it.isNotBlank() }
+                    ?: LocalBook.getCoverPath(book).also { book.coverUrl = it }
+                if (fastCheck && File(coverPath).exists()) {
                     return
                 }
-                FileOutputStream(FileUtils.createFileIfNotExist(book.coverUrl!!)).use { out ->
-                    openPdfPage(renderer, 0)?.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                    out.flush()
+                val bitmap = openPdfPage(renderer, 0) ?: return
+                val coverFile = FileUtils.createFileIfNotExist(coverPath)
+                val saved = try {
+                    FileOutputStream(coverFile).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out).also { ok ->
+                            if (ok) out.flush()
+                        }
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+                if (!saved) {
+                    coverFile.delete()
                 }
             }
         } catch (e: Exception) {
@@ -269,4 +279,13 @@ class PdfFile(var book: Book) : AutoCloseable {
     override fun close() {
         closePdf()
     }
+}
+
+internal fun computePdfPageBitmapHeight(
+    targetWidthPx: Int,
+    pageWidth: Int,
+    pageHeight: Int,
+): Int? {
+    if (targetWidthPx <= 0 || pageWidth <= 0 || pageHeight <= 0) return null
+    return (targetWidthPx.toDouble() * pageHeight / pageWidth).toInt().coerceAtLeast(1)
 }

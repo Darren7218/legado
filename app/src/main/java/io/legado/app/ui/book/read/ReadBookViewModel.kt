@@ -37,6 +37,9 @@ import io.legado.app.model.SourceCallBack
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.BaseReadAloudService
+import io.legado.app.ui.about.ReadRecordRestoreTarget
+import io.legado.app.ui.about.extractReadRecordRestoreTarget
+import io.legado.app.ui.about.resolveChapterPositionFromReadRecord
 import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.searchContent.SearchResult
 import io.legado.app.ui.book.searchContent.ContentSearchAnchorException
@@ -104,17 +107,19 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     fun initData(intent: Intent, success: (() -> Unit)? = null) {
         execute {
             ReadBook.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
+            val readRecordTarget = extractReadRecordRestoreTarget(intent)
             val hasHighlightTarget =
                 intent.hasExtra(TocActivityResult.EXTRA_HIGHLIGHT_LAYOUT_TITLE_LENGTH)
             ReadBook.chapterChanged =
-                intent.getBooleanExtra("chapterChanged", false) || hasHighlightTarget
+                intent.getBooleanExtra("chapterChanged", false) || hasHighlightTarget ||
+                    readRecordTarget != null
             val bookUrl = intent.getStringExtra("bookUrl")
             val book = when {
                 bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
                 else -> appDb.bookDao.getBook(bookUrl)
             } ?: ReadBook.book
             when {
-                book != null -> initBook(book)
+                book != null -> initBook(book, readRecordTarget)
                 else -> {
                     ReadBook.upMsg(context.getString(R.string.no_book))
                     AppLog.put("未找到书籍\nbookUrl:$bookUrl")
@@ -147,7 +152,10 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private suspend fun initBook(book: Book) {
+    private suspend fun initBook(
+        book: Book,
+        readRecordTarget: ReadRecordRestoreTarget? = null,
+    ) {
         val isSameBook = ReadBook.book?.bookUrl == book.bookUrl
         if (isSameBook) {
             ReadBook.upData(book)
@@ -163,6 +171,22 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         }
         if ((ReadBook.chapterSize == 0 || book.isLocalModified()) && !loadChapterListAwait(book)) {
             return
+        }
+        if (readRecordTarget != null) {
+            val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            val (resolvedIndex, resolvedPos) =
+                resolveChapterPositionFromReadRecord(readRecordTarget, chapters)
+            book.durChapterIndex = resolvedIndex
+            book.durChapterPos = resolvedPos
+            chapters.getOrNull(resolvedIndex)?.title?.takeIf { it.isNotBlank() }?.let {
+                book.durChapterTitle = it
+            }
+            ReadBook.durChapterIndex = resolvedIndex
+            ReadBook.durChapterPos = resolvedPos
+            book.update()
+            if (isSameBook) {
+                ReadBook.clearTextChapter()
+            }
         }
         ReadBook.upMsg(null)
         if (!isSameBook) {

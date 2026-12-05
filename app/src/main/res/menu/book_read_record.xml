@@ -17,7 +17,6 @@
 
                 <item
                     android:id="@+id/menu_sort_name"
-                    android:checked="true"
                     android:title="@string/sort_by_name" />
 
                 <item
@@ -27,6 +26,7 @@
 
                 <item
                     android:id="@+id/menu_sort_read_time"
+                    android:checked="true"
                     android:title="@string/last_read_time_sort"
                     app:showAsAction="never" />
 

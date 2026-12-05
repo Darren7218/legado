@@ -27,6 +27,9 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.ReadManga
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.ui.about.ReadRecordRestoreTarget
+import io.legado.app.ui.about.extractReadRecordRestoreTarget
+import io.legado.app.ui.about.resolveChapterPositionFromReadRecord
 import io.legado.app.utils.ACache
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.createFileIfNotExist
@@ -56,14 +59,16 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     fun initData(intent: Intent, success: (() -> Unit)? = null) {
         execute {
             ReadManga.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            ReadManga.chapterChanged = intent.getBooleanExtra("chapterChanged", false)
+            val readRecordTarget = extractReadRecordRestoreTarget(intent)
+            ReadManga.chapterChanged =
+                intent.getBooleanExtra("chapterChanged", false) || readRecordTarget != null
             val bookUrl = intent.getStringExtra("bookUrl")
             val book = when {
                 bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
                 else -> appDb.bookDao.getBook(bookUrl)
             } ?: ReadManga.book
             when {
-                book != null -> initManga(book)
+                book != null -> initManga(book, readRecordTarget)
                 else -> {
                     ReadManga.loadFail(context.getString(R.string.no_book), false)
                     AppLog.put("未找到漫画书籍\nbookUrl:$bookUrl")
@@ -79,7 +84,10 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
         }
     }
 
-    private suspend fun initManga(book: Book) {
+    private suspend fun initManga(
+        book: Book,
+        readRecordTarget: ReadRecordRestoreTarget? = null,
+    ) {
         val isSameBook = ReadManga.book?.bookUrl == book.bookUrl
         if (isSameBook) {
             ReadManga.upData(book)
@@ -98,8 +106,22 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
             return
         }
 
+        if (readRecordTarget != null) {
+            val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+            val (resolvedIndex, resolvedPos) =
+                resolveChapterPositionFromReadRecord(readRecordTarget, chapters)
+            book.durChapterIndex = resolvedIndex
+            book.durChapterPos = resolvedPos
+            chapters.getOrNull(resolvedIndex)?.title?.takeIf { it.isNotBlank() }?.let {
+                book.durChapterTitle = it
+            }
+            ReadManga.durChapterIndex = resolvedIndex
+            ReadManga.durChapterPos = resolvedPos
+            book.update()
+        }
+
         //开始加载内容
-        if (!isSameBook) {
+        if (!isSameBook || readRecordTarget != null) {
             ReadManga.loadContent()
         } else {
             ReadManga.loadOrUpContent()

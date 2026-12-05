@@ -159,6 +159,25 @@ internal fun buildHttpTtsCacheFileName(
     return "${chapterKey}_$audioKey"
 }
 
+internal data class HttpTtsProgressLoop(
+    val startCharIndex: Int,
+    val stepDelayMs: Long,
+)
+
+internal fun computeHttpTtsProgressLoop(
+    durationMs: Long,
+    currentPositionMs: Long,
+    textLength: Int,
+): HttpTtsProgressLoop? {
+    if (durationMs <= 0L || textLength <= 0) return null
+    val clampedPosition = currentPositionMs.coerceIn(0L, durationMs)
+    val start = ((textLength.toLong() * clampedPosition) / durationMs)
+        .toInt()
+        .coerceIn(0, textLength)
+    val stepDelayMs = (durationMs / textLength).coerceAtLeast(1L)
+    return HttpTtsProgressLoop(startCharIndex = start, stepDelayMs = stepDelayMs)
+}
+
 /**
  * 在线朗读
  */
@@ -275,7 +294,10 @@ class HttpReadAloudService : BaseReadAloudService(),
             paragraphFinished(nowSpeak)
             return
         }
-        readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
+        val currentText = contentList.getOrNull(nowSpeak)
+        if (currentText != null) {
+            readAloudNumber += (currentText.length + 1 - paragraphStartPos).coerceAtLeast(0)
+        }
         paragraphStartPos = 0
         if (nowSpeak < contentList.lastIndex) {
             nowSpeak++
@@ -975,24 +997,21 @@ class HttpReadAloudService : BaseReadAloudService(),
         val textChapter = textChapter ?: return
         playIndexJob = lifecycleScope.launch {
             upTtsProgress(readAloudNumber)
-            if (exoPlayer.duration <= 0) {
-                return@launch
-            }
-            val speakTextLength = contentList[nowSpeak].length
-            if (speakTextLength <= 0) {
-                return@launch
-            }
-            val sleep = exoPlayer.duration / speakTextLength
-            val start = speakTextLength * exoPlayer.currentPosition / exoPlayer.duration
-            for (i in start..contentList[nowSpeak].length) {
+            val speakText = contentList.getOrNull(nowSpeak) ?: return@launch
+            val loop = computeHttpTtsProgressLoop(
+                durationMs = exoPlayer.duration,
+                currentPositionMs = exoPlayer.currentPosition,
+                textLength = speakText.length,
+            ) ?: return@launch
+            for (i in loop.startCharIndex..speakText.length) {
                 if (pageIndex + 1 < textChapter.pageSize
                     && readAloudNumber + i > textChapter.getReadLength(pageIndex + 1)
                 ) {
                     pageIndex++
                     ReadBook.moveToNextPage(syncReadAloudFollow = true)
-                    upTtsProgress(readAloudNumber + i.toInt())
+                    upTtsProgress(readAloudNumber + i)
                 }
-                delay(sleep)
+                delay(loop.stepDelayMs)
             }
         }
     }
@@ -1107,8 +1126,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (AppConfig.streamReadAloudAudio) {
             return
         }
-        val mediaItem = exoPlayer.currentMediaItem ?: return
-        val filePath = mediaItem.localConfiguration!!.uri.path!!
+        val filePath = exoPlayer.currentMediaItem?.localConfiguration?.uri?.path ?: return
         File(filePath).delete()
     }
 

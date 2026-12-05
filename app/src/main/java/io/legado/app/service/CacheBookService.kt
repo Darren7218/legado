@@ -30,6 +30,27 @@ import splitties.systemservices.notificationManager
 import java.util.concurrent.Executors
 import kotlin.math.min
 
+internal fun normalizeServiceThreadCount(
+    requested: Int,
+    maxThreads: Int = AppConst.MAX_THREAD,
+): Int = requested.coerceIn(1, maxThreads.coerceAtLeast(1))
+
+internal fun resolveCacheChapterRange(
+    start: Int,
+    end: Int,
+    lastChapterIndex: Int,
+): IntRange? {
+    if (lastChapterIndex < 0) return null
+    val normalizedStart = start.coerceIn(0, lastChapterIndex)
+    val normalizedEnd = if (end < 0) {
+        lastChapterIndex
+    } else {
+        min(end, lastChapterIndex)
+    }
+    if (normalizedEnd < normalizedStart) return null
+    return normalizedStart..normalizedEnd
+}
+
 /**
  * 缓存书籍服务
  */
@@ -40,9 +61,9 @@ class CacheBookService : BaseService() {
             private set
     }
 
-    private val threadCount = AppConfig.threadCount
+    private val threadCount = normalizeServiceThreadCount(AppConfig.threadCount)
     private var cachePool =
-        Executors.newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
+        Executors.newFixedThreadPool(threadCount).asCoroutineDispatcher()
     private var downloadJob: Job? = null
     private var notificationContent = appCtx.getString(R.string.service_starting)
     private var mutex = Mutex()
@@ -92,9 +113,11 @@ class CacheBookService : BaseService() {
 
     override fun onDestroy() {
         isRun = false
-        cachePool.close()
+        downloadJob?.cancel()
+        downloadJob = null
         CacheBook.close()
         super.onDestroy()
+        kotlin.runCatching { cachePool.close() }
         postEvent(EventBus.UP_DOWNLOAD, "")
     }
 
@@ -133,17 +156,19 @@ class CacheBookService : BaseService() {
                     appDb.bookDao.updatePreservingReadConfig(book)
                 }
             }
-            val end2 = if (end < 0) {
-                book.lastChapterIndex
-            } else {
-                min(end, book.lastChapterIndex)
+            val range = resolveCacheChapterRange(start, end, book.lastChapterIndex)
+            if (range == null) {
+                removeDownload(bookUrl)
+                return@execute
             }
-            cacheBook.addDownload(start, end2)
+            cacheBook.addDownload(range.first, range.last)
             notificationContent = CacheBook.downloadSummary
             upCacheBookNotification()
         }.onFinally {
-            if (downloadJob == null) {
+            if (downloadJob?.isActive != true && CacheBook.isRun) {
                 download()
+            } else if (!CacheBook.isRun && CacheBook.cacheBookMap.isEmpty()) {
+                stopSelf()
             }
         }
     }
@@ -151,7 +176,7 @@ class CacheBookService : BaseService() {
     private fun removeDownload(bookUrl: String?) {
         CacheBook.cacheBookMap[bookUrl]?.stop()
         postEvent(EventBus.UP_DOWNLOAD, "")
-        if (downloadJob == null && CacheBook.isRun) {
+        if (downloadJob?.isActive != true && CacheBook.isRun) {
             download()
             return
         }
@@ -162,9 +187,17 @@ class CacheBookService : BaseService() {
 
     private fun download() {
         downloadJob?.cancel()
-        downloadJob = lifecycleScope.launch(cachePool) {
+        val job = lifecycleScope.launch(cachePool) {
             CacheBook.startProcessJob(cachePool)
-            stopSelf()
+        }
+        downloadJob = job
+        job.invokeOnCompletion {
+            if (downloadJob === job) {
+                downloadJob = null
+            }
+            if (isRun && !CacheBook.isRun && CacheBook.cacheBookMap.isEmpty()) {
+                stopSelf()
+            }
         }
     }
 

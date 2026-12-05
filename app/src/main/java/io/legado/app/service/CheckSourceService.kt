@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -53,7 +54,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.util.concurrent.Executors
-import kotlin.math.min
 
 internal fun parseCheckSourceEndpoint(domain: String): Pair<String, Int>? {
     val rawUrl = domain.substringBefore('#')
@@ -77,9 +77,9 @@ class CheckSourceService : BaseService() {
         val message: String,
     )
 
-    private var threadCount = AppConfig.threadCount
+    private var threadCount = normalizeServiceThreadCount(AppConfig.threadCount)
     private var searchCoroutine =
-        Executors.newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
+        Executors.newFixedThreadPool(threadCount).asCoroutineDispatcher()
     private var notificationMsg = appCtx.getString(R.string.service_starting)
     private var checkJob: Job? = null
     private var checkSessionId: Long? = null
@@ -309,9 +309,21 @@ class CheckSourceService : BaseService() {
         return kotlin.runCatching {
             withTimeout(2000) {
                 val (host, port) = endpoint
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(host, port), 1600)
-                    true
+                val socket = Socket()
+                val job = currentCoroutineContext()[Job]
+                val cancelHandle = job?.invokeOnCompletion {
+                    kotlin.runCatching { socket.close() }
+                }
+                try {
+                    runInterruptible {
+                        socket.use {
+                            it.connect(InetSocketAddress(host, port), 1600)
+                            true
+                        }
+                    }
+                } finally {
+                    cancelHandle?.dispose()
+                    kotlin.runCatching { socket.close() }
                 }
             }
         }.getOrDefault(false)

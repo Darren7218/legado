@@ -24,6 +24,9 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.AudioPlay
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.AudioPlayService
+import io.legado.app.ui.about.ReadRecordRestoreTarget
+import io.legado.app.ui.about.extractReadRecordRestoreTarget
+import io.legado.app.ui.about.resolveChapterPositionFromReadRecord
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.sync.Semaphore
@@ -37,6 +40,7 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
 
     fun initData(intent: Intent, success: () -> Unit, error: () -> Unit) {
         val requestedBookUrl = intent.getStringExtra("bookUrl")
+        val readRecordTarget = extractReadRecordRestoreTarget(intent)
         val cachedBook = AudioPlay.book
         val cachedInBookshelf = AudioPlay.inBookshelf
         initTask?.cancel()
@@ -73,7 +77,11 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
                 requestedBookUrl.isNullOrBlank() -> cachedInBookshelf
                 else -> !(databaseBook ?: targetBook).isNotShelf
             }
-            initBook(targetBook)
+            val initialized = initBook(targetBook)
+            if (initialized && readRecordTarget != null) {
+                applyReadRecordRestoreTarget(targetBook, readRecordTarget)
+            }
+            initialized
         }.onSuccess { initialized ->
             when (initialized) {
                 true -> {
@@ -115,6 +123,23 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
             return false
         }
         return AudioPlay.chapterSize > 0
+    }
+
+    private fun applyReadRecordRestoreTarget(
+        book: Book,
+        readRecordTarget: ReadRecordRestoreTarget,
+    ) {
+        val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+        val (resolvedIndex, resolvedPos) =
+            resolveChapterPositionFromReadRecord(readRecordTarget, chapters)
+        book.durChapterIndex = resolvedIndex
+        book.durChapterPos = resolvedPos
+        chapters.getOrNull(resolvedIndex)?.title?.takeIf { it.isNotBlank() }?.let {
+            book.durChapterTitle = it
+        }
+        AudioPlay.durChapterIndex = resolvedIndex
+        AudioPlay.durChapterPos = resolvedPos
+        book.update()
     }
 
     private suspend fun loadBookInfo(book: Book): Boolean {

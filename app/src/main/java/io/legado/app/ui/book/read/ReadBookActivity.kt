@@ -786,6 +786,9 @@ class ReadBookActivity : BaseReadBookActivity(),
         backupJob?.cancel()
         binding.readView.updateScrollReadPosition()
         ReadBook.saveRead()
+        if (viewModel.isInitFinish) {
+            ReadBook.upReadTime()
+        }
         ReadBook.cancelPreDownloadTask()
         unregisterReceiver(timeBatteryReceiver)
         upSystemUiVisibility()

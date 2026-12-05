@@ -18,6 +18,8 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.replaceBookAfterSourceChange
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.ReadRecordAuthors
+import io.legado.app.data.entities.ReadRecordShow
 import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
@@ -42,6 +44,8 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.model.SourceCallBack
+import io.legado.app.ui.about.ReadRecordRestoreTarget
+import io.legado.app.ui.about.resolveChapterPositionFromReadRecord
 import io.legado.app.ui.login.SourceLoginJsExtensions
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.UrlUtil
@@ -167,6 +171,8 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             } else {
                 val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)
                 if (chapterList.isNotEmpty()) {
+                    restoreProgressFromReadRecordIfNeeded(book, chapterList)
+                    bookData.postValue(book)
                     chapterListData.postValue(chapterList)
                 } else {
                     loadChapter(book, isFromBookInfo = true)
@@ -293,6 +299,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         if (book.isLocal) {
             execute(scope) {
                 LocalBook.getChapterList(book).let {
+                    restoreProgressFromReadRecordIfNeeded(book, it)
                     book.update()
                     appDb.bookChapterDao.delByBook(book.bookUrl)
                     appDb.bookChapterDao.insert(*it.toTypedArray())
@@ -330,6 +337,8 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                         appDb.bookChapterDao.delByBook(oldBook.bookUrl)
                         appDb.bookChapterDao.insert(*it.toTypedArray())
                         ReadBook.onChapterListUpdated(book)
+                    } else {
+                        restoreProgressFromReadRecordIfNeeded(book, it)
                     }
                     bookData.postValue(book)
                     chapterListData.postValue(it)
@@ -633,6 +642,43 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }.onError {
             AppLog.put("${source.bookSourceName}: ${it.localizedMessage}", it)
             context.toastOnUi("$name click error\n${it.localizedMessage}")
+        }
+    }
+
+    private fun restoreProgressFromReadRecordIfNeeded(
+        book: Book,
+        chapters: List<BookChapter>,
+    ) {
+        if (inBookshelf || book.durChapterIndex != 0 || book.durChapterPos != 0 || chapters.isEmpty()) {
+            return
+        }
+        val matches = appDb.readRecordDao.search(book.name)
+        val match = matches.filter {
+            it.bookName == book.name && it.author == book.author
+        }.maxByOrNull { it.lastRead }
+            ?: matches.filter {
+                it.bookName == book.name && (
+                    it.author.isBlank() ||
+                        (it.hasCombinedAuthors && book.author in ReadRecordAuthors.decode(it.author))
+                    )
+            }.maxByOrNull { it.lastRead }
+            ?: return
+        if (match.lastChapterIndex <= 0 &&
+            match.lastChapterPos <= 0 &&
+            match.lastChapterTitle.isNullOrBlank()
+        ) {
+            return
+        }
+        val target = ReadRecordRestoreTarget(
+            chapterIndex = match.lastChapterIndex.coerceAtLeast(0),
+            chapterPos = match.lastChapterPos.coerceAtLeast(0),
+            chapterTitle = match.lastChapterTitle,
+        )
+        val (resolvedIndex, resolvedPos) = resolveChapterPositionFromReadRecord(target, chapters)
+        book.durChapterIndex = resolvedIndex
+        book.durChapterPos = resolvedPos
+        chapters.getOrNull(resolvedIndex)?.title?.takeIf { it.isNotBlank() }?.let {
+            book.durChapterTitle = it
         }
     }
 

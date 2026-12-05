@@ -80,13 +80,13 @@ class UmdFile(var book: Book) {
     private fun upBookCover(fastCheck: Boolean = false) {
         try {
             umdBook?.let {
-                if (book.coverUrl.isNullOrEmpty()) {
-                    book.coverUrl = LocalBook.getCoverPath(book)
-                }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
+                val coverPath = book.coverUrl?.takeIf { path -> path.isNotBlank() }
+                    ?: LocalBook.getCoverPath(book).also { path -> book.coverUrl = path }
+                if (fastCheck && File(coverPath).exists()) {
                     return
                 }
-                FileUtils.writeBytes(book.coverUrl!!, it.cover.coverData)
+                val coverData = it.cover?.coverData?.takeIf { data -> data.isNotEmpty() } ?: return@let
+                FileUtils.writeBytes(coverPath, coverData)
             }
         } catch (e: Exception) {
             e.printOnDebug()
@@ -94,12 +94,13 @@ class UmdFile(var book: Book) {
     }
 
     private fun upBookInfo() {
-        if (umdBook == null) {
+        val umd = umdBook
+        if (umd == null) {
             uFile = null
             book.intro = "书籍导入异常"
         } else {
             upBookCover()
-            val hd = umdBook!!.header
+            val hd = umd.header
             book.name = hd.title
             book.author = hd.author
             book.kind = hd.bookType
@@ -112,8 +113,9 @@ class UmdFile(var book: Book) {
 
     private fun getChapterList(): ArrayList<BookChapter> {
         val chapterList = ArrayList<BookChapter>()
-        umdBook?.chapters?.titles?.forEachIndexed { index, _ ->
-            val title = umdBook!!.chapters.getTitle(index)
+        val chapters = umdBook?.chapters ?: return chapterList
+        chapters.titles?.forEachIndexed { index, _ ->
+            val title = chapters.getTitle(index)
             val chapter = BookChapter()
             chapter.title = title
             chapter.index = index

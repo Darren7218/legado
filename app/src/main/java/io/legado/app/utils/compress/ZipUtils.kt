@@ -25,13 +25,8 @@ object ZipUtils {
 
     fun gzipByteArray(byteArray: ByteArray): ByteArray {
         val byteOut = ByteArrayOutputStream()
-        val zip = GZIPOutputStream(byteOut)
-        return zip.use {
-            it.write(byteArray)
-            byteOut.use {
-                byteOut.toByteArray()
-            }
-        }
+        GZIPOutputStream(byteOut).use { it.write(byteArray) }
+        return byteOut.toByteArray()
     }
 
     fun zipByteArray(byteArray: ByteArray, fileName: String): ByteArray {
@@ -80,7 +75,8 @@ object ZipUtils {
         if (srcFilePaths == null || zipFilePath == null) return@withContext false
         ZipOutputStream(FileOutputStream(zipFilePath)).use {
             for (srcFile in srcFilePaths) {
-                if (!zipFile(getFileByPath(srcFile)!!, "", it, comment))
+                val file = getFileByPath(srcFile) ?: return@withContext false
+                if (!zipFile(file, "", it, comment))
                     return@withContext false
             }
             return@withContext true
@@ -285,7 +281,7 @@ object ZipUtils {
                 continue
             }
             val fileName = entry.name
-            if (filter != null && filter.invoke(fileName))
+            if (filter == null || filter.invoke(fileName))
                 fileNames.add(fileName)
         }
         return fileNames
@@ -314,18 +310,18 @@ object ZipUtils {
     fun getFilesPath(zipFile: File?): List<String>? {
         if (zipFile == null) return null
         val paths = ArrayList<String>()
-        val zip = ZipFile(zipFile)
-        val entries = zip.entries()
-        while (entries.hasMoreElements()) {
-            val entryName = (entries.nextElement() as ZipEntry).name
-            if (entryName.contains("../")) {
-                DebugLog.e(javaClass.name, "entryName: $entryName is dangerous!")
-                paths.add(entryName)
-            } else {
-                paths.add(entryName)
+        ZipFile(zipFile).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entryName = (entries.nextElement() as ZipEntry).name
+                if (entryName.contains("../")) {
+                    DebugLog.e(javaClass.name, "entryName: $entryName is dangerous!")
+                    paths.add(entryName)
+                } else {
+                    paths.add(entryName)
+                }
             }
         }
-        zip.close()
         return paths
     }
 
@@ -352,13 +348,13 @@ object ZipUtils {
     fun getComments(zipFile: File?): List<String>? {
         if (zipFile == null) return null
         val comments = ArrayList<String>()
-        val zip = ZipFile(zipFile)
-        val entries = zip.entries()
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement() as ZipEntry
-            comments.add(entry.comment)
+        ZipFile(zipFile).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement() as ZipEntry
+                comments.add(entry.comment.orEmpty())
+            }
         }
-        zip.close()
         return comments
     }
 

@@ -100,7 +100,7 @@ class MobiFile(var book: Book) : AutoCloseable {
         return when (val book = mobiBook) {
             is KF8Book -> getChapterListKF8(book)
             is KF6Book -> getChapterListKF6(book)
-            else -> error("impossible condition")
+            else -> arrayListOf()
         }
     }
 
@@ -190,7 +190,7 @@ class MobiFile(var book: Book) : AutoCloseable {
         return when (val book = mobiBook) {
             is KF8Book -> getContentKF8(book, chapter)
             is KF6Book -> getContentKF6(book, chapter)
-            else -> error("impossible condition")
+            else -> null
         }
     }
 
@@ -268,7 +268,7 @@ class MobiFile(var book: Book) : AutoCloseable {
         return when (val book = mobiBook) {
             is KF8Book -> getImageKF8(book, href)
             is KF6Book -> getImageKF6(book, href)
-            else -> error("impossible condition")
+            else -> null
         }
     }
 
@@ -283,18 +283,25 @@ class MobiFile(var book: Book) : AutoCloseable {
     private fun upBookCover(fastCheck: Boolean = false) {
         try {
             mobiBook?.let {
-                if (book.coverUrl.isNullOrEmpty()) {
-                    book.coverUrl = LocalBook.getCoverPath(book)
-                }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
+                val coverPath = book.coverUrl?.takeIf { path -> path.isNotBlank() }
+                    ?: LocalBook.getCoverPath(book).also { path -> book.coverUrl = path }
+                if (fastCheck && File(coverPath).exists()) {
                     return
                 }
                 it.getCover()?.let { bytes ->
-                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    val file = FileUtils.createFileIfNotExist(book.coverUrl!!)
-                    FileOutputStream(file).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                        out.flush()
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@let
+                    val file = FileUtils.createFileIfNotExist(coverPath)
+                    val saved = try {
+                        FileOutputStream(file).use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out).also { ok ->
+                                if (ok) out.flush()
+                            }
+                        }
+                    } finally {
+                        bitmap.recycle()
+                    }
+                    if (!saved) {
+                        file.delete()
                     }
                 }
             }
