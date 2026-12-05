@@ -164,15 +164,18 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
         }
     }
 
-    fun importBookshelf(str: String, groupId: Long) {
+    fun importBookshelf(str: String, groupId: Long, depth: Int = 0) {
         execute {
             val text = str.trim()
             when {
                 text.isAbsUrl() -> {
+                    if (depth >= 1) {
+                        throw NoStackTraceException("格式不对")
+                    }
                     okHttpClient.newCallResponseBody {
                         url(text)
                     }.decompressed().text().let {
-                        importBookshelf(it, groupId)
+                        importBookshelf(it, groupId, depth + 1)
                     }
                 }
 

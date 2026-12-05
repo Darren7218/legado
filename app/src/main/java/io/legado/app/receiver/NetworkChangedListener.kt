@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.os.Build
+import androidx.core.content.ContextCompat
 import splitties.systemservices.connectivityManager
 
 /**
@@ -22,9 +23,12 @@ class NetworkChangedListener(
 
     var onNetworkChanged: (() -> Unit)? = null
 
+    @Volatile
+    private var registered = false
+
     private val receiver: NetworkChangedReceiver? by lazy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            NetworkChangedReceiver()
+            return@lazy NetworkChangedReceiver()
         }
         return@lazy null
     }
@@ -54,25 +58,39 @@ class NetworkChangedListener(
 
     @SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag")
     fun register() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            networkCallback?.let {
-                connectivityManager.registerDefaultNetworkCallback(it)
-            }
-        } else {
-            receiver?.let {
-                context.registerReceiver(it, it.filter)
+        if (registered) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                networkCallback?.let {
+                    connectivityManager.registerDefaultNetworkCallback(it)
+                    registered = true
+                }
+            } else {
+                receiver?.let {
+                    ContextCompat.registerReceiver(
+                        context,
+                        it,
+                        it.filter,
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                    registered = true
+                }
             }
         }
     }
 
     fun unRegister() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            networkCallback?.let {
-                connectivityManager.unregisterNetworkCallback(it)
-            }
-        } else {
-            receiver?.let {
-                context.unregisterReceiver(it)
+        if (!registered) return
+        registered = false
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                networkCallback?.let {
+                    connectivityManager.unregisterNetworkCallback(it)
+                }
+            } else {
+                receiver?.let {
+                    context.unregisterReceiver(it)
+                }
             }
         }
     }

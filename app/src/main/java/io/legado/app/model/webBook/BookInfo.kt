@@ -59,7 +59,9 @@ object BookInfo {
             if (it.isNotBlank()) {
                 currentCoroutineContext().ensureActive()
                 Debug.log(bookSource.bookSourceUrl, "≡执行详情页初始化规则")
-                analyzeRule.setContent(analyzeRule.getElement(it))
+                val initElement = analyzeRule.getElement(it)
+                    ?: throw NoStackTraceException("初始化规则结果为空")
+                analyzeRule.setContent(initElement)
             }
         }
         val mCanReName = canReName && !infoRule.canReName.isNullOrBlank()

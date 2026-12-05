@@ -1,6 +1,6 @@
 package io.legado.app.service
 
-import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
@@ -28,6 +28,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -80,11 +81,16 @@ class VideoPlayService : BaseService() {
     private val floatingView by lazy {
         LayoutInflater.from(this).inflate(R.layout.floating_video_player, FrameLayout(this), false)
     }
-    private val playerView by lazy { floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView) }
+    private var playerInitialized = false
+    private val playerView by lazy {
+        playerInitialized = true
+        floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView)
+    }
     private var isNew = true
     private var mediaNotificationReady = false
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
+    private var edgeObjectAnimator: ValueAnimator? = null
     private var cover: Bitmap =
         BitmapFactory.decodeResource(appCtx.resources, R.drawable.icon_read_book)
     private var upPlayProgressJob: Job? = null
@@ -117,6 +123,7 @@ class VideoPlayService : BaseService() {
 
     private fun cancelAnimator() {
         animator?.cancel()
+        edgeObjectAnimator?.cancel()
     }
 
     private val layoutParamsXProperty =
@@ -153,7 +160,8 @@ class VideoPlayService : BaseService() {
             endY = screenHeight - viewHeight - 60
         }
         if (endY != currentY) {
-            ObjectAnimator.ofInt(currentY, endY).apply {
+            edgeObjectAnimator?.cancel()
+            edgeObjectAnimator = ValueAnimator.ofInt(currentY, endY).apply {
                 duration = 200
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animation ->
@@ -288,7 +296,10 @@ class VideoPlayService : BaseService() {
             }
         })
         mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(Intent.ACTION_MEDIA_BUTTON)
+            broadcastPendingIntent<MediaButtonReceiver>(
+                Intent.ACTION_MEDIA_BUTTON,
+                mutable = true,
+            )
         )
         mediaSessionCompat.isActive = true
     }
@@ -339,7 +350,12 @@ class VideoPlayService : BaseService() {
             }
         }
         val intentFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        registerReceiver(broadcastReceiver, intentFilter)
+        ContextCompat.registerReceiver(
+            this,
+            broadcastReceiver,
+            intentFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /**
@@ -570,8 +586,11 @@ class VideoPlayService : BaseService() {
                     }
                     val aspectRatio = videoHeight.toFloat() / videoWidth.toFloat()
                     val height = (parentWidth * aspectRatio).toInt()
+                    params.width = parentWidth
                     params.height = height
-                    windowManager.updateViewLayout(floatingView, params)
+                    if (::windowManager.isInitialized && floatingView.parent != null) {
+                        windowManager.updateViewLayout(floatingView, params)
+                    }
                 }
             }
             override fun onAutoComplete(url: String?, vararg objects: Any?) {
@@ -621,21 +640,24 @@ class VideoPlayService : BaseService() {
     override fun onDestroy() {
         super.onDestroy()
         VideoPlay.saveRead()
-        try {
+        runCatching { cancelAnimator() }
+        runCatching { upNotificationJob?.cancel() }
+        runCatching { upPlayProgressJob?.cancel() }
+        runCatching {
             if (::windowManager.isInitialized && floatingView.parent != null) {
                 windowManager.removeView(floatingView)
             }
-            mediaSessionCompat.release()
-            unregisterReceiver(broadcastReceiver)
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
-            upNotificationJob?.invokeOnCompletion {
-                notificationManager.cancel(NotificationId.VideoPlayService)
-            }
-            application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
-            playerView.release()
-        } catch (e: Exception) {
-            e.printStackTrace()
         }
+        runCatching { upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED) }
+        runCatching { mediaSessionCompat.release() }
+        runCatching { broadcastReceiver?.let { unregisterReceiver(it) } }
+        runCatching { application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks) }
+        runCatching {
+            if (playerInitialized) {
+                playerView.release()
+            }
+        }
+        runCatching { notificationManager.cancel(NotificationId.VideoPlayService) }
     }
 
 }

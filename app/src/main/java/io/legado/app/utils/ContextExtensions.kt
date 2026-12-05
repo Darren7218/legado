@@ -98,11 +98,7 @@ inline fun <reified T : Service> Context.servicePendingIntent(
     val intent = Intent(this, T::class.java)
     intent.action = action
     configIntent.invoke(intent)
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        FLAG_UPDATE_CURRENT or FLAG_MUTABLE
-    } else {
-        FLAG_UPDATE_CURRENT
-    }
+    val flags = FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     return getService(this, requestCode, intent, flags)
 }
 
@@ -112,11 +108,7 @@ fun Context.activityPendingIntent(
     action: String,
 ): PendingIntent? {
     intent.action = action
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        FLAG_UPDATE_CURRENT or FLAG_MUTABLE
-    } else {
-        FLAG_UPDATE_CURRENT
-    }
+    val flags = FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     return getActivity(this, 0, intent, flags)
 }
 
@@ -128,26 +120,23 @@ inline fun <reified T : Activity> Context.activityPendingIntent(
     val intent = Intent(this, T::class.java)
     intent.action = action
     configIntent.invoke(intent)
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        FLAG_UPDATE_CURRENT or FLAG_MUTABLE
-    } else {
-        FLAG_UPDATE_CURRENT
-    }
+    val flags = FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     return getActivity(this, 0, intent, flags)
 }
 
 @SuppressLint("UnspecifiedImmutableFlag")
 inline fun <reified T : BroadcastReceiver> Context.broadcastPendingIntent(
     action: String,
+    mutable: Boolean = false,
     configIntent: Intent.() -> Unit = {},
 ): PendingIntent? {
     val intent = Intent(this, T::class.java)
     intent.action = action
     configIntent.invoke(intent)
-    val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val flags = if (mutable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         FLAG_UPDATE_CURRENT or FLAG_MUTABLE
     } else {
-        FLAG_UPDATE_CURRENT
+        FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     }
     return getBroadcast(this, 0, intent, flags)
 }

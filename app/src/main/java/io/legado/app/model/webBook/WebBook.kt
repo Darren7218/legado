@@ -21,6 +21,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
 import io.legado.app.model.jsSource.JsSourceBook
 import io.legado.app.ui.main.explore.ExploreAdapter.Companion.exploreInfoMapList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -75,29 +76,8 @@ object WebBook {
             coroutineContext = currentCoroutineContext()
         )
         val checkJs = bookSource.loginCheckJs
-        val res = kotlin.runCatching {
-            analyzeUrl.getStrResponseAwait().let {
-                if (!checkJs.isNullOrBlank()) { //检测书源是否已登录
-                    analyzeUrl.evalJS(checkJs, it) as StrResponse
-                } else {
-                    it
-                }
-            }
-        }.getOrElse { throwable ->
-            if (!checkJs.isNullOrBlank()) {
-                val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                try {
-                    (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                        if (it.code() == 500) {
-                            throw throwable
-                        }
-                    }
-                } catch (_: Throwable) {
-                    throw throwable
-                }
-            } else {
-                throw throwable
-            }
+        val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+            analyzeUrl.getStrResponseAwait()
         }
         checkRedirect(bookSource, res)
         BookList.analyzeBookList(
@@ -149,29 +129,8 @@ object WebBook {
             infoMap = exploreInfoMap
         )
         val checkJs = bookSource.loginCheckJs
-        val res = kotlin.runCatching {
-            analyzeUrl.getStrResponseAwait().let {
-                if (!checkJs.isNullOrBlank()) { //检测书源是否已登录
-                    analyzeUrl.evalJS(checkJs, it) as StrResponse
-                } else {
-                    it
-                }
-            }
-        }.getOrElse { throwable ->
-            if (!checkJs.isNullOrBlank()) {
-                val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                try {
-                    (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                        if (it.code() == 500) {
-                            throw throwable
-                        }
-                    }
-                } catch (_: Throwable) {
-                    throw throwable
-                }
-            } else {
-                throw throwable
-            }
+        val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+            analyzeUrl.getStrResponseAwait()
         }
         checkRedirect(bookSource, res)
         return BookList.analyzeBookList(
@@ -227,29 +186,8 @@ object WebBook {
                 coroutineContext = currentCoroutineContext()
             )
             val checkJs = bookSource.loginCheckJs
-            val res = kotlin.runCatching {
-                analyzeUrl.getStrResponseAwait().let {
-                    if (!checkJs.isNullOrBlank()) { //检测书源是否已登录
-                        analyzeUrl.evalJS(checkJs, it) as StrResponse
-                    } else {
-                        it
-                    }
-                }
-            }.getOrElse { throwable ->
-                if (!checkJs.isNullOrBlank()) {
-                    val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                    try {
-                        (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                            if (it.code() == 500) {
-                                throw throwable
-                            }
-                        }
-                    } catch (_: Throwable) {
-                        throw throwable
-                    }
-                } else {
-                    throw throwable
-                }
+            val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+                analyzeUrl.getStrResponseAwait()
             }
             checkRedirect(bookSource, res)
             BookInfo.analyzeBookInfo(
@@ -327,29 +265,8 @@ object WebBook {
                     coroutineContext = currentCoroutineContext()
                 )
                 val checkJs = bookSource.loginCheckJs
-                val res = kotlin.runCatching {
-                    analyzeUrl.getStrResponseAwait().let {
-                        if (!checkJs.isNullOrBlank()) { //检测书源是否已登录
-                            analyzeUrl.evalJS(checkJs, it) as StrResponse
-                        } else {
-                            it
-                        }
-                    }
-                }.getOrElse { throwable ->
-                    if (!checkJs.isNullOrBlank()) {
-                        val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                        try {
-                            (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                                if (it.code() == 500) {
-                                    throw throwable
-                                }
-                            }
-                        } catch (_: Throwable) {
-                            throw throwable
-                        }
-                    } else {
-                        throw throwable
-                    }
+                val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+                    analyzeUrl.getStrResponseAwait()
                 }
                 checkRedirect(bookSource, res)
                 BookChapterList.analyzeChapterList(
@@ -454,32 +371,11 @@ object WebBook {
                 coroutineContext = currentCoroutineContext()
             )
             val checkJs = bookSource.loginCheckJs
-            val res = kotlin.runCatching {
+            val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
                 analyzeUrl.getStrResponseAwait(
                     jsStr = contentRule.webJs,
                     sourceRegex = contentRule.sourceRegex
-                ).let {
-                    if (!checkJs.isNullOrBlank()) { //检测书源是否已登录
-                        analyzeUrl.evalJS(checkJs, it) as StrResponse
-                    } else {
-                        it
-                    }
-                }
-            }.getOrElse { throwable ->
-                if (!checkJs.isNullOrBlank()) {
-                    val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                    try {
-                        (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                            if (it.code() == 500) {
-                                throw throwable
-                            }
-                        }
-                    } catch (_: Throwable) {
-                        throw throwable
-                    }
-                } else {
-                    throw throwable
-                }
+                )
             }
             checkRedirect(bookSource, res)
             BookContent.analyzeContent(
@@ -587,4 +483,35 @@ object WebBook {
         }
     }
 
+}
+
+internal suspend inline fun executeWithLoginCheckJs(
+    analyzeUrl: AnalyzeUrl,
+    checkJs: String?,
+    crossinline request: suspend () -> StrResponse,
+): StrResponse {
+    val response = try {
+        request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (throwable: Throwable) {
+        if (checkJs.isNullOrBlank()) throw throwable
+        val errResponse = analyzeUrl.getErrStrResponse(throwable)
+        return try {
+            (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
+                if (it.code() == 500) {
+                    throw throwable
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            throw throwable
+        }
+    }
+    return if (!checkJs.isNullOrBlank()) {
+        analyzeUrl.evalJS(checkJs, response) as StrResponse
+    } else {
+        response
+    }
 }

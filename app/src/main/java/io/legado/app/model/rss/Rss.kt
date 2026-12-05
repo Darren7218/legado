@@ -10,6 +10,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.RuleData
+import io.legado.app.model.webBook.executeWithLoginCheckJs
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.mapAsync
 import kotlinx.coroutines.CoroutineScope
@@ -55,29 +56,8 @@ object Rss {
             hasLoginHeader = false
         )
         val checkJs = rssSource.loginCheckJs
-        val res = kotlin.runCatching {
-            analyzeUrl.getStrResponseAwait().let {
-                if (!checkJs.isNullOrBlank()) { //检测源是否已登录
-                    analyzeUrl.evalJS(checkJs, it) as StrResponse
-                } else {
-                    it
-                }
-            }
-        }.getOrElse { throwable ->
-            if (!checkJs.isNullOrBlank()) {
-                val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                try {
-                    (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                        if (it.code() == 500) {
-                            throw throwable
-                        }
-                    }
-                } catch (_: Throwable) {
-                    throw throwable
-                }
-            } else {
-                throw throwable
-            }
+        val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+            analyzeUrl.getStrResponseAwait()
         }
         checkRedirect(rssSource, res)
         Debug.log(rssSource.sourceUrl, "≡获取成功:${analyzeUrl.ruleUrl}")
@@ -183,29 +163,8 @@ object Rss {
             hasLoginHeader = false
         )
         val checkJs = rssSource.loginCheckJs
-        val res = kotlin.runCatching {
-            analyzeUrl.getStrResponseAwait().let {
-                if (!checkJs.isNullOrBlank()) { //检测源是否已登录
-                    analyzeUrl.evalJS(checkJs, it) as StrResponse
-                } else {
-                    it
-                }
-            }
-        }.getOrElse { throwable ->
-            if (!checkJs.isNullOrBlank()) {
-                val errResponse = analyzeUrl.getErrStrResponse(throwable)
-                try {
-                    (analyzeUrl.evalJS(checkJs, errResponse) as StrResponse).also {
-                        if (it.code() == 500) {
-                            throw throwable
-                        }
-                    }
-                } catch (_: Throwable) {
-                    throw throwable
-                }
-            } else {
-                throw throwable
-            }
+        val res = executeWithLoginCheckJs(analyzeUrl, checkJs) {
+            analyzeUrl.getStrResponseAwait()
         }
         checkRedirect(rssSource, res)
         Debug.log(rssSource.sourceUrl, "≡获取成功:${res.url}", printLog)

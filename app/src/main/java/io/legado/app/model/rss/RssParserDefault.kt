@@ -17,15 +17,36 @@ object RssParserDefault {
         xml: String,
         sourceUrl: String
     ): Pair<MutableList<RssArticle>, String?> {
-
-        val articleList = mutableListOf<RssArticle>()
-        var currentArticle = RssArticle()
-
         val factory = XmlPullParserFactory.newInstance()
         factory.isNamespaceAware = false
 
         val xmlPullParser = factory.newPullParser()
         xmlPullParser.setInput(StringReader(xml))
+
+        val result = parseWithParser(xmlPullParser, sortName, sourceUrl)
+        result.first.firstOrNull()?.let {
+            Debug.log(sourceUrl, "┌获取标题")
+            Debug.log(sourceUrl, "└${it.title}")
+            Debug.log(sourceUrl, "┌获取时间")
+            Debug.log(sourceUrl, "└${it.pubDate}")
+            Debug.log(sourceUrl, "┌获取描述")
+            Debug.log(sourceUrl, "└${it.description}")
+            Debug.log(sourceUrl, "┌获取图片url")
+            Debug.log(sourceUrl, "└${it.image}")
+            Debug.log(sourceUrl, "┌获取文章链接")
+            Debug.log(sourceUrl, "└${it.link}")
+        }
+        return result
+    }
+
+    @Throws(XmlPullParserException::class, IOException::class)
+    internal fun parseWithParser(
+        xmlPullParser: XmlPullParser,
+        sortName: String,
+        sourceUrl: String
+    ): Pair<MutableList<RssArticle>, String?> {
+        val articleList = mutableListOf<RssArticle>()
+        var currentArticle = RssArticle()
 
         // A flag just to be sure of the correct parsing
         var insideItem = false
@@ -40,10 +61,14 @@ object RssParserDefault {
                 when {
                     xmlPullParser.name.equals(RSS_ITEM, true) ->
                         insideItem = true
-                    xmlPullParser.name.equals(RSS_ITEM_TITLE, true) ->
-                        if (insideItem) currentArticle.title = xmlPullParser.nextText().trim()
-                    xmlPullParser.name.equals(RSS_ITEM_LINK, true) ->
-                        if (insideItem) currentArticle.link = xmlPullParser.nextText().trim()
+                    xmlPullParser.name.equals(RSS_ITEM_TITLE, true) -> {
+                        val title = readTagTextSafely(xmlPullParser).trim()
+                        if (insideItem) currentArticle.title = title
+                    }
+                    xmlPullParser.name.equals(RSS_ITEM_LINK, true) -> {
+                        val link = readTagTextSafely(xmlPullParser).trim()
+                        if (insideItem) currentArticle.link = link
+                    }
                     xmlPullParser.name.equals(RSS_ITEM_THUMBNAIL, true) ->
                         if (insideItem) currentArticle.image =
                             xmlPullParser.getAttributeValue(null, RSS_ITEM_URL)
@@ -57,34 +82,35 @@ object RssParserDefault {
                             }
                         }
                     xmlPullParser.name
-                        .equals(RSS_ITEM_DESCRIPTION, true) ->
+                        .equals(RSS_ITEM_DESCRIPTION, true) -> {
+                        val description = readTagTextSafely(xmlPullParser)
                         if (insideItem) {
-                            val description = xmlPullParser.nextText()
                             currentArticle.description = description.trim()
                             if (currentArticle.image == null) {
                                 currentArticle.image = getImageUrl(description)
                             }
                         }
-                    xmlPullParser.name.equals(RSS_ITEM_CONTENT, true) ->
+                    }
+                    xmlPullParser.name.equals(RSS_ITEM_CONTENT, true) -> {
+                        val content = readTagTextSafely(xmlPullParser).trim()
                         if (insideItem) {
-                            val content = xmlPullParser.nextText().trim()
                             currentArticle.content = content
                             if (currentArticle.image == null) {
                                 currentArticle.image = getImageUrl(content)
                             }
                         }
+                    }
                     xmlPullParser.name
-                        .equals(RSS_ITEM_PUB_DATE, true) ->
-                        if (insideItem) {
-                            val nextTokenType = xmlPullParser.next()
-                            if (nextTokenType == XmlPullParser.TEXT) {
-                                currentArticle.pubDate = xmlPullParser.text.trim()
-                            }
-                            // Skip to be able to find date inside 'tag' tag
-                            continue@loop
+                        .equals(RSS_ITEM_PUB_DATE, true) -> {
+                        val pubDate = readTagTextSafely(xmlPullParser).trim()
+                        if (insideItem && pubDate.isNotEmpty()) {
+                            currentArticle.pubDate = pubDate
                         }
-                    xmlPullParser.name.equals(RSS_ITEM_TIME, true) ->
-                        if (insideItem) currentArticle.pubDate = xmlPullParser.nextText()
+                    }
+                    xmlPullParser.name.equals(RSS_ITEM_TIME, true) -> {
+                        val time = readTagTextSafely(xmlPullParser)
+                        if (insideItem) currentArticle.pubDate = time
+                    }
                 }
             } else if (eventType == XmlPullParser.END_TAG
                 && xmlPullParser.name.equals("item", true)
@@ -98,19 +124,21 @@ object RssParserDefault {
             }
             eventType = xmlPullParser.next()
         }
-        articleList.firstOrNull()?.let {
-            Debug.log(sourceUrl, "┌获取标题")
-            Debug.log(sourceUrl, "└${it.title}")
-            Debug.log(sourceUrl, "┌获取时间")
-            Debug.log(sourceUrl, "└${it.pubDate}")
-            Debug.log(sourceUrl, "┌获取描述")
-            Debug.log(sourceUrl, "└${it.description}")
-            Debug.log(sourceUrl, "┌获取图片url")
-            Debug.log(sourceUrl, "└${it.image}")
-            Debug.log(sourceUrl, "┌获取文章链接")
-            Debug.log(sourceUrl, "└${it.link}")
-        }
         return Pair(articleList, null)
+    }
+
+    private fun readTagTextSafely(parser: XmlPullParser): String {
+        val sb = StringBuilder()
+        var depth = 1
+        while (depth > 0) {
+            when (parser.next()) {
+                XmlPullParser.START_TAG -> depth++
+                XmlPullParser.END_TAG -> depth--
+                XmlPullParser.TEXT -> parser.text?.let(sb::append)
+                XmlPullParser.END_DOCUMENT -> break
+            }
+        }
+        return sb.toString()
     }
 
     /**

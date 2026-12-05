@@ -15,6 +15,7 @@ import io.legado.app.constant.IntentAction
 import io.legado.app.constant.NotificationId
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.applyPromotedProgress
@@ -23,12 +24,13 @@ import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.servicePendingIntent
-import io.legado.app.utils.startService
+import io.legado.app.utils.startForegroundServiceCompat
 import io.legado.app.utils.stopService
 import io.legado.app.utils.toastOnUi
 import io.legado.app.web.mcp.McpAccess
 import io.legado.app.web.mcp.McpToolServer
 import io.legado.app.web.mcp.configureMcp
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,24 +51,27 @@ class McpService : BaseService() {
         private const val ACTION_RESTART = "restartMcpService"
 
         fun start(context: Context) {
-            context.startService<McpService>()
+            context.startForegroundServiceCompat(Intent(context, McpService::class.java))
         }
 
         fun restart(context: Context) {
-            context.startService<McpService> { action = ACTION_RESTART }
+            context.startForegroundServiceCompat(
+                Intent(context, McpService::class.java).apply { action = ACTION_RESTART }
+            )
         }
 
         fun stop(context: Context) {
             if (isRun) {
-                context.startService<McpService> {
-                    action = IntentAction.stop
-                }
+                context.startForegroundServiceCompat(
+                    Intent(context, McpService::class.java).apply { action = IntentAction.stop }
+                )
             } else {
                 context.stopService<McpService>()
             }
         }
     }
 
+    private val serverDispatcher = IO.limitedParallelism(1)
     private var engine: EmbeddedServer<*, *>? = null
     private var activeAddressKeys: List<String> = emptyList()
     @Volatile
@@ -84,16 +89,18 @@ class McpService : BaseService() {
         destroyed = false
         stopping = false
         networkChangedListener.onNetworkChanged = {
-            synchronized(this) {
-                if (!destroyed && !stopping) {
-                    val addresses = NetworkUtils.getLocalIPAddress()
-                    if (isRun) {
-                        val addressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
-                        if (addressKeys != activeAddressKeys) {
-                            upMcpServer()
+            lifecycleScope.launch(serverDispatcher) {
+                synchronized(this@McpService) {
+                    if (!destroyed && !stopping) {
+                        val addresses = NetworkUtils.getLocalIPAddress()
+                        if (isRun) {
+                            val addressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
+                            if (addressKeys != activeAddressKeys) {
+                                upMcpServer()
+                            }
+                        } else {
+                            updateAddresses(addresses)
                         }
-                    } else {
-                        updateAddresses(addresses)
                     }
                 }
             }
@@ -102,6 +109,8 @@ class McpService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startResult = super.onStartCommand(intent, flags, startId)
+        if (startResult == START_NOT_STICKY) return startResult
         when (intent?.action) {
             IntentAction.stop -> stopServiceWithNotification()
             "copyHostAddress" -> sendToClip(hostAddress)
@@ -109,16 +118,16 @@ class McpService : BaseService() {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
                 stopping = false
-                upMcpServer()
+                lifecycleScope.launch(serverDispatcher) { upMcpServer() }
             }
             else -> {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
                 stopping = false
-                upMcpServer()
+                lifecycleScope.launch(serverDispatcher) { upMcpServer() }
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        return startResult
     }
 
     @Synchronized
@@ -129,10 +138,16 @@ class McpService : BaseService() {
         stopping = true
         isRun = false
         networkChangedListener.unRegister()
-        stopEngine()
+        val engineToStop = engine
+        engine = null
         hostAddress = ""
         activeAddressKeys = emptyList()
         postEvent(EventBus.MCP_SERVICE, "")
+        if (engineToStop != null) {
+            Coroutine.async {
+                runCatching { engineToStop.stop(500, 1_000) }
+            }
+        }
         super.onDestroy()
     }
 
@@ -141,10 +156,16 @@ class McpService : BaseService() {
         if (stopping) return
         stopping = true
         isRun = false
-        stopEngine()
+        val engineToStop = engine
+        engine = null
         hostAddress = ""
         activeAddressKeys = emptyList()
         postEvent(EventBus.MCP_SERVICE, "")
+        if (engineToStop != null) {
+            Coroutine.async(context = serverDispatcher) {
+                runCatching { engineToStop.stop(500, 1_000) }
+            }
+        }
         val (builder, promoted) = createNotification(terminal = true)
         if (!promoted) {
             stopSelf()
@@ -218,7 +239,8 @@ class McpService : BaseService() {
         if (stopping) return
         notificationList = McpAccess.endpointUrls(addresses, port).toMutableList()
         hostAddress = notificationList.first()
-        startForegroundNotification()
+        val (builder, _) = createNotification(terminal = stopping)
+        notificationManager.notify(NotificationId.McpService, builder.build())
         postEvent(EventBus.MCP_SERVICE, hostAddress)
     }
 

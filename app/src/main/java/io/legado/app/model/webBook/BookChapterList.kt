@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.flow
 import org.htmlunit.corejs.javascript.Context
 import splitties.init.appCtx
 import io.legado.app.constant.AppPattern
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 获取目录
@@ -150,18 +152,24 @@ object BookChapterList {
         }
         val formatJs = tocRule.formatJs
         if (!formatJs.isNullOrBlank()) {
+            val coroutineCtx = currentCoroutineContext()
+            val compiledScript = RhinoScriptEngine.compile(formatJs)
             Context.enter().use {
                 val bindings = ScriptBindings()
                 bindings["gInt"] = 0
                 list.forEachIndexed { index, bookChapter ->
+                    coroutineCtx.ensureActive()
                     bindings["index"] = index + 1
                     bindings["chapter"] = bookChapter
                     bindings["title"] = bookChapter.title
-                    RhinoScriptEngine.runCatching {
-                        eval(formatJs, bindings)?.toString()?.let {
+                    try {
+                        compiledScript.eval(bindings, coroutineCtx)?.toString()?.let {
                             bookChapter.title = it
                         }
-                    }.onFailure {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (it: Throwable) {
+                        coroutineCtx.ensureActive()
                         Debug.log(book.origin, "格式化标题出错, ${it.localizedMessage}")
                     }
                 }

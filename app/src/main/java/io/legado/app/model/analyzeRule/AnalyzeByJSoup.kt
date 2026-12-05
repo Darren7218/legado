@@ -89,10 +89,16 @@ class AnalyzeByJSoup(doc: Any) {
                 val temp: ArrayList<String>? =
                     if (sourceRule.isCss) {
                         val lastIndex = ruleStrX.lastIndexOf('@')
-                        getResultLast(
-                            element.select(ruleStrX.take(lastIndex)),
-                            ruleStrX.substring(lastIndex + 1)
-                        )
+                        if (lastIndex < 0) {
+                            element.select(ruleStrX).mapNotNull { el ->
+                                el.text().takeIf { it.isNotEmpty() }
+                            }.let(::ArrayList)
+                        } else {
+                            getResultLast(
+                                element.select(ruleStrX.take(lastIndex)),
+                                ruleStrX.substring(lastIndex + 1)
+                            )
+                        }
                     } else {
                         getResultList(ruleStrX)
                     }
@@ -253,9 +259,10 @@ class AnalyzeByJSoup(doc: Any) {
             }
 
             "html" -> {
-                elements.select("script").remove()
-                elements.select("style").remove()
-                val html = elements.outerHtml()
+                val cloned = elements.clone()
+                cloned.select("script").remove()
+                cloned.select("style").remove()
+                val html = cloned.outerHtml()
                 if (html.isNotEmpty()) {
                     textS.add(html)
                 }
@@ -308,10 +315,10 @@ class AnalyzeByJSoup(doc: Any) {
                     val rules = beforeRule.split(".")
                     when (rules[0]) {
                         "children" -> temp.children() //允许索引直接作为根元素，此时前置规则为空，效果与children相同
-                        "class" -> temp.getElementsByClass(rules[1])
-                        "tag" -> temp.getElementsByTag(rules[1])
-                        "id" -> Collector.collect(Evaluator.Id(rules[1]), temp)
-                        "text" -> temp.getElementsContainingOwnText(rules[1])
+                        "class" -> if (rules.size > 1) temp.getElementsByClass(rules[1]) else temp.select(beforeRule)
+                        "tag" -> if (rules.size > 1) temp.getElementsByTag(rules[1]) else temp.select(beforeRule)
+                        "id" -> if (rules.size > 1) Collector.collect(Evaluator.Id(rules[1]), temp) else temp.select(beforeRule)
+                        "text" -> if (rules.size > 1) temp.getElementsContainingOwnText(rules[1]) else temp.select(beforeRule)
                         else -> temp.select(beforeRule)
                     }
                 }
@@ -403,6 +410,10 @@ class AnalyzeByJSoup(doc: Any) {
             val rus = rule.trim { it <= ' ' }
 
             var len = rus.length
+            if (len == 0) {
+                beforeRule = ""
+                return
+            }
             var curInt: Int? //当前数字
             var curMinus = false //当前数字是否为负
             val curList = mutableListOf<Int?>() //当前数字区间
@@ -414,7 +425,7 @@ class AnalyzeByJSoup(doc: Any) {
 
                 len-- //跳过尾部']'
 
-                while (len-- >= 0) { //逆向遍历,可以无前置规则
+                while (len-- > 0) { //逆向遍历,可以无前置规则
 
                     var rl = rus[len]
                     if (rl == ' ') continue //跳过空格
@@ -423,8 +434,12 @@ class AnalyzeByJSoup(doc: Any) {
                     else if (rl == '-') curMinus = true
                     else {
 
-                        curInt =
-                            if (l.isEmpty()) null else if (curMinus) -l.toInt() else l.toInt() //当前数字
+                        curInt = if (l.isEmpty()) {
+                            null
+                        } else {
+                            val parsed = l.toIntOrNull() ?: break
+                            if (curMinus) -parsed else parsed
+                        } //当前数字
 
                         when (rl) {
 
@@ -445,7 +460,7 @@ class AnalyzeByJSoup(doc: Any) {
                                         Triple(
                                             curInt,
                                             curList.last(),
-                                            if (curList.size == 2) curList.first() else 1
+                                            if (curList.size == 2) (curList.first() ?: 1) else 1
                                         )
                                     )
 
@@ -455,6 +470,7 @@ class AnalyzeByJSoup(doc: Any) {
 
                                 if (rl == '!') {
                                     split = '!'
+                                    if (len <= 0) break
                                     do {
                                         rl = rus[--len]
                                     } while (len > 0 && rl == ' ')//跳过所有空格
@@ -474,7 +490,7 @@ class AnalyzeByJSoup(doc: Any) {
                         curMinus = false //重置
                     }
                 }
-            } else while (len-- >= 0) { //阅读原本写法，逆向遍历,可以无前置规则
+            } else while (len-- > 0) { //阅读原本写法，逆向遍历,可以无前置规则
 
                 val rl = rus[len]
                 if (rl == ' ') continue //跳过空格
@@ -485,7 +501,8 @@ class AnalyzeByJSoup(doc: Any) {
 
                     if (rl == '!' || rl == '.' || rl == ':') { //分隔符或起始符
 
-                        indexDefault.add(if (curMinus) -l.toInt() else l.toInt()) // 当前数字追加到列表
+                        val parsed = l.toIntOrNull() ?: break
+                        indexDefault.add(if (curMinus) -parsed else parsed) // 当前数字追加到列表
 
                         if (rl != ':') { //rl == '!'  || rl == '.'
                             split = rl

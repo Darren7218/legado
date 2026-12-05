@@ -12,15 +12,19 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.annotation.CallSuper
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
@@ -251,7 +255,15 @@ abstract class BaseReadAloudService : BaseService(),
         MediaSessionCompat(this, "readAloud")
     }
     private val phoneStateListener by lazy {
+        @Suppress("DEPRECATION")
         ReadAloudPhoneStateListener()
+    }
+    private val phoneStateCallback: Any? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            createTelephonyCallback()
+        } else {
+            null
+        }
     }
     internal var contentList = emptyList<String>()
     internal var nowSpeak: Int = 0
@@ -939,7 +951,10 @@ abstract class BaseReadAloudService : BaseService(),
             }
         })
         mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(Intent.ACTION_MEDIA_BUTTON)
+            broadcastPendingIntent<MediaButtonReceiver>(
+                Intent.ACTION_MEDIA_BUTTON,
+                mutable = true,
+            )
         )
         mediaSessionCompat.isActive = true
     }
@@ -971,7 +986,12 @@ abstract class BaseReadAloudService : BaseService(),
      */
     private fun initBroadcastReceiver() {
         val intentFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        registerReceiver(broadcastReceiver, intentFilter)
+        ContextCompat.registerReceiver(
+            this,
+            broadcastReceiver,
+            intentFilter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
     /**
@@ -1297,19 +1317,69 @@ abstract class BaseReadAloudService : BaseService(),
         }
     }
 
-    private fun unregisterPhoneStateListener(l: PhoneStateListener) {
+    private fun unregisterPhoneStateListener(@Suppress("UNUSED_PARAMETER") l: PhoneStateListener) {
         if (registeredPhoneStateListener) {
             withReadPhoneStatePermission {
-                telephonyManager.listen(l, PhoneStateListener.LISTEN_NONE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (phoneStateCallback as? TelephonyCallback)?.let {
+                        telephonyManager.unregisterTelephonyCallback(it)
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE)
+                }
                 registeredPhoneStateListener = false
             }
         }
     }
 
-    private fun registerPhoneStateListener(l: PhoneStateListener) {
+    private fun registerPhoneStateListener(@Suppress("UNUSED_PARAMETER") l: PhoneStateListener) {
         withReadPhoneStatePermission {
-            telephonyManager.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (phoneStateCallback as? TelephonyCallback)?.let {
+                    telephonyManager.registerTelephonyCallback(mainExecutor, it)
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_CALL_STATE)
+            }
             registeredPhoneStateListener = true
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun createTelephonyCallback(): TelephonyCallback {
+        return object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+            override fun onCallStateChanged(state: Int) {
+                handleCallStateChanged(state)
+            }
+        }
+    }
+
+    private fun handleCallStateChanged(state: Int) {
+        when (state) {
+            TelephonyManager.CALL_STATE_IDLE -> {
+                if (needResumeOnCallStateIdle) {
+                    AppLog.put("来电结束,继续朗读")
+                    resumeReadAloud()
+                } else {
+                    AppLog.put("来电结束")
+                }
+            }
+
+            TelephonyManager.CALL_STATE_RINGING -> {
+                if (!pause) {
+                    AppLog.put("来电响铃,暂停朗读")
+                    needResumeOnCallStateIdle = true
+                    pauseReadAloud()
+                } else {
+                    AppLog.put("来电响铃")
+                }
+            }
+
+            TelephonyManager.CALL_STATE_OFFHOOK -> {
+                AppLog.put("来电接听,不做处理")
+            }
         }
     }
 
@@ -1331,34 +1401,11 @@ abstract class BaseReadAloudService : BaseService(),
         }
     }
 
-    @Suppress("OVERRIDE_DEPRECATION")
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     inner class ReadAloudPhoneStateListener : PhoneStateListener() {
         override fun onCallStateChanged(state: Int, phoneNumber: String?) {
             super.onCallStateChanged(state, phoneNumber)
-            when (state) {
-                TelephonyManager.CALL_STATE_IDLE -> {
-                    if (needResumeOnCallStateIdle) {
-                        AppLog.put("来电结束,继续朗读")
-                        resumeReadAloud()
-                    } else {
-                        AppLog.put("来电结束")
-                    }
-                }
-
-                TelephonyManager.CALL_STATE_RINGING -> {
-                    if (!pause) {
-                        AppLog.put("来电响铃,暂停朗读")
-                        needResumeOnCallStateIdle = true
-                        pauseReadAloud()
-                    } else {
-                        AppLog.put("来电响铃")
-                    }
-                }
-
-                TelephonyManager.CALL_STATE_OFFHOOK -> {
-                    AppLog.put("来电接听,不做处理")
-                }
-            }
+            handleCallStateChanged(state)
         }
     }
 

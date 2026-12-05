@@ -18,6 +18,7 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.get
 import androidx.core.view.isGone
@@ -708,7 +709,12 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
         upSystemUiVisibility()
-        registerReceiver(timeBatteryReceiver, timeBatteryReceiver.filter)
+        ContextCompat.registerReceiver(
+            this,
+            timeBatteryReceiver,
+            timeBatteryReceiver.filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         binding.readView.upTime()
         updateParagraphMode()
         if (paragraphModeActive) {

@@ -316,8 +316,16 @@ class FileAssociationViewModel(application: Application, private val savedState:
         }.onSuccess { books ->
             context.toastOnUi(context.getString(R.string.shared_local_books_copied,
                 books.size, pendingLocalBooks.size - books.size))
-            if (openSingleLocalBook) openBookLiveData.value = books.single()
-            else importedLocalBooks.value = true
+            if (openSingleLocalBook) {
+                val singleBook = books.firstOrNull()
+                if (singleBook != null) {
+                    openBookLiveData.value = singleBook
+                } else {
+                    errorLive.value = context.getString(R.string.wrong_format)
+                }
+            } else {
+                importedLocalBooks.value = true
+            }
         }.onError {
             errorLive.value = it.localizedMessage ?: context.getString(R.string.wrong_format)
             AppLog.put("导入分享书籍失败\n${it.localizedMessage}", it)

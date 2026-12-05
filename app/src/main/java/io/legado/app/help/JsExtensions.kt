@@ -95,6 +95,20 @@ import androidx.core.net.toUri
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfig
 
+internal fun readZipEntryBytes(zipBytes: ByteArray, entryPath: String): ByteArray? {
+    ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        var entry: ZipEntry? = zis.nextEntry
+        while (entry != null) {
+            if (entry.name == entryPath) {
+                return zis.readBytes()
+            }
+            zis.closeEntry()
+            entry = zis.nextEntry
+        }
+    }
+    return null
+}
+
 private val SAFE_DOWNLOAD_EXT_REGEX = Regex("^[A-Za-z0-9]{1,16}$")
 
 internal fun resolveDownloadCacheFile(
@@ -999,16 +1013,9 @@ interface JsExtensions : JsEncodeUtils {
         } else {
             HexUtil.decodeHex(url)
         }
-        val bos = ByteArrayOutputStream()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
-            var entry: ZipEntry
-            while (zis.nextEntry.also { entry = it } != null) {
-                if (entry.name.equals(path)) {
-                    zis.use { it.copyTo(bos) }
-                    return bos.toByteArray()
-                }
-                entry = zis.nextEntry
-            }
+        val entryBytes = readZipEntryBytes(bytes, path)
+        if (entryBytes != null) {
+            return entryBytes
         }
 
         log("getZipContent 未发现内容")

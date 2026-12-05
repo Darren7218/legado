@@ -76,6 +76,7 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
             dismiss()
         }
         viewModel.load(bookUrl) { result ->
+            if (!isAdded || isStateSaved) return@load
             val loadedBook = result.book
             if (result.alreadyInBookshelf) {
                 AppLog.put("${loadedBook.name} 已在书架", null, true)
@@ -84,15 +85,16 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                     putExtra("author", loadedBook.author)
                     putExtra("bookUrl", loadedBook.bookUrl)
                 }
-                dismiss()
+                dismissAllowingStateLoss()
             } else {
                 viewModel.saveSearchBook(loadedBook) {
+                    if (!isAdded || isStateSaved) return@saveSearchBook
                     startActivity<BookInfoActivity> {
                         putExtra("name", loadedBook.name)
                         putExtra("author", loadedBook.author)
                         putExtra("bookUrl", loadedBook.bookUrl)
                     }
-                    dismiss()
+                    dismissAllowingStateLoss()
                 }
             }
         }

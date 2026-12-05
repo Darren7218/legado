@@ -832,7 +832,10 @@ class AudioPlayService : BaseService(),
 
         })
         mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(Intent.ACTION_MEDIA_BUTTON)
+            broadcastPendingIntent<MediaButtonReceiver>(
+                Intent.ACTION_MEDIA_BUTTON,
+                mutable = true,
+            )
         )
         mediaSessionCompat.isActive = true
     }

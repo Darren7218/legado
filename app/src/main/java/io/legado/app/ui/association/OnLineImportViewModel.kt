@@ -5,6 +5,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.MutableLiveData
 import io.legado.app.R
 import io.legado.app.constant.AppConst
+import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.DefaultData
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.http.decompressed
@@ -14,6 +15,7 @@ import io.legado.app.help.http.text
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.externalCache
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import splitties.init.appCtx
 
 class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
@@ -93,12 +95,41 @@ class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
                     url(url)
                 }
             }
-            when (rs.contentType()) {
+            val contentType = rs.contentType()
+            val mediaType = contentType?.let { "${it.type}/${it.subtype}".lowercase() }
+            when (mediaType?.toMediaTypeOrNull()) {
                 "application/zip".toMediaType(),
                 "application/octet-stream".toMediaType() -> {
-                    rs.bytes()
+                    val contentLength = rs.contentLength()
+                    val maxBytes = 20L * 1024 * 1024
+                    if (contentLength > maxBytes) {
+                        throw NoStackTraceException("导入文件过大")
+                    }
+                    if (contentLength in 0..maxBytes) {
+                        rs.bytes()
+                    } else {
+                        rs.byteStream().use { input ->
+                            val buffer = ByteArray(8192)
+                            var totalRead = 0L
+                            val out = java.io.ByteArrayOutputStream()
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                totalRead += read
+                                if (totalRead > maxBytes) {
+                                    throw NoStackTraceException("导入文件过大")
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            out.toByteArray()
+                        }
+                    }
                 }
                 else -> {
+                    val maxBytes = 20L * 1024 * 1024
+                    if (rs.contentLength() > maxBytes) {
+                        throw NoStackTraceException("导入文件过大")
+                    }
                     val inputStream = rs.byteStream()
                     val file = FileUtils.createFileIfNotExist(
                         appCtx.externalCache,
@@ -106,8 +137,18 @@ class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
                         "scheme_import_cache.json"
                     )
                     file.outputStream().use { out ->
-                        inputStream.use {
-                            it.copyTo(out)
+                        inputStream.use { input ->
+                            val buffer = ByteArray(8192)
+                            var totalRead = 0L
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                totalRead += read
+                                if (totalRead > maxBytes) {
+                                    throw NoStackTraceException("导入文件过大")
+                                }
+                                out.write(buffer, 0, read)
+                            }
                         }
                     }
                     importJson(file.toUri())

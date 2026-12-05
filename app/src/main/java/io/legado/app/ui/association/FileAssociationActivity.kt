@@ -168,8 +168,19 @@ class FileAssociationActivity :
         }
     }
 
+    private fun isAppPrivateCacheOrFilesUri(uri: Uri): Boolean {
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return false
+        val canonicalPath = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        val allowedRoots = listOfNotNull(cacheDir, externalCacheDir, filesDir)
+            .mapNotNull { runCatching { it.canonicalPath }.getOrNull() }
+        return allowedRoots.any { root ->
+            canonicalPath == root || canonicalPath.startsWith("$root${File.separator}")
+        }
+    }
+
     private fun dispatchUri(uri: Uri, block: () -> Unit) {
-        if (uri.isContentScheme()) {
+        if (uri.isContentScheme() || isAppPrivateCacheOrFilesUri(uri)) {
             block()
         } else {
             PermissionsCompat.Builder()

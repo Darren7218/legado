@@ -73,7 +73,11 @@ class OnLineImportActivity :
         if (viewModel.intentHandled) return
         viewModel.intentHandled = true
         intent.data?.let {
-            val url = it.getQueryParameter("src")
+            if (!it.isHierarchical) {
+                finish()
+                return
+            }
+            val url = runCatching { it.getQueryParameter("src") }.getOrNull()
             if (url.isNullOrEmpty()) {
                 finish()
                 return
@@ -126,7 +130,7 @@ class OnLineImportActivity :
                 }
                 else -> viewModel.determineType(url)
             }
-        }
+        } ?: finish()
     }
 
     private fun confirmReadConfigImport() {

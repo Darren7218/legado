@@ -26,6 +26,7 @@ import java.lang.ref.WeakReference
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 object SharedJsScope {
 
@@ -240,13 +241,15 @@ object SharedJsScope {
                     val fileName = MD5Utils.md5Encode(value)
                     var js = aCache.getAsString(fileName)
                     if (js == null) {
-                        js = runBlocking {
+                        val response = runBlocking(coroutineContext ?: EmptyCoroutineContext) {
                             okHttpClient.newCallStrResponse {
                                 url(value)
-                            }.body
+                            }
                         }
-                        if (js != null) {
-                            aCache.put(fileName, js)
+                        val body = response.body
+                        if (response.raw.isSuccessful && body != null) {
+                            js = body
+                            aCache.put(fileName, body)
                         } else {
                             throw NoStackTraceException("下载jsLib-${value}失败")
                         }
@@ -278,9 +281,11 @@ object SharedJsScope {
     }
 
     private class CryptoScopeKey(
-        private val owner: Any,
-        private val thread: Thread,
+        owner: Any,
+        thread: Thread,
     ) {
+        private val ownerRef = WeakReference(owner)
+        private val threadRef = WeakReference(thread)
         private val identityHash =
             31 * System.identityHashCode(owner) + System.identityHashCode(thread)
 
@@ -288,10 +293,10 @@ object SharedJsScope {
 
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
-            return other is CryptoScopeKey &&
-                identityHash == other.identityHash &&
-                owner === other.owner &&
-                thread === other.thread
+            if (other !is CryptoScopeKey || identityHash != other.identityHash) return false
+            val owner = ownerRef.get() ?: return false
+            val thread = threadRef.get() ?: return false
+            return owner === other.ownerRef.get() && thread === other.threadRef.get()
         }
     }
 

@@ -102,7 +102,7 @@ class AnalyzeRule(
 
     @JvmOverloads
     fun setContent(content: Any?, baseUrl: String? = null): AnalyzeRule {
-        if (content == null) throw AssertionError("内容不可空（Content cannot be null）")
+        if (content == null) throw NoStackTraceException("内容不可空（Content cannot be null）")
         this.content = content
         isJSON = when (content) {
             is Node -> false

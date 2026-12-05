@@ -14,13 +14,14 @@ abstract class BaseAssociationViewModel(application: Application) : BaseViewMode
     val errorLive = MutableLiveData<String>()
 
     fun importJson(uri: Uri) {
-        val map = uri.inputStream(context).getOrThrow().use {
-            jsonPath.parse(it).read<Map<String, *>>("$[0]")
-        } ?: uri.inputStream(context).getOrThrow().use {
-            jsonPath.parse(it).read("$")
+        val parsed = uri.inputStream(context).getOrThrow().use {
+            val ctx = jsonPath.parse(it)
+            val first = runCatching { ctx.read<Any?>("$[0]") }.getOrNull() as? Map<*, *>
+            first ?: (runCatching { ctx.read<Any?>("$") }.getOrNull() as? Map<*, *>)
         }
-
-        val type = jsonImportType(map)
+        @Suppress("UNCHECKED_CAST")
+        val map = parsed as? Map<String, *>
+        val type = map?.let(::jsonImportType)
         if (type == null) errorLive.postValue("格式不对")
         else successLive.postValue(type to uri.toString())
     }

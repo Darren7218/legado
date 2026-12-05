@@ -30,6 +30,7 @@ import splitties.init.appCtx
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.book.isVideo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 
 /**
@@ -168,6 +169,7 @@ object BookContent {
                         }
                     }
                 }.onFailure { e ->
+                    if (e is CancellationException) throw e
                     Debug.log(bookSource.bookSourceUrl, "获取副文出错, ${e.localizedMessage}")
                 }
             }
@@ -187,6 +189,7 @@ object BookContent {
             var title = analyzeRule.runCatching {
                 getString(titleRule)
             }.onFailure {
+                if (it is CancellationException) throw it
                 Debug.log(bookSource.bookSourceUrl, "获取标题出错, ${it.localizedMessage}")
             }.getOrNull()
             if (!title.isNullOrBlank()) {
