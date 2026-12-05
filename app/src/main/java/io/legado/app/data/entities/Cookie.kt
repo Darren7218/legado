@@ -1,10 +1,9 @@
 package io.legado.app.data.entities
 
 import androidx.room.Entity
-import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "cookies", indices = [(Index(value = ["url"], unique = true))])
+@Entity(tableName = "cookies")
 data class Cookie(
     @PrimaryKey
     var url: String = "",

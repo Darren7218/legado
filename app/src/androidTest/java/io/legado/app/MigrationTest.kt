@@ -550,4 +550,46 @@ class MigrationTest {
             database.close()
         }
     }
+
+    @Test
+    @Throws(IOException::class)
+    fun migrate113To114UpdatesIndexes() {
+        val databaseName = "migration-113-114"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.deleteDatabase(databaseName)
+        helper.createDatabase(databaseName, 113).close()
+
+        Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .addMigrations(*ALL_MIGRATIONS)
+            .build().apply {
+                val db = openHelper.writableDatabase
+                val indexNames = buildSet {
+                    db.query("SELECT name FROM sqlite_master WHERE type = 'index'").use { cursor ->
+                        while (cursor.moveToNext()) {
+                            add(cursor.getString(0))
+                        }
+                    }
+                }
+                val dropped = listOf(
+                    "index_book_sources_bookSourceUrl",
+                    "index_replace_rules_id",
+                    "index_searchBooks_bookUrl",
+                    "index_search_keywords_word",
+                    "index_cookies_url",
+                    "index_rssSources_sourceUrl",
+                    "index_caches_key"
+                )
+                dropped.forEach { assertTrue("Expected dropped index: $it", it !in indexNames) }
+
+                val added = listOf(
+                    "index_book_sources_enabled_customOrder",
+                    "index_replace_rules_isEnabled_sortOrder",
+                    "index_searchBooks_name_author",
+                    "index_rssArticles_origin_sort_order",
+                    "index_caches_deadline"
+                )
+                added.forEach { assertTrue("Expected new index: $it", it in indexNames) }
+                close()
+            }
+    }
 }

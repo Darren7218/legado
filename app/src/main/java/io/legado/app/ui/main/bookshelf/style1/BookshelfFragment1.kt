@@ -44,9 +44,8 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     private val binding by viewBinding(FragmentBookshelf1Binding::bind)
     private val adapter by lazy { TabFragmentPageAdapter(childFragmentManager) }
-    private val tabLayout: TabLayout by lazy {
-        binding.titleBar.findViewById(R.id.tab_layout)
-    }
+    private val tabLayout: TabLayout
+        get() = binding.titleBar.findViewById(R.id.tab_layout)
     private val bookGroups = mutableListOf<BookGroup>()
     private val fragmentMap = hashMapOf<Long, BooksFragment>()
     override val groupId: Long get() = selectedGroup?.groupId ?: 0
@@ -90,7 +89,9 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
     @Synchronized
     override fun upGroup(data: List<BookGroup>) {
         if (data.isEmpty()) {
-            appDb.bookGroupDao.enableGroup(BookGroup.IdAll)
+            viewModel.execute {
+                appDb.bookGroupDao.enableGroup(BookGroup.IdAll)
+            }
         } else {
             if (data != bookGroups) {
                 bookGroups.clear()
@@ -98,8 +99,9 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
                 adapter.notifyDataSetChanged()
                 selectLastTab()
                 for (i in 0 until adapter.count) {
+                    val group = bookGroups.getOrNull(i) ?: continue
                     tabLayout.getTabAt(i)?.view?.setOnLongClickListener {
-                        showDialogFragment(GroupEditDialog(bookGroups[i]))
+                        showDialogFragment(GroupEditDialog(group))
                         true
                     }
                 }
@@ -113,6 +115,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     private fun selectLastTab() {
         tabLayout.post {
+            if (!isAdded || view == null) return@post
             tabLayout.removeOnTabSelectedListener(this)
             tabLayout.getTabAt(AppConfig.saveTabPosition)?.select()
             tabLayout.addOnTabSelectedListener(this)
@@ -135,6 +138,12 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     override fun gotoTop() {
         fragmentMap[groupId]?.gotoTop()
+    }
+
+    override fun onDestroyView() {
+        tabLayout.removeOnTabSelectedListener(this)
+        fragmentMap.clear()
+        super.onDestroyView()
     }
 
     private inner class TabFragmentPageAdapter(fm: FragmentManager) :
@@ -185,6 +194,15 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
             }
             fragmentMap[group.groupId] = fragment
             return fragment
+        }
+
+        override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
+            (obj as? BooksFragment)?.let { fragment ->
+                if (fragmentMap[fragment.groupId] === fragment) {
+                    fragmentMap.remove(fragment.groupId)
+                }
+            }
+            super.destroyItem(container, position, obj)
         }
 
     }

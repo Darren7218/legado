@@ -97,12 +97,14 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
     abstract val books: List<Book>
     abstract var onlyUpdateRead: Boolean
     private var groupsLiveData: LiveData<List<BookGroup>>? = null
-    private val waitDialog by lazy {
-        WaitDialog(requireContext()).apply {
+    private var waitDialog: WaitDialog? = null
+
+    private fun getOrCreateWaitDialog(): WaitDialog {
+        return waitDialog ?: WaitDialog(requireContext()).apply {
             setOnCancelListener {
                 viewModel.addBookJob?.cancel()
             }
-        }
+        }.also { waitDialog = it }
     }
 
     private var shelfHeaderBinding: ViewBookshelfHeaderBinding? = null
@@ -114,6 +116,8 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
         shelfHeaderFlowJob = null
         shelfHeaderBinding = null
         continueBook = null
+        waitDialog?.dismiss()
+        waitDialog = null
         super.onDestroyView()
     }
 
@@ -247,11 +251,11 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
     abstract fun upSort()
 
     override fun observeLiveBus() {
-        viewModel.addBookProgressLiveData.observe(this) { count ->
+        viewModel.addBookProgressLiveData.observe(viewLifecycleOwner) { count ->
             if (count < 0) {
-                waitDialog.dismiss()
+                waitDialog?.dismiss()
             } else {
-                waitDialog.setText("添加中... ($count)")
+                getOrCreateWaitDialog().setText("添加中... ($count)")
             }
         }
     }
@@ -265,8 +269,9 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
             customView { alertBinding.root }
             okButton {
                 alertBinding.editView.text?.toString()?.let {
-                    waitDialog.setText("添加中...")
-                    waitDialog.show()
+                    val dialog = getOrCreateWaitDialog()
+                    dialog.setText("添加中...")
+                    dialog.show()
                     viewModel.addBookByUrl(it, groupId)
                 }
             }

@@ -82,4 +82,9 @@ abstract class BaseFragment(@LayoutRes layoutID: Int) : Fragment(layoutID) {
     open fun onCompatOptionsItemSelected(item: MenuItem) {
     }
 
+    override fun onDestroyView() {
+        supportToolbar = null
+        super.onDestroyView()
+    }
+
 }

@@ -88,17 +88,26 @@ class TextChapterLayout(
     private val paddingTop = ChapterProvider.paddingTop
     private val highlightSpacing = textChapter.highlightSpacing
 
-    private val titlePaint = ChapterProvider.titlePaint
+    private val titlePaint = TextPaint(ChapterProvider.titlePaint)
     private val titlePaintTextHeight = ChapterProvider.titlePaintTextHeight
-    private val titlePaintFontMetrics = ChapterProvider.titlePaintFontMetrics
-    private val titleNumberPaint = ChapterProvider.titleNumberPaint
+    private val titlePaintFontMetrics = copyFontMetrics(ChapterProvider.titlePaintFontMetrics)
+    private val titleNumberPaint = TextPaint(ChapterProvider.titleNumberPaint)
     private val titleNumberPaintTextHeight = ChapterProvider.titleNumberPaintTextHeight
-    private val titleNumberPaintFontMetrics = ChapterProvider.titleNumberPaintFontMetrics
+    private val titleNumberPaintFontMetrics = copyFontMetrics(ChapterProvider.titleNumberPaintFontMetrics)
 
-    private val contentPaint = ChapterProvider.contentPaint
+    private val contentPaint = TextPaint(ChapterProvider.contentPaint)
     private val reviewCharWidth by lazy { contentPaint.measureText(srcReplaceStr) * 1.5556f }
     private val contentPaintTextHeight = ChapterProvider.contentPaintTextHeight
-    private val contentPaintFontMetrics = ChapterProvider.contentPaintFontMetrics
+    private val contentPaintFontMetrics = copyFontMetrics(ChapterProvider.contentPaintFontMetrics)
+
+    private fun copyFontMetrics(src: Paint.FontMetrics): Paint.FontMetrics =
+        Paint.FontMetrics().apply {
+            top = src.top
+            ascent = src.ascent
+            descent = src.descent
+            bottom = src.bottom
+            leading = src.leading
+        }
 
     private val titleTopSpacing = ChapterProvider.titleTopSpacing
     private val titleBottomSpacing = ChapterProvider.titleBottomSpacing

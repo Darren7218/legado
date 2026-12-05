@@ -3,6 +3,7 @@ package io.legado.app.ui.book.import
 import android.os.Bundle
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppPattern
@@ -21,7 +22,10 @@ import io.legado.app.utils.applyTint
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
 abstract class BaseImportBookActivity<VM : ViewModel> :
@@ -50,18 +54,21 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
      * 设置书籍保存位置
      */
     protected suspend fun setBookStorage() = suspendCancellableCoroutine sc@{ block ->
+        block.invokeOnCancellation {
+            localBookTreeSelectListener = null
+        }
         localBookTreeSelectListener = {
             localBookTreeSelectListener = null
-            block.resume(it)
+            if (block.isActive) block.resume(it)
         }
         //测试书籍保存位置是否设置
         if (!AppConfig.defaultBookTreeUri.isNullOrBlank()) {
             localBookTreeSelectListener = null
-            block.resume(true)
+            if (block.isActive) block.resume(true)
             return@sc
         }
         //测试读写??
-        val storageHelp = String(assets.open("storageHelp.md").readBytes())
+        val storageHelp = assets.open("storageHelp.md").use { String(it.readBytes()) }
         val hint = getString(R.string.select_book_folder)
         alert(hint, storageHelp) {
             okButton {
@@ -71,11 +78,11 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
             }
             cancelButton {
                 localBookTreeSelectListener = null
-                block.resume(false)
+                if (block.isActive) block.resume(false)
             }
             onCancelled {
                 localBookTreeSelectListener = null
-                block.resume(false)
+                if (block.isActive) block.resume(false)
             }
         }
     }
@@ -87,16 +94,24 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
     }
 
     protected fun onArchiveFileClick(fileDoc: FileDoc) {
-        val fileNames = ArchiveUtils.getArchiveFilesName(fileDoc) {
-            it.matches(AppPattern.bookFileRegex)
-        }
-        if (fileNames.size == 1) {
-            val name = fileNames[0]
-            appDb.bookDao.getBookByFileName(name)?.let {
-                startReadBook(it)
-            } ?: showImportAlert(fileDoc, name)
-        } else {
-            showSelectBookReadAlert(fileDoc, fileNames)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val fileNames = ArchiveUtils.getArchiveFilesName(fileDoc) {
+                it.matches(AppPattern.bookFileRegex)
+            }
+            if (fileNames.size == 1) {
+                val name = fileNames[0]
+                val book = appDb.bookDao.getBookByFileName(name)
+                withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    book?.let { startReadBook(it) } ?: showImportAlert(fileDoc, name)
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) {
+                        showSelectBookReadAlert(fileDoc, fileNames)
+                    }
+                }
+            }
         }
     }
 
@@ -109,28 +124,39 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
             R.string.start_read,
             fileNames
         ) { _, name, _ ->
-            appDb.bookDao.getBookByFileName(name)?.let {
-                startReadBook(it)
-            } ?: showImportAlert(fileDoc, name)
+            lifecycleScope.launch(Dispatchers.IO) {
+                val book = appDb.bookDao.getBookByFileName(name)
+                withContext(Dispatchers.Main) {
+                    if (isFinishing || isDestroyed) return@withContext
+                    book?.let { startReadBook(it) } ?: showImportAlert(fileDoc, name)
+                }
+            }
         }
     }
 
     /* 添加压缩包内指定文件到书架 */
-    private inline fun addArchiveToBookShelf(
+    private fun addArchiveToBookShelf(
         fileDoc: FileDoc,
         fileName: String,
         onSuccess: (Book) -> Unit
     ) {
-        try {
-            LocalBook.importArchiveFile(fileDoc.uri, fileName) {
-                it.contains(fileName)
-            }.firstOrNull()?.run {
-                onSuccess.invoke(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val book = LocalBook.importArchiveFile(fileDoc.uri, fileName) {
+                    it.contains(fileName)
+                }.firstOrNull()
+                if (book != null) {
+                    withContext(Dispatchers.Main) {
+                        if (!isFinishing && !isDestroyed) {
+                            onSuccess.invoke(book)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                toastOnUi(
+                    error.localizedMessage ?: getString(R.string.add_loaded_books_to_bookshelf_failed)
+                )
             }
-        } catch (error: Exception) {
-            toastOnUi(
-                error.localizedMessage ?: getString(R.string.add_loaded_books_to_bookshelf_failed)
-            )
         }
     }
 

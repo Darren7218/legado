@@ -25,7 +25,35 @@ object DatabaseMigrations {
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_100_101, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_112_113,
+            migration_113_114,
         )
+    }
+
+    internal val migration_113_114 = object : Migration(113, 114) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS `index_book_sources_bookSourceUrl`")
+            db.execSQL("DROP INDEX IF EXISTS `index_replace_rules_id`")
+            db.execSQL("DROP INDEX IF EXISTS `index_searchBooks_bookUrl`")
+            db.execSQL("DROP INDEX IF EXISTS `index_search_keywords_word`")
+            db.execSQL("DROP INDEX IF EXISTS `index_cookies_url`")
+            db.execSQL("DROP INDEX IF EXISTS `index_rssSources_sourceUrl`")
+            db.execSQL("DROP INDEX IF EXISTS `index_caches_key`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_book_sources_enabled_customOrder` ON `book_sources` (`enabled`, `customOrder`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_replace_rules_isEnabled_sortOrder` ON `replace_rules` (`isEnabled`, `sortOrder`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_searchBooks_name_author` ON `searchBooks` (`name`, `author`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssArticles_origin_sort_order` ON `rssArticles` (`origin`, `sort`, `order`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_caches_deadline` ON `caches` (`deadline`)"
+            )
+        }
     }
 
     private val migration_112_113 = object : Migration(112, 113) {

@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
-import java.util.Collections
+import java.util.ArrayList
 
 class ImportBookViewModel(application: Application) : BaseViewModel(application) {
     var rootDoc: FileDoc? = null
@@ -44,7 +44,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
     var filterKey: String? = null
     val dataFlow = callbackFlow<List<ImportBook>> {
 
-        val list = Collections.synchronizedList(ArrayList<ImportBook>())
+        val list = ArrayList<ImportBook>()
 
         dataCallback = object : DataCallback {
 
@@ -52,30 +52,38 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                 fileDocs: List<FileDoc>,
                 shelfFiles: ImportBookShelfFiles,
             ) {
-                list.clear()
-                fileDocs.mapTo(list) {
-                    ImportBook(it, !it.isDir && it.name in shelfFiles)
+                val snapshot = synchronized(list) {
+                    list.clear()
+                    fileDocs.mapTo(list) {
+                        ImportBook(it, !it.isDir && it.name in shelfFiles)
+                    }
+                    list.toList()
                 }
-                trySend(list)
+                trySend(snapshot)
             }
 
             override fun addItems(
                 fileDocs: List<FileDoc>,
                 shelfFiles: ImportBookShelfFiles,
             ) {
-                fileDocs.mapTo(list) {
-                    ImportBook(it, !it.isDir && it.name in shelfFiles)
+                val snapshot = synchronized(list) {
+                    fileDocs.mapTo(list) {
+                        ImportBook(it, !it.isDir && it.name in shelfFiles)
+                    }
+                    list.toList()
                 }
-                trySend(list)
+                trySend(snapshot)
             }
 
             override fun clear() {
-                list.clear()
+                synchronized(list) {
+                    list.clear()
+                }
                 trySend(emptyList())
             }
 
             override fun upAdapter() {
-                trySend(list)
+                trySend(synchronized(list) { list.toList() })
             }
         }
 
@@ -85,10 +93,10 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
 
         awaitClose {
             dataCallback = null
+            dataFlowStart = null
         }
 
     }.map { docList ->
-        val docList = docList.toList()
         val filterKey = filterKey
         val skipFilter = filterKey.isNullOrBlank()
         val comparator = when (sort) {
@@ -181,7 +189,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
                     else -> item.name.matches(bookFileRegex) || item.name.matches(archiveFileRegex)
                 }
             }
-            dataCallback?.setItems(docList!!, shelfFiles)
+            dataCallback?.setItems(docList.orEmpty(), shelfFiles)
         }.onError {
             context.toastOnUi("获取文件列表出错\n${it.localizedMessage}")
         }
@@ -196,7 +204,7 @@ class ImportBookViewModel(application: Application) : BaseViewModel(application)
         val list = arrayListOf<FileDoc>()
         channel.consumeAsFlow()
             .mapParallel(16) { fileDoc ->
-                fileDoc.list()!!
+                fileDoc.list().orEmpty()
             }.onEach { fileDocs ->
                 n--
                 list.clear()

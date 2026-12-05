@@ -16,8 +16,10 @@ private val queryTTFMap = LruCache<String, QueryTTF>(4)
  */
 private val memoryLruCache = object : LruCache<String, Any>(1024 * 1024 * 50) {
 
-    override fun sizeOf(key: String, value: Any): Int {
-        return value.toString().memorySize()
+    override fun sizeOf(key: String, value: Any): Int = when (value) {
+        is String -> value.memorySize()
+        is Int, is Long, is Float, is Double, is Boolean -> 16
+        else -> value.toString().memorySize()
     }
 
 }
@@ -117,31 +119,39 @@ object CacheManager {
     }
 
     fun getInt(key: String): Int? {
-        getFromMemory(key)?.let {
-            if (it is Int) return it
+        when (val cached = getFromMemory(key)) {
+            is Int -> return cached
+            is Number -> return cached.toInt()
+            is String -> return cached.toIntOrNull()
         }
-        return get(key, true)?.toIntOrNull()
+        return get(key)?.toIntOrNull()
     }
 
     fun getLong(key: String): Long? {
-        getFromMemory(key)?.let {
-            if (it is Long) return it
+        when (val cached = getFromMemory(key)) {
+            is Long -> return cached
+            is Number -> return cached.toLong()
+            is String -> return cached.toLongOrNull()
         }
-        return get(key, true)?.toLongOrNull()
+        return get(key)?.toLongOrNull()
     }
 
     fun getDouble(key: String): Double? {
-        getFromMemory(key)?.let {
-            if (it is Double) return it
+        when (val cached = getFromMemory(key)) {
+            is Double -> return cached
+            is Number -> return cached.toDouble()
+            is String -> return cached.toDoubleOrNull()
         }
-        return get(key, true)?.toDoubleOrNull()
+        return get(key)?.toDoubleOrNull()
     }
 
     fun getFloat(key: String): Float? {
-        getFromMemory(key)?.let {
-            if (it is Float) return it
+        when (val cached = getFromMemory(key)) {
+            is Float -> return cached
+            is Number -> return cached.toFloat()
+            is String -> return cached.toFloatOrNull()
         }
-        return get(key, true)?.toFloatOrNull()
+        return get(key)?.toFloatOrNull()
     }
 
     fun getByteArray(key: String): ByteArray? {
@@ -185,10 +195,12 @@ object WebCacheManager {
         memoryLruCache.remove(key)
     }
     @JavascriptInterface
+    @Synchronized
     fun get(key: String): String? {
         return CacheManager.get(key)
     }
     @JavascriptInterface
+    @Synchronized
     fun get(key: String, onlyDisk: Boolean): String? {
         return CacheManager.get(key, onlyDisk)
     }
@@ -201,6 +213,7 @@ object WebCacheManager {
         return CacheManager.getFile(key)
     }
     @JavascriptInterface
+    @Synchronized
     fun delete(key: String) {
         CacheManager.delete(key)
     }

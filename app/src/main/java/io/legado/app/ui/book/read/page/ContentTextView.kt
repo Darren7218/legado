@@ -83,6 +83,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     internal fun cancelHighlightTap() { highlightTapTarget = null; highlightTapPage = null }
     private val pdfZoom: PdfZoom?
         get() = (parent?.parent?.parent as? ReadView)?.pdfZoom
+    @Volatile
+    private var isViewAttached = false
     private var pdfRenderer: PdfZoomRenderer? = null
     internal val pdfRenderedPixelCount: Int get() = pdfRenderer?.renderedPixelCount ?: 0
     internal val pdfRenderCount: Int get() = pdfRenderer?.renderCount ?: 0
@@ -93,7 +95,13 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         pdfRenderer = null
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        isViewAttached = true
+    }
+
     override fun onDetachedFromWindow() {
+        isViewAttached = false
         cancelHighlightTap()
         closePdfRenderer()
         super.onDetachedFromWindow()
@@ -243,27 +251,30 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     private fun preRenderPage() {
+        if (!isViewAttached) return
         val view = this
         var invalidate = false
-        pageFactory.run {
-            if (hasPrev() && prevPage.render(view)) {
-                invalidate = true
+        kotlin.runCatching {
+            pageFactory.run {
+                if (hasPrev() && prevPage.render(view)) {
+                    invalidate = true
+                }
+                if (curPage.render(view)) {
+                    invalidate = true
+                }
+                if (hasNext() && nextPage.render(view) && callBack.isScroll) {
+                    invalidate = true
+                }
+                if (hasNextPlus() && nextPlusPage.render(view) && callBack.isScroll
+                    && relativeOffset(2) < ChapterProvider.visibleHeight
+                ) {
+                    invalidate = true
+                }
             }
-            if (curPage.render(view)) {
-                invalidate = true
-            }
-            if (hasNext() && nextPage.render(view) && callBack.isScroll) {
-                invalidate = true
-            }
-            if (hasNextPlus() && nextPlusPage.render(view) && callBack.isScroll
-                && relativeOffset(2) < ChapterProvider.visibleHeight
-            ) {
-                invalidate = true
-            }
-            if (invalidate) {
-                postInvalidate()
-                pageDelegate?.postInvalidate()
-            }
+        }
+        if (invalidate && isViewAttached) {
+            postInvalidate()
+            pageDelegate?.postInvalidate()
         }
     }
 
@@ -862,6 +873,16 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             val chapterRanges = ReadBook.highlightRangesOfChapter(chapter)
             if (!ReadBook.upHighlightSpacing(chapter, chapterRanges)) continue
             val ranges = chapterRanges.filter { it.start < pageEnd && it.end > pageBase }
+            if (ranges.isEmpty()) {
+                page.lines.forEach { line ->
+                    line.columns.forEach { column ->
+                        if (column is TextBaseColumn) {
+                            column.highlightStyle = null
+                        }
+                    }
+                }
+                continue
+            }
             val lineSpecs = page.lines.map { line ->
                 HighlightMatcher.LineSpec(
                     charSize = line.charSize,

@@ -3480,8 +3480,8 @@ class ReadBookActivity : BaseReadBookActivity(),
                         val aloudSpanStart = chapterStart - textChapter.getReadLength(pageIndex)
                         val page = textChapter.getPage(pageIndex)
                         page?.upPageAloudSpan(aloudSpanStart)
-                        if (readView.isTouching && readView.curPage.textPage === page) {
-                            // Same-page speech ranges must not cancel the user's pending swipe.
+                        if (readView.curPage.textPage === page) {
+                            // Same-page speech ranges do not need full page/chapter layout rebuilds.
                             readView.curPage.invalidateContentView()
                             readView.submitRenderTask()
                         } else {

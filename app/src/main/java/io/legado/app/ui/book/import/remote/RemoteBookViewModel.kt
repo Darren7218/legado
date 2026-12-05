@@ -21,7 +21,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import java.util.Collections
+import java.util.ArrayList
 
 class RemoteBookViewModel(application: Application) : BaseViewModel(application) {
     var sortKey = RemoteBookSort.Default
@@ -33,34 +33,43 @@ class RemoteBookViewModel(application: Application) : BaseViewModel(application)
 
     val dataFlow = callbackFlow<List<RemoteBook>> {
 
-        val list = Collections.synchronizedList(ArrayList<RemoteBook>())
+        val list = ArrayList<RemoteBook>()
 
         dataCallback = object : DataCallback {
 
             override fun setItems(remoteFiles: List<RemoteBook>) {
-                list.clear()
-                list.addAll(remoteFiles)
-                trySend(list)
+                val snapshot = synchronized(list) {
+                    list.clear()
+                    list.addAll(remoteFiles)
+                    list.toList()
+                }
+                trySend(snapshot)
             }
 
             override fun addItems(remoteFiles: List<RemoteBook>) {
-                list.addAll(remoteFiles)
-                trySend(list)
+                val snapshot = synchronized(list) {
+                    list.addAll(remoteFiles)
+                    list.toList()
+                }
+                trySend(snapshot)
             }
 
             override fun clear() {
-                list.clear()
+                synchronized(list) {
+                    list.clear()
+                }
                 trySend(emptyList())
             }
 
             override fun screen(key: String?) {
-                if (key.isNullOrBlank()) {
-                    trySend(list)
-                } else {
-                    trySend(
+                val snapshot = synchronized(list) {
+                    if (key.isNullOrBlank()) {
+                        list.toList()
+                    } else {
                         list.filter { it.filename.contains(key) }
-                    )
+                    }
                 }
+                trySend(snapshot)
             }
         }
 

@@ -18,6 +18,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewpager.widget.ViewPager
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import io.legado.app.BuildConfig
@@ -86,8 +87,7 @@ import kotlin.time.Duration.Companion.hours
 @Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     BottomNavigationView.OnNavigationItemSelectedListener,
-    BottomNavigationView.OnNavigationItemReselectedListener,
-    MainViewModel.CallBack {
+    BottomNavigationView.OnNavigationItemReselectedListener {
 
     override val binding by viewBinding(ActivityMainBinding::inflate)
     override val viewModel by viewModels<MainViewModel>()
@@ -124,6 +124,13 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         initView()
         upHomePage()
         upBottomBarSkin()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.importUiEvents.collect { (type, source) ->
+                    openImportUi(type, source)
+                }
+            }
+        }
         onBackPressedDispatcher.addCallback(this) {
             if (pagePosition != 0) {
                 binding.viewPagerMain.currentItem = 0
@@ -159,8 +166,6 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             notifyAppCrash()
             //备份同步
             backupSync()
-            //设置回调
-            viewModel.setActivityCallback(this@MainActivity)
             //自动更新书源
             binding.viewPagerMain.postDelayed(1000) {
                 viewModel.ruleSubsUp()
@@ -284,18 +289,22 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
      */
     private suspend fun privacyPolicy(): Boolean = suspendCancellableCoroutine sc@{ block ->
         if (LocalConfig.privacyPolicyOk) {
-            block.resume(true)
+            if (block.isActive) block.resume(true)
             return@sc
         }
-        val privacyPolicy = String(assets.open("privacyPolicy.md").readBytes())
+        val privacyPolicy = assets.open("privacyPolicy.md").use { String(it.readBytes()) }
         alert(getString(R.string.privacy_policy), privacyPolicy) {
             positiveButton(R.string.agree) {
                 LocalConfig.privacyPolicyOk = true
-                block.resume(true)
+                if (block.isActive) block.resume(true)
             }
             negativeButton(R.string.refuse) {
                 finish()
-                block.resume(false)
+                if (block.isActive) block.resume(false)
+            }
+            onCancelled {
+                finish()
+                if (block.isActive) block.resume(false)
             }
         }
     }
@@ -320,12 +329,12 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                     LocalConfig.lastCheckUpdate = System.currentTimeMillis()
                 }
             }
-            block.resume(null)
+            if (block.isActive) block.resume(null)
             return@sc
         }
         LocalConfig.versionCode = appInfo.versionCode
         if (LocalConfig.isFirstOpenApp) {
-            val help = String(assets.open("web/help/md/appHelp.md").readBytes())
+            val help = assets.open("web/help/md/appHelp.md").use { String(it.readBytes()) }
             val dialog = TextDialog(
                 getString(R.string.help),
                 help,
@@ -333,18 +342,18 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 showToc = true,
             )
             dialog.setOnDismissListener {
-                block.resume(null)
+                if (block.isActive) block.resume(null)
             }
             showDialogFragment(dialog)
         } else if (!BuildConfig.DEBUG) {
-            val log = String(assets.open("updateLog.md").readBytes())
+            val log = assets.open("updateLog.md").use { String(it.readBytes()) }
             val dialog = TextDialog(getString(R.string.update_log), log, TextDialog.Mode.MD)
             dialog.setOnDismissListener {
-                block.resume(null)
+                if (block.isActive) block.resume(null)
             }
             showDialogFragment(dialog)
         } else {
-            block.resume(null)
+            if (block.isActive) block.resume(null)
         }
     }
 
@@ -353,7 +362,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
      */
     private suspend fun setLocalPassword() = suspendCancellableCoroutine sc@{ block ->
         if (LocalConfig.password != null) {
-            block.resume(null)
+            if (block.isActive) block.resume(null)
             return@sc
         }
         alert(R.string.set_local_password, R.string.set_local_password_summary) {
@@ -364,7 +373,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 editTextBinding.root
             }
             onDismiss {
-                block.resume(null)
+                if (block.isActive) block.resume(null)
             }
             okButton {
                 LocalConfig.password = editTextBinding.editView.text.toString()
@@ -685,9 +694,17 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
             return fragment
         }
 
+        override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
+            val key = getId(position)
+            if (fragmentMap[key] === obj) {
+                fragmentMap.remove(key)
+            }
+            super.destroyItem(container, position, obj)
+        }
+
     }
 
-    override fun openImportUi(type:Int, source: String) {
+    private fun openImportUi(type: Int, source: String) {
         when (type) {
             0 -> showDialogFragment(
                 ImportBookSourceDialog(source)

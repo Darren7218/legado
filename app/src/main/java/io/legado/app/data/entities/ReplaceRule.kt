@@ -21,7 +21,7 @@ import java.util.regex.PatternSyntaxException
 @Parcelize
 @Entity(
     tableName = "replace_rules",
-    indices = [(Index(value = ["id"]))]
+    indices = [Index(value = ["isEnabled", "sortOrder"])]
 )
 data class ReplaceRule(
     @PrimaryKey(autoGenerate = true)

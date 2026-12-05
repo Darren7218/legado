@@ -402,4 +402,9 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
     }
 
+    override fun onDestroy() {
+        viewModel.dataFlowStart = null
+        super.onDestroy()
+    }
+
 }

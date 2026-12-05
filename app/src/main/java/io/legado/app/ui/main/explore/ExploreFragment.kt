@@ -89,15 +89,14 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
     override val viewModel by viewModels<ExploreViewModel>()
     private val binding by viewBinding(FragmentExploreBinding::bind)
     private val adapter by lazy { ExploreAdapter(requireContext(), this) }
-    private val linearLayoutManager by lazy { LinearLayoutManager(context) }
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
+    private val searchView: SearchView
+        get() = binding.titleBar.findViewById(R.id.search_view)
     private val diffItemCallBack = ExploreDiffItemCallBack()
     private val groups = linkedSetOf<String>()
     private var exploreFlowJob: Job? = null
     private var groupsMenu: SubMenu? = null
     private var pendingExploreScroll: Pair<Int, Int>? = null
+    private var adapterDataObserver: RecyclerView.AdapterDataObserver? = null
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         setSupportToolbar(binding.titleBar.toolbar)
@@ -133,21 +132,23 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
 
     private fun initRecyclerView() {
         binding.rvFind.setEdgeEffectColor(primaryColor)
-        binding.rvFind.layoutManager = linearLayoutManager
+        binding.rvFind.layoutManager = LinearLayoutManager(requireContext())
         // Category height changes immediately; moving the following rows would overlap it.
         binding.rvFind.itemAnimator = null
         binding.rvFind.adapter = adapter
         binding.fastScroller.attachRecyclerView(binding.rvFind)
         upFastScrollerBar()
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+        val observer = object : RecyclerView.AdapterDataObserver() {
 
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 super.onItemRangeInserted(positionStart, itemCount)
-                if (positionStart == 0) {
+                if (positionStart == 0 && view != null) {
                     binding.rvFind.scrollToPosition(0)
                 }
             }
-        })
+        }
+        adapterDataObserver = observer
+        adapter.registerAdapterDataObserver(observer)
     }
 
     private fun upFastScrollerBar() {
@@ -223,7 +224,15 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
     }
 
     override fun onDestroyView() {
+        exploreFlowJob?.cancel()
+        exploreFlowJob = null
+        adapterDataObserver?.let {
+            runCatching { adapter.unregisterAdapterDataObserver(it) }
+        }
+        adapterDataObserver = null
         binding.fastScroller.detachRecyclerView()
+        binding.rvFind.adapter = null
+        groupsMenu = null
         super.onDestroyView()
     }
 

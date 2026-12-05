@@ -34,6 +34,7 @@ import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -67,10 +69,8 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
     val booksGridRecycledViewPool = RecycledViewPool().apply {
         setMaxRecycledViews(0, 100)
     }
-    var callback: CallBack? = null
-    fun setActivityCallback(callback: CallBack) {
-        this.callback = callback
-    }
+    private val _importUiChannel = Channel<Pair<Int, String>>(Channel.BUFFERED)
+    val importUiEvents = _importUiChannel.receiveAsFlow()
 
     init {
         deleteNotShelfBook()
@@ -83,6 +83,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         upTocPool.close()
     }
 
+    @Synchronized
     fun upPool() {
         threadCount = AppConfig.threadCount
         if (upTocJob?.isActive == true || cacheBookJob?.isActive == true) {
@@ -114,7 +115,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                 if (ruleSub.autoUpdate) {
                     val checkResult = RuleUpdate.cacheSource(ruleSub)
                     if(checkResult) {
-                        callback?.openImportUi(ruleSub.type, ruleSub.url)
+                        _importUiChannel.trySend(ruleSub.type to ruleSub.url)
                     }
                 }
             }
@@ -127,7 +128,8 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         policy: TocUpdatePolicy = TocUpdatePolicy.ALLOW_PRE_DOWNLOAD,
         refreshBookInfo: Boolean = false,
     ) {
-        execute(context = upTocPool) {
+        val pool = synchronized(this) { upTocPool }
+        execute(context = pool) {
             addToWaitUp(
                 filterBooksForTocUpdate(books),
                 onlyUpdateRead,
@@ -368,10 +370,6 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
             appDb.bookDao.getNotShelfBooks().forEach { it.saveReadRecordSnapshot() }
             appDb.bookDao.deleteNotShelfBook()
         }
-    }
-
-    interface CallBack {
-        fun openImportUi(type: Int, source: String)
     }
 
 }

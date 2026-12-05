@@ -26,7 +26,7 @@ import kotlinx.parcelize.Parcelize
 @TypeConverters(BookSource.Converters::class)
 @Entity(
     tableName = "book_sources",
-    indices = [(Index(value = ["bookSourceUrl"], unique = false))]
+    indices = [Index(value = ["enabled", "customOrder"])]
 )
 data class BookSource(
     // 地址，包括 http/https

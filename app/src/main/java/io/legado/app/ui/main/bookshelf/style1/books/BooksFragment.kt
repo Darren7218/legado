@@ -200,6 +200,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
 
     fun upBookSort(sort: Int) {
         binding.root.post {
+            if (!isAdded || view == null) return@post
             arguments?.putInt("bookSort", sort)
             bookSort = sort
             upRecyclerData()
@@ -208,7 +209,9 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
 
     fun setEnableRefresh(enable: Boolean) {
         enableRefresh = enable
-        binding.refreshLayout.isEnabled = enable
+        if (view != null) {
+            binding.refreshLayout.isEnabled = enable
+        }
     }
 
     /**
@@ -290,12 +293,16 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
+        booksFlowJob?.cancel()
+        booksFlowJob = null
+        upLastUpdateTimeJob?.cancel()
+        upLastUpdateTimeJob = null
         /**
          * 将 RecyclerView 中的视图全部回收到 RecycledViewPool 中
          */
         binding.rvBookshelf.setItemViewCacheSize(0)
         binding.rvBookshelf.adapter = null
+        super.onDestroyView()
     }
 
     override fun open(book: Book) {

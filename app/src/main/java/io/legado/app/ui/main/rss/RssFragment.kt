@@ -63,9 +63,8 @@ class RssFragment() : VMBaseFragment<RssViewModel>(R.layout.fragment_rss), MainF
     private val adapter by lazy {
         RssAdapter(requireContext(), this, this, viewLifecycleOwner.lifecycle)
     }
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
+    private val searchView: SearchView
+        get() = binding.titleBar.findViewById(R.id.search_view)
     private var groupsFlowJob: Job? = null
     private var rssFlowJob: Job? = null
     private val groups = linkedSetOf<String>()
@@ -128,15 +127,27 @@ class RssFragment() : VMBaseFragment<RssViewModel>(R.layout.fragment_rss), MainF
     private fun initRecyclerView() {
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.adapter = adapter
-        adapter.addHeaderView {
-            ItemRssBinding.inflate(layoutInflater, it, false).apply {
-                tvName.setText(R.string.rule_subscription)
-                ivIcon.setImageResource(R.drawable.image_legado)
-                root.setOnClickListener {
-                    startActivity<RuleSubActivity>()
+        if (adapter.getHeaderCount() == 0) {
+            adapter.addHeaderView {
+                ItemRssBinding.inflate(layoutInflater, it, false).apply {
+                    tvName.setText(R.string.rule_subscription)
+                    ivIcon.setImageResource(R.drawable.image_legado)
+                    root.setOnClickListener {
+                        startActivity<RuleSubActivity>()
+                    }
                 }
             }
         }
+    }
+
+    override fun onDestroyView() {
+        groupsFlowJob?.cancel()
+        groupsFlowJob = null
+        rssFlowJob?.cancel()
+        rssFlowJob = null
+        binding.recyclerView.adapter = null
+        groupsMenu = null
+        super.onDestroyView()
     }
 
     private fun initGroupData() {

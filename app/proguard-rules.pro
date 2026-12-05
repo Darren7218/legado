@@ -52,9 +52,7 @@
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int i(...);
-    public static int w(...);
     public static int d(...);
-    public static int e(...);
 }
 
 # 保持js引擎调用的java类
@@ -139,9 +137,6 @@ cn.hutool.core.util.**{*;}
 # Its optional JPEG 2000 decoder is guarded by Class.forName in JPXFilter.
 -dontwarn com.gemalto.jp2.JP2Decoder
 
-## ExoPlayer 如果还不能播放就取消注释这个
-# -keep class com.google.android.exoplayer2.** {*;}
-
 ## 对外提供api
 -keep class io.legado.app.api.ReturnData{*;}
 
@@ -161,20 +156,6 @@ cn.hutool.core.util.**{*;}
     public <init>();
 }
 -dontwarn com.shuyu.gsyvideoplayer.**
-#-keep class com.shuyu.gsyvideoplayer.video.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.video.**
-#-keep class com.shuyu.gsyvideoplayer.video.base.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.video.base.**
-#-keep class com.shuyu.gsyvideoplayer.utils.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.utils.**
-#-keep class com.shuyu.gsyvideoplayer.player.** {*;}
-#-dontwarn com.shuyu.gsyvideoplayer.player.**
-#-keep class tv.danmaku.ijk.** { *; }
-#-dontwarn tv.danmaku.ijk.**
-#-keep class androidx.media3.** {*;}
-#-keep interface androidx.media3.**
-#-keep class com.shuyu.alipay.** {*;}
-#-keep interface com.shuyu.alipay.**
 -keep public class * extends android.view.View{
     *** get*();
     void set*(***);
