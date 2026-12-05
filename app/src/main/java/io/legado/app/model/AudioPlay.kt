@@ -763,56 +763,61 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     fun next() {
+        if (simulatedChapterSize <= 0) return
         val generation = stopPlayAndGetGeneration()
-        synchronized(this) {
-            if (generation != playbackGeneration.get()) return
-            when (playMode) {
-                PlayMode.LIST_END_STOP -> {
-                    if (durChapterIndex + 1 < simulatedChapterSize) {
-                        durChapterIndex += 1
+        val changed = synchronized(this) {
+            if (generation != playbackGeneration.get() || simulatedChapterSize <= 0) {
+                false
+            } else {
+                when (playMode) {
+                    PlayMode.LIST_END_STOP -> {
+                        if (durChapterIndex + 1 < simulatedChapterSize) {
+                            durChapterIndex += 1
+                            durChapterPos = 0
+                            durPlayUrl = ""
+                            durMediaUrl = ""
+                            durLyric = null
+                            clearPlayingCache()
+                            true
+                        } else {
+                            false
+                        }
+                    }
+
+                    PlayMode.SINGLE_LOOP -> {
                         durChapterPos = 0
                         durPlayUrl = ""
                         durMediaUrl = ""
                         durLyric = null
                         clearPlayingCache()
-                        saveRead()
-                        loadPlayUrl()
+                        true
                     }
-                }
 
-                PlayMode.SINGLE_LOOP -> {
-                    durChapterPos = 0
-                    durPlayUrl = ""
-                    durMediaUrl = ""
-                    durLyric = null
-                    clearPlayingCache()
-                    saveRead()
-                    loadPlayUrl()
-                }
+                    PlayMode.RANDOM -> {
+                        durChapterIndex = (0 until simulatedChapterSize).random()
+                        durChapterPos = 0
+                        durPlayUrl = ""
+                        durMediaUrl = ""
+                        durLyric = null
+                        clearPlayingCache()
+                        true
+                    }
 
-                PlayMode.RANDOM -> {
-                    durChapterIndex = (0 until simulatedChapterSize).random()
-                    durChapterPos = 0
-                    durPlayUrl = ""
-                    durMediaUrl = ""
-                    durLyric = null
-                    clearPlayingCache()
-                    saveRead()
-                    loadPlayUrl()
-                }
-
-                PlayMode.LIST_LOOP -> {
-                    durChapterIndex = (durChapterIndex + 1) % simulatedChapterSize
-                    durChapterPos = 0
-                    durPlayUrl = ""
-                    durMediaUrl = ""
-                    durLyric = null
-                    clearPlayingCache()
-                    saveRead()
-                    loadPlayUrl()
+                    PlayMode.LIST_LOOP -> {
+                        durChapterIndex = (durChapterIndex + 1) % simulatedChapterSize
+                        durChapterPos = 0
+                        durPlayUrl = ""
+                        durMediaUrl = ""
+                        durLyric = null
+                        clearPlayingCache()
+                        true
+                    }
                 }
             }
         }
+        if (!changed) return
+        saveRead()
+        loadPlayUrlWhenCurrent(generation)
     }
 
     fun setTimer(minute: Int) {
@@ -962,8 +967,10 @@ object AudioPlay : CoroutineScope by MainScope() {
         if (activityContext === context) {
             activityContext = null
             callback = null
+            if (!AudioPlayService.isRun) {
+                coroutineContext.cancelChildren()
+            }
         }
-        coroutineContext.cancelChildren()
     }
 
     fun registerService(context: Context) {

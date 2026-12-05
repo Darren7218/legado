@@ -83,14 +83,13 @@ open class WebDav(
     }
 
 
-    private val url: URL = URL(CustomUrl(path).getUrl())
-    private val httpUrl: String? by lazy {
-        resolveWebDavHttpUrl(url.toString())
-    }
+    private val rawUrl: String = CustomUrl(path).getUrl()
+    private val httpUrl: String? = resolveWebDavHttpUrl(rawUrl)
+    private val url: URL = URL(httpUrl ?: rawUrl)
     private val webDavClient by lazy {
         val authInterceptor = Interceptor { chain ->
             var request = chain.request()
-            if (request.url.host.equals(host, true)) {
+            if (shouldForwardWebDavAuth(url, request.url.scheme, request.url.host, request.url.port)) {
                 request = request
                     .newBuilder()
                     .header(authorization.name, authorization.data)
@@ -161,7 +160,7 @@ open class WebDav(
             addHeader("Depth", depth.toString())
             // 添加RequestBody对象，可以只返回的属性。如果设为null，则会返回全部属性
             // 注意：尽量手动指定需要返回的属性。若返回全部属性，可能后由于Prop.java里没有该属性名，而崩溃。
-            val requestBody = requestPropsStr.toRequestBody("text/plain".toMediaType())
+            val requestBody = requestPropsStr.toRequestBody("application/xml; charset=utf-8".toMediaType())
             method("PROPFIND", requestBody)
         }.use { response ->
             checkResult(response)
@@ -214,7 +213,7 @@ open class WebDav(
                                 .toInstant().toEpochMilli()
                         }
                 }.getOrNull() ?: 0
-                var fullURL = NetworkUtils.getAbsoluteURL(baseUrl, hrefDecode)
+                var fullURL = NetworkUtils.getAbsoluteURL(baseUrl, href)
                 if (WebDavFile.isDir(contentType, resourceType) && !fullURL.endsWith("/")) {
                     fullURL += "/"
                 }
@@ -267,7 +266,7 @@ open class WebDav(
             }.use { it.code != 401 }
         }.onFailure {
             currentCoroutineContext().ensureActive()
-        }.getOrDefault(true)
+        }.getOrDefault(false)
     }
 
     /**
@@ -485,6 +484,21 @@ open class WebDav(
         }
     }
 
+}
+
+internal fun shouldForwardWebDavAuth(
+    originUrl: URL,
+    targetScheme: String,
+    targetHost: String,
+    targetPort: Int,
+): Boolean {
+    val originHost = originUrl.host?.let {
+        if (it.startsWith("[") && it.endsWith("]")) it.substring(1, it.lastIndex) else it
+    } ?: return false
+    if (!targetHost.equals(originHost, ignoreCase = true)) return false
+    if (!targetScheme.equals(originUrl.protocol, ignoreCase = true)) return false
+    val originPort = if (originUrl.port != -1) originUrl.port else originUrl.defaultPort
+    return originPort == targetPort
 }
 
 internal fun resolveWebDavHttpUrl(rawUrl: String): String? {

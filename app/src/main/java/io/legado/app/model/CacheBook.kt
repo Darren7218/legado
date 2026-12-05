@@ -287,8 +287,7 @@ object CacheBook {
             }) return false
             synchronized(ReadBook) {
                 if (ReadBook.book?.bookUrl == requestBook.bookUrl && BookHelp.isContentSaveCurrent(contentToken)) {
-                    ReadBook.downloadFailChapters[chapter.index] =
-                        (ReadBook.downloadFailChapters[chapter.index] ?: 0) + 1
+                    ReadBook.downloadFailChapters.merge(chapter.index, 1, Int::plus)
                 }
             }
             if (errorCount >= 3) AppLog.put("下载${requestBook.name}-${chapter.title}失败\n${error.localizedMessage}", error)

@@ -198,11 +198,9 @@ class LanBackupTransferTest {
             "src/main/java/io/legado/app/help/storage/PreferenceSnapshot.kt"
         )
         assertTrue(snapshot.contains("UUID.randomUUID()"))
-        assertTrue(snapshot.contains("preferences.edit().clear()"))
-        assertTrue(snapshot.contains("check(editor.commit())"))
-        assertTrue(snapshot.contains("temporaryFile.copyTo("))
-        assertTrue(snapshot.contains("return HashMap(preferences.all)"))
-        assertTrue(snapshot.contains("File(\"\${file.absolutePath}.bak\").delete()"))
+        assertTrue(snapshot.contains("writePreferenceMapToXml("))
+        assertTrue(snapshot.contains("readPreferenceMapFromXml("))
+        assertTrue(snapshot.contains("disallow-doctype-decl"))
 
         val preferences = projectSource(
             "src/main/java/io/legado/app/utils/PreferencesExtensions.kt"

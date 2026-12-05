@@ -383,10 +383,11 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
                     WebBook.getBookInfoAwait(source, book)
                 }
                 val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
+                if (toc.isEmpty()) throw NoStackTraceException("目录为空")
                 val chapter = toc.getOrElse(book.durChapterIndex) {
                     toc.last()
                 }
-                val nextChapter = toc.getOrElse(chapter.index) {
+                val nextChapter = toc.getOrElse(chapter.index + 1) {
                     toc.first()
                 }
                 WebBook.getContentAwait(
@@ -595,7 +596,8 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     ): Array<Int> {
         // calculate search result's pageIndex
         val pages = textChapter.pages
-        if (searchResult.contentAnchor != null && (!textChapter.isCompleted || pages.isEmpty() ||
+        if (pages.isEmpty()) throw ContentSearchAnchorException()
+        if (searchResult.contentAnchor != null && (!textChapter.isCompleted ||
                 textChapter.chapter.index != searchResult.chapterIndex)) {
             throw ContentSearchAnchorException()
         }
@@ -615,21 +617,24 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             queryLength = match?.value?.length ?: 0
             index = match?.range?.first ?: -1
         } else {
+            if (queryLength <= 0) throw ContentSearchAnchorException()
             var count = 0
             index = content.indexOf(searchContentQuery)
-            while (count != searchResult.resultCountWithinChapter) {
+            while (count < searchResult.resultCountWithinChapter && index >= 0) {
                 index = content.indexOf(searchContentQuery, index + queryLength)
                 count += 1
             }
         }
+        if (index < 0 || queryLength <= 0) throw ContentSearchAnchorException()
         val contentPosition = index
         val pageIndex = contentSearchPageIndex(pages.map { it.text.length }, contentPosition)
+        if (pageIndex !in pages.indices) throw ContentSearchAnchorException()
         var length = pages.take(pageIndex + 1).sumOf { it.text.length }
 
         // calculate search result's lineIndex
         val currentPage = pages[pageIndex]
         val curTextLines = currentPage.lines
-        if (searchResult.contentAnchor != null && curTextLines.isEmpty()) throw ContentSearchAnchorException()
+        if (curTextLines.isEmpty()) throw ContentSearchAnchorException()
         var lineIndex = 0
         var curLine = curTextLines[lineIndex]
         length = length - currentPage.text.length + curLine.text.length

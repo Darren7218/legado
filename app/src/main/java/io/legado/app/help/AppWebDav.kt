@@ -10,6 +10,7 @@ import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.storage.Backup
 import io.legado.app.help.storage.Restore
 import io.legado.app.lib.webdav.Authorization
@@ -31,7 +32,6 @@ import io.legado.app.utils.runCatchingCancellable
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import splitties.init.appCtx
@@ -60,7 +60,7 @@ object AppWebDav {
     val isJianGuoYun get() = rootWebDavUrl.startsWith(defaultWebDavUrl, true)
 
     init {
-        runBlocking {
+        Coroutine.async {
             upConfig()
         }
     }
@@ -93,6 +93,7 @@ object AppWebDav {
                     WebDav(exportsWebDavUrl, mAuthorization).makeAsDir()
                     WebDav(bgWebDavUrl, mAuthorization).makeAsDir()
                     val rootBooksUrl = "${rootWebDavUrl}books/"
+                    WebDav(rootBooksUrl, mAuthorization).makeAsDir()
                     defaultBookWebDav = RemoteBookWebDav(rootBooksUrl, mAuthorization)
                     authorization = mAuthorization
                 }
@@ -130,7 +131,7 @@ object AppWebDav {
     @Throws(WebDavException::class)
     suspend fun restoreWebDav(name: String) {
         authorization?.let {
-            val webDav = WebDav(rootWebDavUrl + name, it)
+            val webDav = WebDav(rootWebDavUrl + encodeWebDavPathSegment(name), it)
             val archive = File.createTempFile("webdav-restore-", ".zip", appCtx.cacheDir)
             try {
                 webDav.downloadTo(archive.absolutePath, true)
@@ -143,7 +144,7 @@ object AppWebDav {
 
     suspend fun hasBackUp(backUpName: String): Boolean {
         authorization?.let {
-            val url = "$rootWebDavUrl${backUpName}"
+            val url = "$rootWebDavUrl${encodeWebDavPathSegment(backUpName)}"
             return WebDav(url, it).exists()
         }
         return false
@@ -175,7 +176,7 @@ object AppWebDav {
     suspend fun backUpWebDav(fileName: String) {
         val authorization = authorization ?: throw NoStackTraceException("webDav未配置或授权失败")
         if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络未连接")
-        val putUrl = "$rootWebDavUrl$fileName"
+        val putUrl = "$rootWebDavUrl${encodeWebDavPathSegment(fileName)}"
         WebDav(putUrl, authorization).upload(Backup.zipFilePath)
         // 上传成功后清理同一设备的历史备份，只保留刚上传的这份
         kotlin.runCatching {
@@ -215,7 +216,7 @@ object AppWebDav {
         // 剩余名额固定为 keep - 1 份历史备份。
         val others = all.filter { it.displayName != currentFileName }
         others.drop((keep - 1).coerceAtLeast(0)).forEach { file ->
-            kotlin.runCatching {
+            runCatchingCancellable {
                 WebDav(file.path, authorization).delete()
             }
         }
@@ -225,7 +226,7 @@ object AppWebDav {
      * 获取云端所有背景名称
      */
     private suspend fun getAllBgWebDavFiles(): Result<List<WebDavFile>> {
-        return kotlin.runCatching {
+        return runCatchingCancellable {
             if (!NetworkUtils.isAvailable())
                 throw NoStackTraceException("网络未连接")
             authorization.let {
@@ -246,7 +247,7 @@ object AppWebDav {
             .toSet()
         files.forEach {
             if (!bgWebDavFiles.contains(it.name) && it.exists()) {
-                WebDav("$bgWebDavUrl${it.name}", authorization)
+                WebDav("$bgWebDavUrl${encodeWebDavPathSegment(it.name)}", authorization)
                     .upload(it)
             }
         }
@@ -269,7 +270,7 @@ object AppWebDav {
         try {
             authorization?.let {
                 // 如果导出的本地文件存在,开始上传
-                val putUrl = exportsWebDavUrl + fileName
+                val putUrl = exportsWebDavUrl + encodeWebDavPathSegment(fileName)
                 WebDav(putUrl, it).upload(byteArray, FileUtils.getMimeType(fileName))
             }
         } catch (e: Exception) {
@@ -283,7 +284,7 @@ object AppWebDav {
         try {
             authorization?.let {
                 // 如果导出的本地文件存在,开始上传
-                val putUrl = exportsWebDavUrl + fileName
+                val putUrl = exportsWebDavUrl + encodeWebDavPathSegment(fileName)
                 WebDav(putUrl, it).upload(uri, FileUtils.getMimeType(fileName))
             }
         } catch (e: Exception) {
@@ -306,6 +307,7 @@ object AppWebDav {
             val url = getProgressUrl(book.name, book.author)
             WebDav(url, authorization).upload(json.toByteArray(), "application/json")
             book.syncTime = System.currentTimeMillis()
+            book.update()
             onSuccess?.invoke()
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
@@ -329,11 +331,11 @@ object AppWebDav {
     }
 
     private fun getProgressUrl(name: String, author: String): String {
-        return bookProgressUrl + getProgressFileName(name, author)
+        return bookProgressUrl + encodeWebDavPathSegment(progressDisplayName(name, author))
     }
 
     private fun getProgressFileName(name: String, author: String): String {
-        return UrlUtil.replaceReservedChar("${name}_${author}".normalizeFileName()) + ".json"
+        return encodeWebDavPathSegment("${name}_${author}".normalizeFileName()) + ".json"
     }
 
     /**
@@ -366,8 +368,9 @@ object AppWebDav {
         }
         appDb.bookDao.all.forEach { book ->
             currentCoroutineContext().ensureActive()
-            val progressFileName = getProgressFileName(book.name, book.author)
-            val webDavFile = map[progressFileName] ?: return@forEach
+            val webDavFile = map[progressDisplayName(book.name, book.author)]
+                ?: map[getProgressFileName(book.name, book.author)]
+                ?: return@forEach
             if (webDavFile.lastModify <= book.syncTime) {
                 //本地同步时间大于上传时间不用同步
                 return@forEach
@@ -389,3 +392,9 @@ object AppWebDav {
     }
 
 }
+
+internal fun progressDisplayName(name: String, author: String): String =
+    "${name}_${author}".normalizeFileName() + ".json"
+
+internal fun encodeWebDavPathSegment(segment: String): String =
+    UrlUtil.replaceReservedChar(segment)

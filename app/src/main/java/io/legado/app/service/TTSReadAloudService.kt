@@ -159,8 +159,9 @@ class TTSReadAloudService : BaseReadAloudService() {
                 ensureActive()
                 if (!isCurrentPlayback(sessionId)) return@execute
                 val paragraphText = contentList[i]
-                val paragraph = paragraphs[i]
-                val firstOffset = if (i == startSpeak) startParagraphPos else 0
+                val paragraph = paragraphs.getOrNull(i) ?: continue
+                val firstOffset = (if (i == startSpeak) startParagraphPos else 0)
+                    .coerceIn(0, paragraphText.length)
                 val text = paragraphText.substring(firstOffset)
                 if (text.matches(AppPattern.notReadAloudRegex)) continue
                 var chunkStart = paragraph.chapterPosition + firstOffset
@@ -324,6 +325,9 @@ class TTSReadAloudService : BaseReadAloudService() {
                     AppLog.putDebug("$TAG $msg")
                 }
                 if (textChapter != null) {
+                    rawUtteranceIndex(s)?.takeIf { it in contentList.indices }?.let { idx ->
+                        nowSpeak = idx
+                    }
                     if (contentList.getOrNull(nowSpeak)?.matches(AppPattern.notReadAloudRegex) == true) {
                         nextParagraph()
                     }
@@ -341,7 +345,12 @@ class TTSReadAloudService : BaseReadAloudService() {
                     return@dispatchCurrentCallback
                 }
                 LogUtils.d(TAG, "onDone utteranceId:$s")
-                if (s.substringAfterLast(':') != "false") nextParagraph()
+                if (s.substringAfterLast(':') != "false") {
+                    rawUtteranceIndex(s)?.takeIf { it in contentList.indices }?.let { idx ->
+                        nowSpeak = idx
+                    }
+                    nextParagraph()
+                }
             }
         }
 
@@ -427,8 +436,11 @@ class TTSReadAloudService : BaseReadAloudService() {
     private fun utterancePosition(id: String?): Int =
         id?.split(':', limit = 5)?.getOrNull(3)?.toIntOrNull() ?: readAloudNumber
 
+    private fun rawUtteranceIndex(id: String?): Int? =
+        id?.split(':', limit = 5)?.getOrNull(2)?.toIntOrNull()
+
     private fun utteranceParagraphIndex(id: String?): Int? =
-        id?.split(':', limit = 5)?.getOrNull(2)?.toIntOrNull()?.takeIf {
+        rawUtteranceIndex(id)?.takeIf {
             !pause && isParagraphPlaybackCurrent() && it in paragraphSpeechItems.indices
         }
 

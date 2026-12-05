@@ -70,9 +70,12 @@ import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.isJsonArray
 import io.legado.app.utils.openInputStream
+import io.legado.app.utils.runCatchingCancellable
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -148,22 +151,24 @@ object Restore {
     private const val TAG = "Restore"
 
     suspend fun restore(context: Context, uri: Uri): Unit = backupRestoreMutex.withLock {
-        LogUtils.d(TAG, "开始恢复备份 uri:$uri")
-        try {
-            kotlin.runCatching {
-                extractBackup(context, uri)
-            }.onFailure {
-                AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
-                return
+        withContext(IO) {
+            LogUtils.d(TAG, "开始恢复备份 uri:$uri")
+            try {
+                runCatchingCancellable {
+                    extractBackup(context, uri)
+                }.onFailure {
+                    AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
+                    return@withContext
+                }
+                runCatchingCancellable {
+                    restoreUnpacked(Backup.backupPath)
+                }.onFailure {
+                    appCtx.toastOnUi("恢复备份出错\n${it.localizedMessage}")
+                    AppLog.put("恢复备份出错\n${it.localizedMessage}", it)
+                }
+            } finally {
+                FileUtils.delete(Backup.backupPath)
             }
-            kotlin.runCatching {
-                restoreUnpacked(Backup.backupPath)
-            }.onFailure {
-                appCtx.toastOnUi("恢复备份出错\n${it.localizedMessage}")
-                AppLog.put("恢复备份出错\n${it.localizedMessage}", it)
-            }
-        } finally {
-            FileUtils.delete(Backup.backupPath)
         }
     }
 
@@ -290,26 +295,30 @@ object Restore {
                 }
             val newBooks = arrayListOf<Book>()
             val ignoreLocalBook = BackupConfig.ignoreLocalBook
-            it.forEach { book ->
-                if (ignoreLocalBook && book.isLocal) {
-                    return@forEach
-                }
-                restoredBookUrls.add(book.bookUrl)
-                if (lanTransfer) {
-                    appDb.bookDao.upsertPreservingVariable(book)
-                    return@forEach
-                }
-                if (appDb.bookDao.has(book.bookUrl)) {
-                    try {
-                        appDb.bookDao.update(book)
-                    } catch (_: SQLiteConstraintException) {
-                        appDb.bookDao.insert(book)
+            appDb.runInTransaction {
+                it.forEach { book ->
+                    if (ignoreLocalBook && book.isLocal) {
+                        return@forEach
                     }
-                } else {
-                    newBooks.add(book)
+                    restoredBookUrls.add(book.bookUrl)
+                    if (lanTransfer) {
+                        appDb.bookDao.upsertPreservingVariable(book)
+                        return@forEach
+                    }
+                    if (appDb.bookDao.has(book.bookUrl)) {
+                        try {
+                            appDb.bookDao.update(book)
+                        } catch (_: SQLiteConstraintException) {
+                            appDb.bookDao.insert(book)
+                        }
+                    } else {
+                        newBooks.add(book)
+                    }
+                }
+                if (newBooks.isNotEmpty()) {
+                    appDb.bookDao.insert(*newBooks.toTypedArray())
                 }
             }
-            appDb.bookDao.insert(*newBooks.toTypedArray())
         }
         fileToListT<BookMemo>(path, "bookMemo.json")?.let { memos ->
             appDb.bookMemoDao.restore(memos.filter { it.bookUrl in restoredBookUrls })
@@ -376,22 +385,23 @@ object Restore {
             appDb.dictRuleDao.insert(*it.toTypedArray())
         }
         fileToListT<KeyboardAssist>(path, "keyboardAssists.json")?.let {
-            appDb.keyboardAssistsDao.deleteAll() //先删除所有,保证和备份数据一样
-            appDb.keyboardAssistsDao.insert(*it.toTypedArray())
+            appDb.keyboardAssistsDao.replaceAll(it)
         }
         fileToListT<ReadRecord>(path, "readRecord.json")?.let {
-            it.forEach { readRecord ->
+            val preparedRecords = it.map { readRecord ->
                 // Older backups omitted the device id; treat them as local records.
                 val normalizedRecord = if (readRecord.deviceId.isBlank()) {
                     readRecord.copy(deviceId = androidId)
                 } else {
                     readRecord
                 }
-                val restoredRecord = normalizedRecord.copy(coverUrl = remapReadRecordCover(
+                normalizedRecord.copy(coverUrl = remapReadRecordCover(
                     normalizedRecord.coverUrl?.let { remapRestoredCoverPath(it, File(path), appCtx.externalFiles) },
                     File(path), appCtx.externalFiles,
                 ))
-                appDb.runInTransaction {
+            }
+            appDb.runInTransaction {
+                preparedRecords.forEach { restoredRecord ->
                     val current = appDb.readRecordDao.getRecord(restoredRecord.deviceId, restoredRecord.bookName, restoredRecord.author)
                     appDb.readRecordDao.insert(mergeRestoredReadRecord(
                         current, restoredRecord, restoredRecord.deviceId == androidId,
@@ -436,8 +446,8 @@ object Restore {
         File(path, ThemeConfig.configFileName).takeIf {
             it.exists()
         }?.runCatching {
-            FileUtils.delete(ThemeConfig.configFilePath)
-            copyTo(File(ThemeConfig.configFilePath))
+            val target = File(ThemeConfig.configFilePath)
+            copyFileAtomically(this, target.parentFile ?: File("."), target.name)
             ThemeConfig.upConfig()
         }?.onFailure {
             AppLog.put("恢复主题出错\n${it.localizedMessage}", it)
@@ -455,8 +465,8 @@ object Restore {
             File(path, ReadBookConfig.configFileName).takeIf {
                 it.exists()
             }?.runCatching {
-                FileUtils.delete(ReadBookConfig.configFilePath)
-                copyTo(File(ReadBookConfig.configFilePath))
+                val target = File(ReadBookConfig.configFilePath)
+                copyFileAtomically(this, target.parentFile ?: File("."), target.name)
                 ReadBookConfig.initConfigs()
             }?.onFailure {
                 AppLog.put("恢复阅读界面出错\n${it.localizedMessage}", it)
@@ -464,8 +474,8 @@ object Restore {
             File(path, ReadBookConfig.shareConfigFileName).takeIf {
                 it.exists()
             }?.runCatching {
-                FileUtils.delete(ReadBookConfig.shareConfigFilePath)
-                copyTo(File(ReadBookConfig.shareConfigFilePath))
+                val target = File(ReadBookConfig.shareConfigFilePath)
+                copyFileAtomically(this, target.parentFile ?: File("."), target.name)
                 // The restored readStyleSelect preference is applied below.
                 // Normalize only after that preference is available so a
                 // previous device's selected style cannot overwrite every

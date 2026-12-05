@@ -240,6 +240,13 @@ interface BookSourceDao {
     val allTextEnabledPart: List<BookSourcePart>
 
     @get:Query(
+        """select bp.*
+        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
+        where b.enabled = 1 and b.bookSourceType = 2 order by b.customOrder"""
+    )
+    val allImageEnabledPart: List<BookSourcePart>
+
+    @get:Query(
         """select distinct bookSourceGroup from book_sources 
         where trim(bookSourceGroup) <> ''"""
     )

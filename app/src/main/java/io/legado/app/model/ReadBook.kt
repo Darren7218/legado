@@ -190,6 +190,7 @@ object ReadBook : CoroutineScope by MainScope() {
     private val readRecordLock = Any()
     private var readRecord = ReadRecord()
     private val chapterLoadingJobs = ConcurrentHashMap<Int, Coroutine<*>>()
+    private val chapterAwaitLoadingJobs = ConcurrentHashMap<Int, Job>()
     private val prevChapterLoadingLock = Mutex()
     private val curChapterLoadingLock = Mutex()
     private val nextChapterLoadingLock = Mutex()
@@ -206,8 +207,8 @@ object ReadBook : CoroutineScope by MainScope() {
     var webBookProgress: BookProgress? = null
 
     var preDownloadTask: Job? = null
-    val downloadedChapters = hashSetOf<Int>()
-    val downloadFailChapters = hashMapOf<Int, Int>()
+    val downloadedChapters: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    val downloadFailChapters = ConcurrentHashMap<Int, Int>()
     var contentProcessor: ContentProcessor? = null
     val downloadScope = CoroutineScope(SupervisorJob() + IO)
     val preDownloadSemaphore = Semaphore(2)
@@ -1431,7 +1432,7 @@ object ReadBook : CoroutineScope by MainScope() {
         val contentToken = BookHelp.contentSaveToken(book, chapter)
         if (addLoading(index)) {
             try {
-                val content = BookHelp.getContent(book, chapter) ?: downloadAwait(chapter)
+                val content = BookHelp.getContent(book, chapter) ?: downloadAwait(book, chapter)
                 contentLoadFinishAwait(
                     book,
                     chapter,
@@ -1442,6 +1443,8 @@ object ReadBook : CoroutineScope by MainScope() {
                     contentToken,
                 )
                 if (BookHelp.isContentSaveCurrent(contentToken)) success?.invoke()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.put("加载正文出错\n${e.localizedMessage}")
             } finally {
@@ -1510,8 +1513,7 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
-    private suspend fun downloadAwait(chapter: BookChapter): String {
-        val book = book!!
+    private suspend fun downloadAwait(book: Book, chapter: BookChapter): String {
         val bookSource = bookSource
         if (bookSource != null) {
             return CacheBook.getOrCreate(bookSource, book).downloadAwait(chapter)
@@ -1558,6 +1560,7 @@ object ReadBook : CoroutineScope by MainScope() {
         val shouldResetPageOffset = resetPageOffset &&
             shouldApplyReadPositionReset(readPositionVersion)
         chapterLoadingJobs[chapter.index]?.cancel()
+        chapterAwaitLoadingJobs.remove(chapter.index)?.cancel()
         val job = Coroutine.async(this, start = CoroutineStart.LAZY) {
             ensureContentCurrent(book, contentToken)
             val (displayTitle, contents) = processChapterContent(book, chapter, content)
@@ -1692,15 +1695,22 @@ object ReadBook : CoroutineScope by MainScope() {
         val updateReadAloud = BaseReadAloudService.shouldSyncSpeechNavigation()
         val shouldResetPageOffset = resetPageOffset &&
             shouldApplyReadPositionReset(readPositionVersion)
-        kotlin.runCatching {
+        chapterLoadingJobs[chapter.index]?.cancel()
+        chapterAwaitLoadingJobs.remove(chapter.index)?.cancel()
+        val job = currentCoroutineContext()[Job]
+        if (job != null) {
+            chapterAwaitLoadingJobs[chapter.index] = job
+        }
+        try {
             val (displayTitle, contents) = processChapterContent(book, chapter, content)
+            currentCoroutineContext().ensureActive()
             val textChapter = ChapterProvider.getTextChapterAsync(
                 this@ReadBook, book, chapter, displayTitle, contents, simulatedChapterSize,
                 hasBodyContent = contents.textList.isNotEmpty() &&
                         !content.isContentLoadFailurePlaceholder(),
             )
             when (val offset = chapter.index - durChapterIndex) {
-                0 -> {
+                0 -> curChapterLoadingLock.withLock {
                     withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         curTextChapter?.cancelLayout()
@@ -1748,7 +1758,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     callBack?.contentLoadFinish()
                 }
 
-                -1 -> {
+                -1 -> prevChapterLoadingLock.withLock {
                     withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         prevTextChapter?.cancelLayout()
@@ -1765,7 +1775,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     }
                 }
 
-                1 -> {
+                1 -> nextChapterLoadingLock.withLock {
                     withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         nextTextChapter?.cancelLayout()
@@ -1788,12 +1798,15 @@ object ReadBook : CoroutineScope by MainScope() {
                 }
             }
             publishTextChapterReady(book, textChapter, contentToken)
-        }.onFailure {
-            if (it is CancellationException) {
-                return@onFailure
-            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (it: Throwable) {
             AppLog.put("ChapterProvider ERROR", it)
             appCtx.toastOnUi("ChapterProvider ERROR:\n${it.stackTraceStr}")
+        } finally {
+            if (job != null) {
+                chapterAwaitLoadingJobs.remove(chapter.index, job)
+            }
         }
     }
 

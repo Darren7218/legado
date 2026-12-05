@@ -29,6 +29,7 @@ import io.legado.app.ui.about.extractReadRecordRestoreTarget
 import io.legado.app.ui.about.resolveChapterPositionFromReadRecord
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Semaphore
 
 class AudioPlayViewModel(application: Application) : BaseViewModel(application) {
@@ -147,6 +148,8 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
         try {
             WebBook.getBookInfoAwait(bookSource, book)
             return true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLog.put("详情页出错: ${e.localizedMessage}", e, true)
             return false
@@ -170,6 +173,8 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
             AudioPlay.simulatedChapterSize = book.simulatedTotalChapterNum()
             AudioPlay.upDurChapter()
             return true
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             return false
         }

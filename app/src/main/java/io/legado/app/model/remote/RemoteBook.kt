@@ -17,6 +17,11 @@ data class RemoteBook(
     val isDir get() = contentType == "folder"
 
     constructor(webDavFile: WebDavFile) : this(
+        webDavFile,
+        onBookShelf = !webDavFile.isDir && LocalBook.isOnBookShelf(webDavFile.displayName)
+    )
+
+    constructor(webDavFile: WebDavFile, onBookShelf: Boolean) : this(
         webDavFile.displayName,
         webDavFile.path,
         webDavFile.size,
@@ -24,7 +29,7 @@ data class RemoteBook(
     ) {
         if (!webDavFile.isDir) {
             contentType = webDavFile.displayName.substringAfterLast(".")
-            isOnBookShelf = LocalBook.isOnBookShelf(webDavFile.displayName)
+            isOnBookShelf = onBookShelf
         }
     }
 

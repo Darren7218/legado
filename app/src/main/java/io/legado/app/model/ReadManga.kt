@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -64,8 +65,8 @@ object ReadManga : CoroutineScope by MainScope() {
     var simulatedChapterSize = 0
     var mCallback: Callback? = null
     var preDownloadTask: Job? = null
-    val downloadedChapters = hashSetOf<Int>()
-    val downloadFailChapters = hashMapOf<Int, Int>()
+    val downloadedChapters: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+    val downloadFailChapters = ConcurrentHashMap<Int, Int>()
     val downloadScope = CoroutineScope(SupervisorJob() + IO)
     val preDownloadSemaphore = Semaphore(2)
     var rateLimiter = ConcurrentRateLimiter(null)
@@ -199,11 +200,11 @@ object ReadManga : CoroutineScope by MainScope() {
     }
 
     private fun loadContent(index: Int) {
-        Coroutine.async {
-            val book = book!!
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@async
+        val requestBook = book ?: return
+        Coroutine.async(downloadScope, IO) {
+            val chapter = appDb.bookChapterDao.getChapter(requestBook.bookUrl, index) ?: return@async
             if (addLoading(index)) {
-                BookHelp.getContent(book, chapter)?.let {
+                BookHelp.getContent(requestBook, chapter)?.let {
                     contentLoadFinish(chapter, it)
                 } ?: run {
                     download(downloadScope, chapter)
@@ -224,7 +225,7 @@ object ReadManga : CoroutineScope by MainScope() {
         canceled: Boolean = false
     ) {
         removeLoading(chapter.index)
-        if (canceled || chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
+        if (canceled || chapter.bookUrl != book?.bookUrl || chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
             return
         }
         when (val offset = chapter.index - durChapterIndex) {
@@ -475,8 +476,7 @@ object ReadManga : CoroutineScope by MainScope() {
                 downloadFailChapters.remove(chapter.index)
                 contentLoadFinish(chapter, it)
             }, error = {
-                downloadFailChapters[chapter.index] =
-                    (downloadFailChapters[chapter.index] ?: 0) + 1
+                downloadFailChapters.merge(chapter.index, 1, Int::plus)
                 contentLoadFinish(chapter, null)
             }, cancel = {
                 contentLoadFinish(chapter, null, canceled = true)

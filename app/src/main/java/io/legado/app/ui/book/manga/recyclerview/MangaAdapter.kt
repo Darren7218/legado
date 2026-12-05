@@ -93,7 +93,8 @@ class MangaAdapter(private val context: Context) :
                 binding.flProgress
             )
             binding.retry.setOnClickListener {
-                val item = mDiffer.currentList[layoutPosition]
+                val item = mDiffer.currentList.getOrNull(bindingAdapterPosition)
+                    ?: return@setOnClickListener
                 if (item is MangaPage) {
                     val isLastImage = item.imageCount > 0 && item.index == item.imageCount - 1
                     loadImageWithRetry(
@@ -185,10 +186,15 @@ class MangaAdapter(private val context: Context) :
                     height = MATCH_PARENT
                 }
                 Glide.with(context).clear(vh.binding.image)
-                if (vh.binding.image.tag is String) {
-                    ProgressManager.removeListener(vh.binding.image.tag as String)
-                }
+                vh.clearProgressListener()
             }
+        }
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        super.onViewDetachedFromWindow(holder)
+        if (holder is PageViewHolder) {
+            holder.clearProgressListener()
         }
     }
 

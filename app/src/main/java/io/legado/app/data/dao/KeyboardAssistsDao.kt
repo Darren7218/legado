@@ -34,4 +34,15 @@ interface KeyboardAssistsDao {
     @Query("delete from keyboardAssists")
     suspend fun deleteAll()
 
+    @Query("delete from keyboardAssists")
+    fun deleteAllBlocking()
+
+    @Transaction
+    fun replaceAll(items: List<KeyboardAssist>) {
+        deleteAllBlocking()
+        if (items.isNotEmpty()) {
+            insert(*items.toTypedArray())
+        }
+    }
+
 }

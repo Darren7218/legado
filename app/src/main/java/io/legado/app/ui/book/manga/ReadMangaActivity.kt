@@ -310,10 +310,11 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             val nextFinish = data.nextFinish
             val wasLoading = loadingViewVisible
             mAdapter.submitList(list) {
-                if (wasLoading && curFinish) {
+                if (wasLoading && curFinish && list.isNotEmpty()) {
+                    val safePos = pos.coerceIn(0, list.lastIndex)
                     binding.infobar.isVisible = true
-                    upInfoBar(list[pos])
-                    mLayoutManager.scrollToPositionWithOffset(pos, 0)
+                    list.getOrNull(safePos)?.let(::upInfoBar)
+                    mLayoutManager.scrollToPositionWithOffset(safePos, 0)
                     binding.recyclerView.doOnNextLayout {
                         if (updateId == contentUpdateId) {
                             binding.flLoading.isGone = true

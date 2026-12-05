@@ -58,6 +58,12 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
         mFlProgress = flProgress
     }
 
+    fun clearProgressListener() {
+        (mImage.tag as? String)?.let { previousUrl ->
+            ProgressManager.removeListener(previousUrl)
+        }
+    }
+
     @SuppressLint("CheckResult")
     fun loadImageWithRetry(
         imageUrl: String,
@@ -69,6 +75,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
         mLoading.isVisible = true
         mRetry?.isGone = true
         mProgress.isVisible = true
+        clearProgressListener()
         ProgressManager.removeListener(imageUrl)
         ProgressManager.addListener(imageUrl) { _, percentage, _, _ ->
             @SuppressLint("SetTextI18n")
@@ -88,6 +95,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                     target: Target<Drawable>,
                     isFirstResource: Boolean,
                 ): Boolean {
+                    ProgressManager.removeListener(imageUrl)
                     mFlProgress.isVisible = true
                     mLoading.isGone = true
                     mRetry?.isVisible = true
@@ -105,6 +113,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                     dataSource: DataSource,
                     isFirstResource: Boolean,
                 ): Boolean {
+                    ProgressManager.removeListener(imageUrl)
                     mFlProgress.isGone = true
                     if (!isHorizontal) {
                         itemView.updateLayoutParams<ViewGroup.LayoutParams> {

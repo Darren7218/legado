@@ -133,16 +133,21 @@ object VideoPlay : CoroutineScope by MainScope(){
      * 开始播放
      */
     fun startPlay(player: StandardGSYVideoPlayer) {
-        if (source == null) return
+        if (source == null) {
+            isLoading = false
+            return
+        }
+        isLoading = true
         danmakuStr = null
         danmakuFile = null
         val player = player.getCurrentPlayer()
         if (singleUrl) {
-            val mUrl = videoUrl ?: return
+            val mUrl = videoUrl ?: run {
+                isLoading = false
+                return
+            }
             Coroutine.async(loadScope, IO) {
-                CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
-                    player.seekOnStart = it
-                }
+                val savedPos = CacheManager.getLong(VIDEO_POS_NAME + mUrl)
                 inBookshelf = true
                 val analyzeUrl = AnalyzeUrl(
                     mUrl,
@@ -151,6 +156,7 @@ object VideoPlay : CoroutineScope by MainScope(){
                     chapter = null
                 )
                 withContext(Main) {
+                    savedPos?.let { player.seekOnStart = it }
                     player.mapHeadData = analyzeUrl.headerMap
                     val url = analyzeUrl.url
                     player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
@@ -160,6 +166,8 @@ object VideoPlay : CoroutineScope by MainScope(){
                 }
             }.onError {
                 AppLog.put("加载视频链接失败", it, true)
+            }.invokeOnCompletion {
+                isLoading = false
             }
             return
         }
@@ -167,6 +175,7 @@ object VideoPlay : CoroutineScope by MainScope(){
         (source as? RssSource)?.let { s ->
             val rssArticle = rssStar?.toRssArticle() ?: rssRecord?.toRssArticle()
             if (rssArticle == null) {
+                isLoading = false
                 appCtx.toastOnUi("未找到订阅")
                 return
             }
@@ -195,6 +204,8 @@ object VideoPlay : CoroutineScope by MainScope(){
                     }
                 }.onError {
                     AppLog.put("加载订阅源视频链接失败", it, true)
+                }.invokeOnCompletion {
+                    isLoading = false
                 }
             } else {
                 Rss.getContent(loadScope, rssArticle, ruleContent, s)
@@ -204,8 +215,9 @@ object VideoPlay : CoroutineScope by MainScope(){
                             throw ContentEmptyException("正文为空")
                         } else if (content.startsWith("<")) { //当作mpd文本
                             val name = MD5Utils.md5Encode(content) + ".mpd"
-                            val file = FileUtils.createFileIfNotExist(videoTempFile,name)
+                            val file = FileUtils.createFileIfNotExist(videoTempFile, name)
                             file.writeText(content)
+                            needClearTemp = true
                             Uri.fromFile(file).toString()
                         } else {
                             NetworkUtils.getAbsoluteURL(rssArticle.link, content)
@@ -226,12 +238,15 @@ object VideoPlay : CoroutineScope by MainScope(){
                         }
                     }.onError {
                         AppLog.put("加载订阅源为链接的正文失败", it, true)
+                    }.invokeOnCompletion {
+                        isLoading = false
                     }
             }
             return
         }
         val book = book
         if (book == null) {
+            isLoading = false
             appCtx.toastOnUi("未找到书籍")
             return
         }
@@ -252,6 +267,7 @@ object VideoPlay : CoroutineScope by MainScope(){
         }
         val chapter = chapter
         if (chapter == null) {
+            isLoading = false
             appCtx.toastOnUi("未找到章节")
             return
         }
@@ -263,8 +279,9 @@ object VideoPlay : CoroutineScope by MainScope(){
                     throw ContentEmptyException("正文为空")
                 } else if (content.startsWith("<")) { //当作mpd文本
                     val name = MD5Utils.md5Encode(content) + ".mpd"
-                    val file = FileUtils.createFileIfNotExist(videoTempFile,name)
+                    val file = FileUtils.createFileIfNotExist(videoTempFile, name)
                     file.writeText(content)
+                    needClearTemp = true
                     Uri.fromFile(file).toString()
                 } else {
                     content
@@ -290,8 +307,9 @@ object VideoPlay : CoroutineScope by MainScope(){
                 }
             }.onError {
                 AppLog.put("获取资源链接出错\n$it", it, true)
+            }.invokeOnCompletion {
+                isLoading = false
             }
-        isLoading = false
     }
 
     /**
@@ -301,8 +319,9 @@ object VideoPlay : CoroutineScope by MainScope(){
      */
     fun backFromWindowFull(context: Context?): Boolean {
         var backFrom = false
-        val vp =
-            (CommonUtil.scanForActivity(context)).findViewById<View?>(Window.ID_ANDROID_CONTENT) as ViewGroup
+        val vp = CommonUtil.scanForActivity(context)
+            ?.findViewById<View?>(Window.ID_ANDROID_CONTENT) as? ViewGroup
+            ?: return false
         val oldF = vp.findViewById<View?>(FULLSCREEN_ID)
         if (oldF != null) {
             backFrom = true
@@ -468,7 +487,9 @@ object VideoPlay : CoroutineScope by MainScope(){
         }
         val startInt = durVolume?.index ?: 0
         val endInt = volumes.getOrNull(durVolumeIndex + 1)?.index ?: toc.size
-        episodes = toc.subList(startInt + 1, endInt)
+        val from = (startInt + 1).coerceIn(0, toc.size)
+        val to = endInt.coerceIn(from, toc.size)
+        episodes = toc.subList(from, to)
     }
 
     fun upDurIndex(offset: Int, player: StandardGSYVideoPlayer): Boolean {

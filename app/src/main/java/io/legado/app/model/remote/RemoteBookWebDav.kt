@@ -4,6 +4,7 @@ import android.net.Uri
 import io.legado.app.constant.AppPattern.archiveFileRegex
 import io.legado.app.constant.AppPattern.bookFileRegex
 import io.legado.app.constant.BookType
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.archiveName
@@ -19,8 +20,8 @@ import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.localBook.findExactRemoteBook
 import io.legado.app.utils.NetworkUtils
+import io.legado.app.utils.UrlUtil
 import io.legado.app.utils.isContentScheme
-import kotlinx.coroutines.runBlocking
 
 internal fun remoteBookUploadFileName(book: Book): String =
     if (book.isArchive) book.archiveName else book.originName
@@ -31,19 +32,25 @@ class RemoteBookWebDav(
     val serverID: Long? = null
 ) : RemoteBookManager() {
 
-    init {
-        runBlocking {
-            WebDav(rootBookUrl, authorization).makeAsDir()
+    @Volatile
+    private var rootDirEnsured = false
+
+    private suspend fun ensureRootDir() {
+        if (rootDirEnsured) return
+        if (WebDav(rootBookUrl, authorization).makeAsDir()) {
+            rootDirEnsured = true
         }
     }
-
 
     @Throws(Exception::class)
     override suspend fun getRemoteBookList(path: String): MutableList<RemoteBook> {
         if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络不可用")
+        if (path == rootBookUrl) ensureRootDir()
         val remoteBooks = mutableListOf<RemoteBook>()
         //读取文件列表
         val remoteWebDavFileList: List<WebDavFile> = WebDav(path, authorization).listFiles()
+        val localNames = appDb.bookDao.localBookFileNames.toHashSet()
+        val alternateOrigins = appDb.bookDao.localBookAlternateOrigins
         //转化远程文件信息到本地对象
         remoteWebDavFileList.forEach { webDavFile ->
             if (webDavFile.isDir
@@ -51,7 +58,11 @@ class RemoteBookWebDav(
                 || archiveFileRegex.matches(webDavFile.displayName)
             ) {
                 //扩展名符合阅读的格式则认为是书籍
-                remoteBooks.add(RemoteBook(webDavFile))
+                val onShelf = !webDavFile.isDir && (
+                    webDavFile.displayName in localNames ||
+                        alternateOrigins.any { it.endsWith(webDavFile.displayName) }
+                )
+                remoteBooks.add(RemoteBook(webDavFile, onShelf))
             }
         }
         return remoteBooks
@@ -85,13 +96,14 @@ class RemoteBookWebDav(
 
     suspend fun upload(book: Book, overwrite: Boolean) {
         if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络不可用")
+        ensureRootDir()
         val fileName = remoteBookUploadFileName(book)
         val localBookUri = if (book.isArchive) {
             book.getArchiveUri() ?: throw NoStackTraceException("未找到压缩文件: $fileName")
         } else {
             book.getLocalUri()
         }
-        val putUrl = "$rootBookUrl$fileName"
+        val putUrl = "$rootBookUrl${UrlUtil.replaceReservedChar(fileName)}"
         val webDav = WebDav(putUrl, authorization)
         if (localBookUri.isContentScheme()) {
             webDav.upload(localBookUri, overwrite = overwrite)

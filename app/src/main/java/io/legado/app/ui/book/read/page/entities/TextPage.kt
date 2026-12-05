@@ -70,18 +70,7 @@ data class TextPage(
     }
 
     val paragraphsInternal: ArrayList<TextParagraph>
-        get() {
-            val paragraphs = arrayListOf<TextParagraph>()
-            val lines = textLines.filter { it.paragraphNum > 0 }
-            val offset = lines.first().paragraphNum - 1
-            lines.forEach { line ->
-                if (paragraphs.lastIndex < line.paragraphNum - offset - 1) {
-                    paragraphs.add(TextParagraph(0))
-                }
-                paragraphs[line.paragraphNum - offset - 1].textLines.add(line)
-            }
-            return paragraphs
-        }
+        get() = buildTextParagraphs(textLines)
 
     fun addLine(line: TextLine) {
         line.textPage = this
@@ -399,4 +388,18 @@ data class TextPage(
     fun upRenderHeight() {
         renderHeight = ceil(lines.maxOf { it.renderBottom() }).toInt()
     }
+}
+
+internal fun buildTextParagraphs(textLines: List<TextLine>): ArrayList<TextParagraph> {
+    val paragraphs = arrayListOf<TextParagraph>()
+    val lines = textLines.filter { it.paragraphNum > 0 }
+    if (lines.isEmpty()) return paragraphs
+    val offset = lines.first().paragraphNum - 1
+    lines.forEach { line ->
+        if (paragraphs.lastIndex < line.paragraphNum - offset - 1) {
+            paragraphs.add(TextParagraph(0))
+        }
+        paragraphs[line.paragraphNum - offset - 1].textLines.add(line)
+    }
+    return paragraphs
 }

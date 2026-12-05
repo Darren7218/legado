@@ -190,7 +190,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     private fun autoChangeSource(name: String, author: String) {
         if (!AppConfig.autoChangeSource) return
         execute {
-            val sources = appDb.bookSourceDao.allTextEnabledPart
+            val sources = appDb.bookSourceDao.allImageEnabledPart
             flow {
                 for (source in sources) {
                     source.getBookSource()?.let {
@@ -206,10 +206,11 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
                     WebBook.getBookInfoAwait(source, book)
                 }
                 val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
+                if (toc.isEmpty()) throw NoStackTraceException("目录为空")
                 val chapter = toc.getOrElse(book.durChapterIndex) {
                     toc.last()
                 }
-                val nextChapter = toc.getOrElse(chapter.index) {
+                val nextChapter = toc.getOrElse(chapter.index + 1) {
                     toc.first()
                 }
                 WebBook.getContentAwait(

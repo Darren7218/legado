@@ -59,6 +59,7 @@ import io.legado.app.utils.LogUtils
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.broadcastPendingIntent
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.isForegroundServiceStartDenied
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.observeSharedPreferences
 import io.legado.app.utils.postEvent
@@ -265,6 +266,9 @@ abstract class BaseReadAloudService : BaseService(),
     private var readAloudJob: Coroutine<*>? = null
     private val readAloudGeneration = AtomicLong()
     private var upNotificationJob: Coroutine<*>? = null
+    @Volatile
+    private var isDestroyed = false
+    @Volatile
     private var cover: Bitmap =
         BitmapFactory.decodeResource(appCtx.resources, R.drawable.icon_read_book)
     var pageChanged = false
@@ -497,8 +501,10 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     override fun onDestroy() {
+        isDestroyed = true
         readAloudGeneration.incrementAndGet()
         readAloudJob?.cancel()
+        upNotificationJob?.cancel()
         paragraphSession++
         val wasCurrentService = currentService === this
         if (wasCurrentService) currentService = null
@@ -548,17 +554,19 @@ abstract class BaseReadAloudService : BaseService(),
         }
         when (intent.action) {
             ReadAloud.ACTION_PARAGRAPH_PLAY -> {
-                if (intent.getStringExtra("paragraphBookUrl") != ReadBook.book?.bookUrl ||
-                    intent.getStringExtra("paragraphChapterUrl") != ReadBook.curTextChapter?.chapter?.url
-                ) return START_NOT_STICKY
-                val requestedPlay = intent.getBooleanExtra("play", true)
-                val keepState = intent.getBooleanExtra("preservePlaybackState", false) && paragraphMode
-                if (keepState && !followReadAloudPosition) return START_NOT_STICKY
-                newParagraphReadAloud(
-                    shouldPlayParagraphCommand(requestedPlay, keepState, pause),
-                    intent.getIntExtra("position", ReadBook.durChapterPos),
-                    intent.getStringExtra("itemId")
-                )
+                if (intent.getStringExtra("paragraphBookUrl") == ReadBook.book?.bookUrl &&
+                    intent.getStringExtra("paragraphChapterUrl") == ReadBook.curTextChapter?.chapter?.url
+                ) {
+                    val requestedPlay = intent.getBooleanExtra("play", true)
+                    val keepState = intent.getBooleanExtra("preservePlaybackState", false) && paragraphMode
+                    if (!keepState || followReadAloudPosition) {
+                        newParagraphReadAloud(
+                            shouldPlayParagraphCommand(requestedPlay, keepState, pause),
+                            intent.getIntExtra("position", ReadBook.durChapterPos),
+                            intent.getStringExtra("itemId")
+                        )
+                    }
+                }
             }
             ReadAloud.ACTION_PARAGRAPH_CHAPTER -> changeParagraphChapter(
                 intent.getBooleanExtra("next", true)
@@ -617,15 +625,21 @@ abstract class BaseReadAloudService : BaseService(),
             var readAloudNumber = textChapter.getReadLength(pageIndex) + startPos
             if (shouldRewindReadAloudToSentenceStart(rewindToSentenceStart, toLast)) {
                 val paragraphIndex = textChapter.getParagraphNum(readAloudNumber + 1, false) - 1
-                val paragraph = textChapter.paragraphs[paragraphIndex]
-                val sentenceStart = findReadAloudSentenceStart(
-                    paragraph.text, readAloudNumber - paragraph.chapterPosition
-                )
-                readAloudNumber = paragraph.chapterPosition + sentenceStart
+                val paragraph = textChapter.paragraphs.getOrNull(paragraphIndex)
+                if (paragraph != null) {
+                    val sentenceStart = findReadAloudSentenceStart(
+                        paragraph.text, readAloudNumber - paragraph.chapterPosition
+                    )
+                    readAloudNumber = paragraph.chapterPosition + sentenceStart
+                }
             }
             if (toLast) readAloudNumber = textChapter.getLastParagraphPosition()
-            val nowSpeak = textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1
-            val pos = readAloudNumber - textChapter.getParagraphs(readAloudByPage)[nowSpeak].chapterPosition
+            val targetParagraphs = textChapter.getParagraphs(readAloudByPage)
+            if (targetParagraphs.isEmpty() || contentList.isEmpty()) return@execute
+            val nowSpeak = (textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1)
+                .coerceIn(0, minOf(targetParagraphs.lastIndex, contentList.lastIndex))
+            val pos = (readAloudNumber - textChapter.getParagraphs(readAloudByPage)[nowSpeak].chapterPosition)
+                .coerceAtLeast(0)
             val prepared = PreparedReadAloud(
                 textChapter = textChapter,
                 pageIndex = textChapter.getPageIndexByCharIndex(readAloudNumber),
@@ -720,17 +734,26 @@ abstract class BaseReadAloudService : BaseService(),
             seekParagraphItem(false)
             return
         }
-        if (nowSpeak > 0) {
+        if (nowSpeak > 0 && contentList.isNotEmpty()) {
             playStop()
-            do {
+            nowSpeak = nowSpeak.coerceAtMost(contentList.size)
+            while (nowSpeak > 0) {
                 nowSpeak--
                 readAloudNumber -= contentList[nowSpeak].length + 1 + paragraphStartPos
                 paragraphStartPos = 0
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+                if (!contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                    break
+                }
+            }
+            if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                toLast = true
+                ReadBook.moveToPrevChapter(true, syncReadAloudFollow = true)
+                return
+            }
             textChapter?.let {
                 if (readAloudByPage) {
                     val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber++
+                    if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber++
                 }
                 if (readAloudNumber < it.getReadLength(pageIndex)) {
                     pageIndex--
@@ -750,7 +773,7 @@ abstract class BaseReadAloudService : BaseService(),
             seekParagraphItem(true)
             return
         }
-        if (nowSpeak < contentList.size - 1) {
+        if (nowSpeak in 0 until contentList.size - 1) {
             playStop()
             readAloudNumber += contentList[nowSpeak].length.plus(1) - paragraphStartPos
             paragraphStartPos = 0
@@ -758,7 +781,7 @@ abstract class BaseReadAloudService : BaseService(),
             textChapter?.let {
                 if (readAloudByPage) {
                     val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber--
+                    if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber--
                 }
                 if (pageIndex + 1 < it.pageSize
                     && readAloudNumber >= it.getReadLength(pageIndex + 1)
@@ -990,11 +1013,16 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun upReadAloudNotification() {
+        if (isDestroyed) return
+        upNotificationJob?.cancel()
         upNotificationJob = execute {
             try {
+                if (isDestroyed) return@execute
                 upMediaMetadata()
                 val notification = createNotification()
-                notificationManager.notify(NotificationId.ReadAloudService, notification.build())
+                if (!isDestroyed) {
+                    notificationManager.notify(NotificationId.ReadAloudService, notification.build())
+                }
             } catch (e: Exception) {
                 AppLog.put("创建朗读通知出错,${e.localizedMessage}", e, true)
             }
@@ -1079,16 +1107,19 @@ abstract class BaseReadAloudService : BaseService(),
      * 更新通知
      */
     override fun startForegroundNotification() {
-        execute {
-            try {
+        try {
+            if (!isDestroyed) {
                 upMediaMetadata()
-                val notification = createNotification()
-                startForeground(NotificationId.ReadAloudService, notification.build())
-            } catch (e: Exception) {
-                AppLog.put("创建朗读通知出错,${e.localizedMessage}", e, true)
-                //创建通知出错不结束服务就会崩溃,服务必须绑定通知
-                stopSelf()
             }
+            val notification = createNotification()
+            startForeground(NotificationId.ReadAloudService, notification.build())
+        } catch (e: Exception) {
+            if (e.isForegroundServiceStartDenied()) {
+                throw e
+            }
+            AppLog.put("创建朗读通知出错,${e.localizedMessage}", e, true)
+            //创建通知出错不结束服务就会崩溃,服务必须绑定通知
+            stopSelf()
         }
     }
 

@@ -501,13 +501,29 @@ object Backup {
         try {
             copyFileToDocument(source, tempDoc)
             val existing = treeDoc.findFile(fileName)
-            if (existing != null && !existing.delete()) {
-                throw NoStackTraceException("删除旧备份失败")
+            if (existing != null) {
+                val backupOldDoc = if (existing.renameTo("$fileName.old.${UUID.randomUUID()}")) existing else null
+                if (tempDoc.renameTo(fileName)) {
+                    backupOldDoc?.delete()
+                    return
+                }
+                if (backupOldDoc != null) {
+                    backupOldDoc.renameTo(fileName)
+                    throw NoStackTraceException("替换旧备份失败")
+                }
+                if (!existing.delete()) {
+                    throw NoStackTraceException("删除旧备份失败")
+                }
             }
             if (!tempDoc.renameTo(fileName)) {
                 val finalDoc = treeDoc.createFile("", fileName)
                     ?: throw NoStackTraceException("创建文件失败")
-                copyFileToDocument(source, finalDoc)
+                try {
+                    copyFileToDocument(source, finalDoc)
+                } catch (e: Throwable) {
+                    finalDoc.delete()
+                    throw e
+                }
                 tempDoc.delete()
             }
         } catch (error: Throwable) {
