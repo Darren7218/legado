@@ -4,17 +4,21 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.fragment.app.activityViewModels
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseFragment
 import io.legado.app.data.entities.BaseSource
@@ -30,10 +34,14 @@ import io.legado.app.utils.longSnackbar
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.snackbar
+import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import androidx.core.net.toUri
 import io.legado.app.help.webView.WebViewPool
 import io.legado.app.help.webView.toWebViewRequestConfig
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.views.bottomPadding
 
 class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
@@ -44,6 +52,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
     private var currentWebView: WebView? = null
 
     private var checking = false
+    private var webViewDiscarded = false
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.root.setBackgroundColor(requireContext().backgroundColor)
@@ -66,30 +75,49 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
     override fun onCompatOptionsItemSelected(item: MenuItem) {
         when (item.itemId) {
             R.id.menu_ok -> {
-                if (!checking) {
+                if (!checking && !webViewDiscarded) {
                     checking = true
                     binding.titleBar.snackbar(R.string.check_host_cookie)
-                    viewModel.source?.let {
-                        syncLoginCookies(it, currentWebView?.url)
-                        loadUrl(it)
+                    viewModel.source?.let { source ->
+                        val currentUrl = currentWebView?.url
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            withContext(IO) {
+                                syncLoginCookiesBlocking(source, currentUrl, currentUrl)
+                            }
+                            if (isAdded && !webViewDiscarded) {
+                                loadUrl(source)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun syncLoginCookies(source: BaseSource, pageUrl: String? = null) {
+    private fun syncLoginCookiesBlocking(
+        source: BaseSource,
+        pageUrl: String?,
+        currentUrl: String?,
+    ) {
         val loginUrl = source.loginUrl?.let { NetworkUtils.getAbsoluteURL(source.getKey(), it) }
         WebViewCookieSync.syncFromWebViewToTarget(
             source.getKey(),
             pageUrl,
-            currentWebView?.url,
+            currentUrl,
             loginUrl
         )
     }
 
+    private fun syncLoginCookiesAsync(source: BaseSource, pageUrl: String? = null) {
+        val currentUrl = currentWebView?.url
+        viewLifecycleOwner.lifecycleScope.launch(IO) {
+            syncLoginCookiesBlocking(source, pageUrl, currentUrl)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(source: BaseSource) {
+        webViewDiscarded = false
         val webView = WebViewPool.acquire(requireContext()).let {
             pooledWebView = it
             it.realWebView
@@ -107,16 +135,44 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
         WebViewCookieSync.enableThirdPartyCookies(webView, true)
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                syncLoginCookies(source, url)
+                syncLoginCookiesAsync(source, url)
                 super.onPageStarted(view, url, favicon)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                syncLoginCookies(source, url)
                 if (checking) {
-                    activity?.finish()
+                    val currentUrl = view?.url ?: currentWebView?.url
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        withContext(IO) {
+                            syncLoginCookiesBlocking(source, url, currentUrl)
+                        }
+                        if (isAdded) {
+                            activity?.finish()
+                        }
+                    }
+                } else {
+                    syncLoginCookiesAsync(source, url)
                 }
                 super.onPageFinished(view, url)
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true && checking) {
+                    checking = false
+                    val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        error?.description?.toString()?.takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    }
+                    if (isAdded && view != null) {
+                        binding.titleBar.snackbar(detail ?: getString(R.string.error))
+                    }
+                }
             }
 
             override fun shouldOverrideUrlLoading(
@@ -154,6 +210,29 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
             ) {
                 handler?.proceed()
             }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                if (view !== currentWebView) return false
+                webViewDiscarded = true
+                checking = false
+                pooledWebView?.let { WebViewPool.discard(it) }
+                pooledWebView = null
+                currentWebView = null
+                val crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail?.didCrash() == true
+                val message = if (crashed) {
+                    "WebView renderer crashed"
+                } else {
+                    "WebView renderer stopped"
+                }
+                if (isAdded) {
+                    toastOnUi(message)
+                    activity?.finish()
+                }
+                return true
+            }
         }
         webView.webChromeClient = object : WebChromeClient() {
 
@@ -177,11 +256,22 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
         }
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        pooledWebView?.let { WebViewPool.release(it) }
+    private fun releaseWebView() {
+        if (!webViewDiscarded) {
+            pooledWebView?.let { WebViewPool.release(it) }
+        }
         pooledWebView = null
         currentWebView = null
+    }
+
+    override fun onDestroyView() {
+        releaseWebView()
+        super.onDestroyView()
+    }
+
+    override fun onDestroy() {
+        releaseWebView()
+        super.onDestroy()
     }
 
 }

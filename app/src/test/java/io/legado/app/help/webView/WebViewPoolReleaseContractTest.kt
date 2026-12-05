@@ -30,7 +30,7 @@ class WebViewPoolReleaseContractTest {
         val poolFull = release.substringAfter(
             "if (idlePool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size)"
         ).substringBefore("webViewClient =")
-        val cleanup = section("toRemove.forEach", "if (idlePool.isEmpty())")
+        val cleanup = section("toRemove.forEach", "if (shouldStopPoolCleanupTimer(")
 
         assertTrue(poolFull.contains("pooledWebView.realWebView.destroy()"))
         assertTrue(poolFull.indexOf("destroy()") < poolFull.indexOf("return"))

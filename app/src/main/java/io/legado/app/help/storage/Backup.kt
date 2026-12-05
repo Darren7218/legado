@@ -40,6 +40,7 @@ import splitties.init.appCtx
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -493,15 +494,34 @@ object Backup {
     @Throws(Exception::class)
     @Suppress("SameParameterValue")
     private fun copyBackup(source: File, context: Context, uri: Uri, fileName: String) {
-        val treeDoc = DocumentFile.fromTreeUri(context, uri)!!
-        treeDoc.findFile(fileName)?.delete()
-        val fileDoc = treeDoc.createFile("", fileName)
+        val treeDoc = DocumentFile.fromTreeUri(context, uri)
+            ?: throw NoStackTraceException("无法访问备份目录")
+        val tempDoc = treeDoc.createFile("", "$fileName.tmp.${UUID.randomUUID()}")
             ?: throw NoStackTraceException("创建文件失败")
-        val outputS = fileDoc.openOutputStream()
+        try {
+            copyFileToDocument(source, tempDoc)
+            val existing = treeDoc.findFile(fileName)
+            if (existing != null && !existing.delete()) {
+                throw NoStackTraceException("删除旧备份失败")
+            }
+            if (!tempDoc.renameTo(fileName)) {
+                val finalDoc = treeDoc.createFile("", fileName)
+                    ?: throw NoStackTraceException("创建文件失败")
+                copyFileToDocument(source, finalDoc)
+                tempDoc.delete()
+            }
+        } catch (error: Throwable) {
+            tempDoc.delete()
+            throw error
+        }
+    }
+
+    private fun copyFileToDocument(source: File, targetDoc: DocumentFile) {
+        val outputS = targetDoc.openOutputStream()
             ?: throw NoStackTraceException("打开OutputStream失败")
-        outputS.use {
+        outputS.use { out ->
             FileInputStream(source).use { inputS ->
-                inputS.copyTo(outputS)
+                inputS.copyTo(out)
             }
         }
     }
@@ -509,12 +529,7 @@ object Backup {
     @Throws(Exception::class)
     @Suppress("SameParameterValue")
     private fun copyBackup(source: File, rootFile: File, fileName: String) {
-        FileInputStream(source).use { inputS ->
-            val file = FileUtils.createFileIfNotExist(rootFile, fileName)
-            FileOutputStream(file).use { outputS ->
-                inputS.copyTo(outputS)
-            }
-        }
+        copyFileAtomically(source, rootFile, fileName)
     }
 
     fun clearCache() {
@@ -525,6 +540,45 @@ object Backup {
             File(appCtx.cacheDir, "lan_backup").deleteRecursively()
         } finally {
             backupRestoreMutex.unlock()
+        }
+    }
+}
+
+internal fun copyFileAtomically(source: File, targetDir: File, fileName: String) {
+    check(targetDir.isDirectory || targetDir.mkdirs()) {
+        "无法创建备份目录: ${targetDir.absolutePath}"
+    }
+    val tempFile = File(targetDir, "$fileName.tmp.${UUID.randomUUID()}")
+    var succeeded = false
+    try {
+        FileInputStream(source).use { inputS ->
+            FileOutputStream(tempFile).use { outputS ->
+                inputS.copyTo(outputS)
+                outputS.fd.sync()
+            }
+        }
+        val destFile = File(targetDir, fileName)
+        if (tempFile.renameTo(destFile)) {
+            succeeded = true
+            return
+        }
+        if (destFile.exists()) {
+            val previousFile = File(targetDir, "$fileName.bak.${UUID.randomUUID()}")
+            if (!destFile.renameTo(previousFile)) {
+                throw IOException("Failed to rotate existing backup file: $fileName")
+            }
+            if (tempFile.renameTo(destFile)) {
+                previousFile.delete()
+                succeeded = true
+                return
+            }
+            previousFile.renameTo(destFile)
+            throw IOException("Failed to replace backup file: $fileName")
+        }
+        throw IOException("Failed to move backup file into place: $fileName")
+    } finally {
+        if (!succeeded) {
+            tempFile.delete()
         }
     }
 }

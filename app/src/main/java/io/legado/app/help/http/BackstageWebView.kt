@@ -7,8 +7,10 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AndroidRuntimeException
 import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -43,6 +45,7 @@ import okhttp3.Response
 import org.apache.commons.text.StringEscapeUtils
 import splitties.init.appCtx
 import java.lang.ref.WeakReference
+import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.CoroutineContext
@@ -67,6 +70,9 @@ class BackstageWebView(
 ) {
 
     private val mHandler = Handler(Looper.getMainLooper())
+    private val resultCacheKey = buildBackstageResultCacheKey()
+    private var compiledSourceRegex: Regex? = null
+    private var compiledOverrideUrlRegex: Regex? = null
     private var callback: Callback? = null
     private var pooledWebView: PooledWebView? = null
 
@@ -128,7 +134,7 @@ class BackstageWebView(
                         }
                     }
                     result?.let {
-                        CacheManager.put("webview_result", it)
+                        CacheManager.putMemory(resultCacheKey, it)
                     }
                     webView.loadDataWithBaseURL(url, html, "text/html", getEncoding(), url)
                 }
@@ -168,7 +174,9 @@ class BackstageWebView(
                 }
             }
         }
-        if (sourceRegex.isNullOrBlank() && overrideUrlRegex.isNullOrBlank()) {
+        compiledSourceRegex = compileOptionalRegex(sourceRegex)
+        compiledOverrideUrlRegex = compileOptionalRegex(overrideUrlRegex)
+        if (compiledSourceRegex == null && compiledOverrideUrlRegex == null) {
             webView.webViewClient = HtmlWebViewClient(navigationContext)
         } else {
             webView.webViewClient = SnifferWebClient(navigationContext)
@@ -176,12 +184,26 @@ class BackstageWebView(
         return webView
     }
 
-    private fun destroy() {
+    private fun destroy(discardWebView: Boolean = false) {
         mHandler.removeCallbacksAndMessages(null)
         callback = null
+        if (result != null) {
+            CacheManager.deleteMemory(resultCacheKey)
+        }
         val released = pooledWebView
         pooledWebView = null
-        released?.let { WebViewPool.release(it) }
+        released?.let {
+            if (discardWebView) {
+                WebViewPool.discard(it)
+            } else {
+                WebViewPool.release(it)
+            }
+        }
+    }
+
+    private fun failRequest(error: Throwable, discardWebView: Boolean = false) {
+        callback?.onError(error)
+        destroy(discardWebView)
     }
 
     private fun ownsWebView(view: WebView, navigationContext: CoroutineContext): Boolean =
@@ -196,10 +218,48 @@ class BackstageWebView(
         return JS
     }
 
-    private fun setCookie(url: String) {
+    private fun syncCookiesNow(pageUrl: String?) {
+        tag?.let {
+            WebViewCookieSync.syncFromWebViewToTarget(it, pageUrl, url)
+        }
+    }
+
+    private fun handleMainFrameError(
+        view: WebView?,
+        navigationContext: CoroutineContext,
+        request: WebResourceRequest?,
+        error: WebResourceError?,
+    ) {
+        if (view == null || !ownsWebView(view, navigationContext) || request?.isForMainFrame != true) {
+            return
+        }
+        val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            error?.description?.toString()?.takeIf { it.isNotBlank() }
+                ?: "WebView error ${error?.errorCode}"
+        } else {
+            "WebView error"
+        }
+        failRequest(NoStackTraceException(detail))
+    }
+
+    private fun handleRenderProcessGone(
+        view: WebView?,
+        navigationContext: CoroutineContext,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean {
+        if (view == null || !ownsWebView(view, navigationContext)) {
+            return false
+        }
+        val crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail?.didCrash() == true
+        val message = if (crashed) "WebView renderer crashed" else "WebView renderer killed"
+        failRequest(NoStackTraceException(message), discardWebView = true)
+        return true
+    }
+
+    private fun setCookie(pageUrl: String) {
         tag?.let {
             Coroutine.async(executeContext = IO) {
-                WebViewCookieSync.syncFromWebViewToTarget(it, url)
+                syncCookiesNow(pageUrl)
             }
         }
     }
@@ -228,13 +288,28 @@ class BackstageWebView(
             if (!ownsWebView(view, navigationContext)) return
             setCookie(url)
             result?.let {
-                view.evaluateJavascript("window.result = $nameCache.getFromMemory('webview_result')", null)
+                view.evaluateJavascript("window.result = $nameCache.getFromMemory('$resultCacheKey')", null)
             }
-            val runnable = runnable ?: EvalJsRunnable(view, url, getJs()).also {
-                runnable = it
-            }
-            mHandler.removeCallbacks(runnable)
-            mHandler.postDelayed(runnable, 100L + delayTime)
+            runnable?.let { mHandler.removeCallbacks(it) }
+            val nextRunnable = EvalJsRunnable(view, url, getJs())
+            runnable = nextRunnable
+            mHandler.postDelayed(nextRunnable, 100L + delayTime)
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?
+        ) {
+            super.onReceivedError(view, request, error)
+            handleMainFrameError(view, navigationContext, request, error)
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?
+        ): Boolean {
+            return handleRenderProcessGone(view, navigationContext, detail)
         }
 
         @SuppressLint("WebViewClientOnReceivedSslError")
@@ -276,6 +351,7 @@ class BackstageWebView(
                     Coroutine.async {
                         val content = StringEscapeUtils.unescapeJson(result)
                             .replace(quoteRegex, "")
+                        syncCookiesNow(url)
                         buildStrResponse(content)
                     }.onSuccess {
                         if (ownsWebView(webView, navigationContext)) {
@@ -332,12 +408,14 @@ class BackstageWebView(
         private val navigationContext: CoroutineContext
     ) : WebViewClient() {
 
+        private var completed = false
+
         override fun shouldOverrideUrlLoading(
             view: WebView,
             request: WebResourceRequest
         ): Boolean {
             if (!ownsWebView(view, navigationContext)) return true
-            if (shouldOverrideUrlLoading(request.url.toString())) {
+            if (handleOverrideUrlLoading(view, request.url.toString())) {
                 return true
             }
             return super.shouldOverrideUrlLoading(view, request)
@@ -346,39 +424,45 @@ class BackstageWebView(
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION", "KotlinRedundantDiagnosticSuppress")
         override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
             if (!ownsWebView(view, navigationContext)) return true
-            if (shouldOverrideUrlLoading(url)) {
+            if (handleOverrideUrlLoading(view, url)) {
                 return true
             }
             return super.shouldOverrideUrlLoading(view, url)
         }
 
-        private fun shouldOverrideUrlLoading(requestUrl: String): Boolean {
-            overrideUrlRegex?.let {
-                if (requestUrl.matches(it.toRegex())) {
-                    try {
-                        val response = StrResponse(url!!, requestUrl)
-                        callback?.onResult(response)
-                    } catch (e: Exception) {
-                        callback?.onError(e)
-                    }
-                    destroy()
-                    return true
-                }
+        private fun handleOverrideUrlLoading(view: WebView, requestUrl: String): Boolean {
+            val pattern = compiledOverrideUrlRegex ?: return false
+            if (requestUrl.matches(pattern)) {
+                completeSniff(requestUrl, view)
+                return true
             }
             return false
         }
 
         override fun onLoadResource(view: WebView, resUrl: String) {
             if (!ownsWebView(view, navigationContext)) return
-            sourceRegex?.let {
-                if (resUrl.matches(it.toRegex())) {
-                    try {
-                        val response = StrResponse(url!!, resUrl)
-                        callback?.onResult(response)
-                    } catch (e: Exception) {
-                        callback?.onError(e)
-                    }
+            val pattern = compiledSourceRegex ?: return
+            if (resUrl.matches(pattern)) {
+                completeSniff(resUrl, view)
+            }
+        }
+
+        private fun completeSniff(resultUrl: String, view: WebView) {
+            if (completed) return
+            completed = true
+            val pageUrl = view.url
+            val targetUrl = url ?: resultUrl
+            Coroutine.async(executeContext = IO) {
+                syncCookiesNow(pageUrl)
+                StrResponse(targetUrl, resultUrl)
+            }.onSuccess {
+                if (ownsWebView(view, navigationContext)) {
+                    callback?.onResult(it)
                     destroy()
+                }
+            }.onError {
+                if (ownsWebView(view, navigationContext)) {
+                    failRequest(it)
                 }
             }
         }
@@ -390,6 +474,24 @@ class BackstageWebView(
                 val runnable = LoadJsRunnable(webView, javaScript)
                 mHandler.postDelayed(runnable, 100L + delayTime)
             }
+        }
+
+        override fun onReceivedError(
+            view: WebView?,
+            request: WebResourceRequest?,
+            error: WebResourceError?
+        ) {
+            super.onReceivedError(view, request, error)
+            if (!completed) {
+                handleMainFrameError(view, navigationContext, request, error)
+            }
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?
+        ): Boolean {
+            return handleRenderProcessGone(view, navigationContext, detail)
         }
 
         @SuppressLint("WebViewClientOnReceivedSslError")
@@ -429,4 +531,12 @@ class BackstageWebView(
         abstract fun onResult(response: StrResponse)
         abstract fun onError(error: Throwable)
     }
+}
+
+internal fun buildBackstageResultCacheKey(id: String = UUID.randomUUID().toString()): String {
+    return "webview_result_$id"
+}
+
+internal fun compileOptionalRegex(pattern: String?): Regex? {
+    return pattern?.takeIf { it.isNotBlank() }?.toRegex()
 }

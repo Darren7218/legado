@@ -30,11 +30,13 @@ import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.MalformedURLException
 import java.net.URL
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
@@ -83,12 +85,7 @@ open class WebDav(
 
     private val url: URL = URL(CustomUrl(path).getUrl())
     private val httpUrl: String? by lazy {
-        val raw = url.toString()
-            .replace("davs://", "https://")
-            .replace("dav://", "http://")
-        return@lazy kotlin.runCatching {
-            raw.toHttpUrl().toString()
-        }.getOrNull()
+        resolveWebDavHttpUrl(url.toString())
     }
     private val webDavClient by lazy {
         val authInterceptor = Interceptor { chain ->
@@ -166,9 +163,10 @@ open class WebDav(
             // 注意：尽量手动指定需要返回的属性。若返回全部属性，可能后由于Prop.java里没有该属性名，而崩溃。
             val requestBody = requestPropsStr.toRequestBody("text/plain".toMediaType())
             method("PROPFIND", requestBody)
-        }.apply {
-            checkResult(this)
-        }.body.text()
+        }.use { response ->
+            checkResult(response)
+            response.body.text()
+        }
     }
 
     /**
@@ -187,7 +185,7 @@ open class WebDav(
         val baseUrl = NetworkUtils.getBaseUrl(urlStr)
         for (element in elements) {
             //依然是优化支持 caddy 自建的 WebDav ，其目录后缀都为“/”, 所以删除“/”的判定，不然无法获取该目录项
-            val href = element.findNS("href", ns)[0].text()
+            val href = element.findNS("href", ns).firstOrNull()?.text() ?: continue
             val hrefDecode = URLDecoder.decodeForPath(href, Charsets.UTF_8)
             val fileName = hrefDecode.removeSuffix("/").substringAfterLast("/")
             val webDavFile: WebDav
@@ -259,9 +257,10 @@ open class WebDav(
      * 检查用户名密码是否有效
      */
     suspend fun check(): Boolean {
+        val requestUrl = httpUrl ?: return false
         return kotlin.runCatching {
             webDavClient.newCallResponse {
-                url(url)
+                url(requestUrl)
                 addHeader("Depth", "0")
                 val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
                 method("PROPFIND", requestBody)
@@ -305,9 +304,7 @@ open class WebDav(
             return
         }
         downloadInputStream().use { byteStream ->
-            FileOutputStream(file).use {
-                byteStream.copyTo(it)
-            }
+            writeStreamAtomically(byteStream, file)
         }
     }
 
@@ -419,12 +416,16 @@ open class WebDav(
     @Throws(WebDavException::class)
     suspend fun downloadInputStream(): InputStream {
         val url = httpUrl ?: throw WebDavException("WebDav下载出错\nurl为空")
-        val byteStream = webDavClient.newCallResponse {
+        val response = webDavClient.newCallResponse {
             url(url)
-        }.apply {
-            checkResult(this)
-        }.body.byteStream()
-        return byteStream
+        }
+        try {
+            checkResult(response)
+        } catch (error: Throwable) {
+            response.close()
+            throw error
+        }
+        return response.body.byteStream()
     }
 
     /**
@@ -484,4 +485,50 @@ open class WebDav(
         }
     }
 
+}
+
+internal fun resolveWebDavHttpUrl(rawUrl: String): String? {
+    val normalized = rawUrl
+        .replace("davs://", "https://")
+        .replace("dav://", "http://")
+    return kotlin.runCatching {
+        normalized.toHttpUrl().toString()
+    }.getOrNull()
+}
+
+internal fun writeStreamAtomically(input: InputStream, destFile: File) {
+    val targetDir = destFile.parentFile ?: File(".")
+    check(targetDir.isDirectory || targetDir.mkdirs()) {
+        "Cannot create target directory: ${targetDir.absolutePath}"
+    }
+    val tempFile = File(targetDir, "${destFile.name}.tmp.${UUID.randomUUID()}")
+    var succeeded = false
+    try {
+        FileOutputStream(tempFile).use { output ->
+            input.copyTo(output)
+            output.fd.sync()
+        }
+        if (tempFile.renameTo(destFile)) {
+            succeeded = true
+            return
+        }
+        if (destFile.exists()) {
+            val previousFile = File(targetDir, "${destFile.name}.bak.${UUID.randomUUID()}")
+            if (!destFile.renameTo(previousFile)) {
+                throw IOException("Failed to rotate existing file: ${destFile.name}")
+            }
+            if (tempFile.renameTo(destFile)) {
+                previousFile.delete()
+                succeeded = true
+                return
+            }
+            previousFile.renameTo(destFile)
+            throw IOException("Failed to replace file: ${destFile.name}")
+        }
+        throw IOException("Failed to move downloaded file into place: ${destFile.name}")
+    } finally {
+        if (!succeeded) {
+            tempFile.delete()
+        }
+    }
 }

@@ -14,12 +14,11 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.escapeRegex
 import io.legado.app.utils.replace
-import io.legado.app.utils.stackTraceStr
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import splitties.init.appCtx
 import java.lang.ref.WeakReference
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.Pattern
 
 internal fun sameTitleLineMatcher(
@@ -61,38 +60,55 @@ internal fun processBookParagraphs(
     return ProcessedBookParagraphs(contents, titleLength.coerceAtMost(length))
 }
 
+internal fun contentProcessorCacheKey(bookName: String, bookOrigin: String): Pair<String, String> =
+    bookName to bookOrigin
+
 class ContentProcessor private constructor(
     private val bookName: String,
     private val bookOrigin: String
 ) {
 
     companion object {
-        private val processors = hashMapOf<String, WeakReference<ContentProcessor>>()
+        private val processors =
+            ConcurrentHashMap<Pair<String, String>, WeakReference<ContentProcessor>>()
         private val isAndroid8 = Build.VERSION.SDK_INT in 26..27
 
         fun get(book: Book) = get(book.name, book.origin)
 
         fun get(bookName: String, bookOrigin: String): ContentProcessor {
-            val processorWr = processors[bookName + bookOrigin]
-            var processor: ContentProcessor? = processorWr?.get()
-            if (processor == null) {
-                processor = ContentProcessor(bookName, bookOrigin)
-                processors[bookName + bookOrigin] = WeakReference(processor)
+            val key = contentProcessorCacheKey(bookName, bookOrigin)
+            processors[key]?.get()?.let { return it }
+            val candidate = ContentProcessor(bookName, bookOrigin)
+            while (true) {
+                val existingRef = processors.putIfAbsent(key, WeakReference(candidate))
+                    ?: return candidate
+                existingRef.get()?.let { return it }
+                if (processors.replace(key, existingRef, WeakReference(candidate))) {
+                    return candidate
+                }
             }
-            return processor
         }
 
         fun upReplaceRules() {
-            processors.forEach {
-                it.value.get()?.upReplaceRules()
+            val iterator = processors.entries.iterator()
+            while (iterator.hasNext()) {
+                val (key, ref) = iterator.next()
+                val processor = ref.get()
+                if (processor == null) {
+                    processors.remove(key, ref)
+                } else {
+                    processor.upReplaceRules()
+                }
             }
         }
 
     }
 
-    private val titleReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
-    private val contentReplaceRules = CopyOnWriteArrayList<ReplaceRule>()
-    val removeSameTitleCache = hashSetOf<String>()
+    @Volatile
+    private var titleReplaceRules: List<ReplaceRule> = emptyList()
+    @Volatile
+    private var contentReplaceRules: List<ReplaceRule> = emptyList()
+    val removeSameTitleCache: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
         upReplaceRules()
@@ -100,14 +116,10 @@ class ContentProcessor private constructor(
     }
 
     fun upReplaceRules() {
-        titleReplaceRules.run {
-            clear()
-            addAll(appDb.replaceRuleDao.findEnabledByTitleScope(bookName, bookOrigin))
-        }
-        contentReplaceRules.run {
-            clear()
-            addAll(appDb.replaceRuleDao.findEnabledByContentScope(bookName, bookOrigin))
-        }
+        titleReplaceRules =
+            appDb.replaceRuleDao.findEnabledByTitleScope(bookName, bookOrigin).toList()
+        contentReplaceRules =
+            appDb.replaceRuleDao.findEnabledByContentScope(bookName, bookOrigin).toList()
     }
 
     private fun upRemoveSameTitle() {
@@ -227,10 +239,12 @@ class ContentProcessor private constructor(
                     } catch (e: RegexTimeoutException) {
                         item.isEnabled = false
                         appDb.replaceRuleDao.enable(item.id, false)
-                        mContent = item.name + e.stackTraceStr
-                    } catch (_: CancellationException) {
+                        AppLog.put("替换净化: 规则 ${item.name} 超时已禁用", e)
+                        appCtx.toastOnUi("替换净化: 规则 ${item.name} 超时已禁用")
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        AppLog.put("替换净化: 规则 ${item.name}替换出错.\n${mContent}", e)
+                        AppLog.put("替换净化: 规则 ${item.name}替换出错: ${e.localizedMessage}", e)
                         appCtx.toastOnUi("替换净化: 规则 ${item.name}替换出错")
                     }
                 }

@@ -16,7 +16,9 @@ import io.legado.app.utils.EncodingDetect
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.StringUtils
 import io.legado.app.utils.Utf8BomUtils
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
+import java.io.InputStream
 import java.nio.charset.Charset
 import java.util.regex.Matcher
 import java.util.regex.Pattern
@@ -53,6 +55,7 @@ class TextFile(private var book: Book) {
             return getTextFile(book).getContent(bookChapter)
         }
 
+        @Synchronized
         fun clear() {
             textFile = null
         }
@@ -116,40 +119,45 @@ class TextFile(private var book: Book) {
     }
 
     fun getContent(chapter: BookChapter): String {
-        val start = chapter.start!!
-        val end = chapter.end!!
-        if (txtBuffer == null || start > bufferEnd || end < bufferStart) {
+        val start = chapter.start ?: return ""
+        val end = chapter.end ?: return ""
+        if (start < 0L || end <= start || end - start > Int.MAX_VALUE) {
+            return ""
+        }
+        if (txtBuffer == null || start >= bufferEnd || end <= bufferStart) {
             LocalBook.getBookInputStream(book).use { bis ->
-                bufferStart = txtBufferSize * (start / txtBufferSize)
-                txtBuffer = ByteArray(min(txtBufferSize, bis.available() - bufferStart.toInt()))
-                bufferEnd = bufferStart + txtBuffer!!.size
-                bis.skip(bufferStart)
-                bis.read(txtBuffer)
+                val nextBufferStart = txtBufferSize.toLong() * (start / txtBufferSize.toLong())
+                skipFully(bis, nextBufferStart)
+                val loaded = readUpTo(bis, txtBufferSize)
+                txtBuffer = loaded
+                bufferStart = nextBufferStart
+                bufferEnd = nextBufferStart + loaded.size
             }
         }
 
         val count = (end - start).toInt()
         val buffer = ByteArray(count)
-
-        @Suppress("ConvertTwoComparisonsToRangeCheck")
-        if (start < bufferEnd && end > bufferEnd || start < bufferStart && end > bufferStart) {
-            /** 章节内容在缓冲区交界处 */
+        var actualLength = count
+        val currentBuffer = txtBuffer
+        if (currentBuffer == null || start < bufferStart || end > bufferEnd) {
+            /** 章节内容在缓冲区交界处或超出缓冲区 */
             LocalBook.getBookInputStream(book).use { bis ->
-                bis.skip(start)
-                bis.read(buffer)
+                skipFully(bis, start)
+                actualLength = readFully(bis, buffer)
             }
         } else {
             /** 章节内容在缓冲区内 */
-            txtBuffer!!.copyInto(
+            currentBuffer.copyInto(
                 buffer,
                 0,
                 (start - bufferStart).toInt(),
                 (end - bufferStart).toInt()
             )
         }
-
-        return String(buffer, charset)
-            //.substringAfter(chapter.title) //之前裁切没有间隙，所以正文保留了标题，需要在这儿去掉
+        if (actualLength <= 0) {
+            return ""
+        }
+        return String(buffer, 0, actualLength, charset)
             .replace(padRegex, "　　")
     }
 
@@ -414,7 +422,7 @@ class TextFile(private var book: Book) {
                     curOffset = 3
                 }
             } else {
-                bis.skip(fileStart)
+                skipFully(bis, fileStart)
                 curOffset = fileStart
                 bufferStart = 0
             }
@@ -621,4 +629,46 @@ class TextFile(private var book: Book) {
         }
     }
 
+}
+
+internal fun skipFully(input: InputStream, bytesToSkip: Long): Long {
+    if (bytesToSkip <= 0L) return 0L
+    var remaining = bytesToSkip
+    val scratch = ByteArray(8192)
+    while (remaining > 0L) {
+        val skipped = input.skip(remaining)
+        if (skipped > 0L) {
+            remaining -= skipped
+            continue
+        }
+        val toRead = min(remaining, scratch.size.toLong()).toInt()
+        val readCount = input.read(scratch, 0, toRead)
+        if (readCount < 0) break
+        remaining -= readCount
+    }
+    return bytesToSkip - remaining
+}
+
+internal fun readUpTo(input: InputStream, maxBytes: Int): ByteArray {
+    if (maxBytes <= 0) return ByteArray(0)
+    val output = ByteArrayOutputStream(min(maxBytes, 64 * 1024))
+    val chunk = ByteArray(min(maxBytes, 64 * 1024))
+    var remaining = maxBytes
+    while (remaining > 0) {
+        val readCount = input.read(chunk, 0, min(remaining, chunk.size))
+        if (readCount < 0) break
+        output.write(chunk, 0, readCount)
+        remaining -= readCount
+    }
+    return output.toByteArray()
+}
+
+internal fun readFully(input: InputStream, target: ByteArray): Int {
+    var offset = 0
+    while (offset < target.size) {
+        val readCount = input.read(target, offset, target.size - offset)
+        if (readCount < 0) break
+        offset += readCount
+    }
+    return offset
 }

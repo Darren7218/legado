@@ -1,10 +1,14 @@
 package io.legado.app.help.http
 
+import io.legado.app.help.webView.shouldStopPoolCleanupTimer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.util.regex.PatternSyntaxException
 
 class WebViewCookieSyncTest {
 
@@ -195,5 +199,72 @@ class WebViewCookieSyncTest {
             CookieManager.pruneCookieKeys("sid=keep", emptySet())
         )
         assertNull(CookieManager.pruneCookieKeys(null, setOf("cf_clearance")))
+    }
+
+    @Test
+    fun mergeCookiesToMapHandlesEmptyAndAllNullInputsWithoutThrowing() {
+        assertTrue(CookieManager.mergeCookiesToMap().isEmpty())
+        assertTrue(CookieManager.mergeCookiesToMap(null, "  ", null).isEmpty())
+        assertEquals(
+            mapOf("a" to "2", "b" to "3"),
+            CookieManager.mergeCookiesToMap("a=1", null, "a=2; b=3", "  ")
+        )
+    }
+
+    @Test
+    fun trimCookieMapToLimitEvictsLongestUnprotectedEntriesAndPreservesProtectedCookies() {
+        val cookies = linkedMapOf(
+            "cf_clearance" to "clearance-value-must-stay",
+            "session_token" to "sess-keep",
+            "short_pref" to "1",
+            "tracking_blob" to "x".repeat(4080),
+        )
+        val removed = mutableListOf<String>()
+
+        val trimmed = CookieStore.trimCookieMapToLimit(cookies, maxLength = 4096) { key ->
+            removed += key
+        }
+
+        assertEquals(listOf("tracking_blob"), removed)
+        assertTrue(trimmed.length <= 4096)
+        assertEquals("clearance-value-must-stay", cookies["cf_clearance"])
+        assertEquals("sess-keep", cookies["session_token"])
+        assertEquals("1", cookies["short_pref"])
+    }
+
+    @Test
+    fun trimCookieMapToLimitFallsBackToProtectedKeysWhenOnlyProtectedEntriesRemain() {
+        val cookies = linkedMapOf(
+            "sid" to "short",
+            "auth_payload" to "y".repeat(4090),
+        )
+
+        val trimmed = CookieStore.trimCookieMapToLimit(cookies, maxLength = 4096)
+
+        assertTrue(trimmed.length <= 4096)
+        assertFalse(cookies.containsKey("auth_payload"))
+        assertEquals("short", cookies["sid"])
+    }
+
+    @Test
+    fun backstageWebViewAndPoolHelpersBehaveSafely() {
+        val keyA = buildBackstageResultCacheKey()
+        val keyB = buildBackstageResultCacheKey()
+        assertNotEquals(keyA, keyB)
+        assertTrue(keyA.startsWith("webview_result_"))
+
+        assertNull(compileOptionalRegex(null))
+        assertNull(compileOptionalRegex("   "))
+        assertTrue(compileOptionalRegex("https://example\\.com/.*")!!.matches("https://example.com/1"))
+        try {
+            compileOptionalRegex("[unclosed")
+            fail("Expected PatternSyntaxException for invalid regex")
+        } catch (_: PatternSyntaxException) {
+            // expected
+        }
+
+        assertTrue(shouldStopPoolCleanupTimer(idleCount = 0, inUseCount = 0))
+        assertFalse(shouldStopPoolCleanupTimer(idleCount = 1, inUseCount = 0))
+        assertFalse(shouldStopPoolCleanupTimer(idleCount = 0, inUseCount = 1))
     }
 }

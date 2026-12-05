@@ -39,18 +39,20 @@ class WebViewPoolJavascriptInterfaceContractTest {
 
     @Test
     fun `interfaces are removed before blank page navigation`() {
-        val release = section("fun release", "private fun createNewWebView")
-        val stopLoading = release.indexOf("stopLoading()")
+        val release = section("fun release", "fun discard")
+        val resetHelper = section("private fun resetWebViewForPool", "private fun createNewWebView")
+        val resetCall = release.indexOf("resetWebViewForPool(pooledWebView)")
         val loadBlank = release.indexOf("loadUrl(recycleUrl)")
+        val stopLoading = resetHelper.indexOf("stopLoading()")
 
+        assertTrue(resetCall >= 0)
+        assertTrue(loadBlank > resetCall)
         assertTrue(stopLoading >= 0)
-        assertTrue(loadBlank > stopLoading)
         listOf("nameBasic", "nameJava", "nameSource", "nameCache").forEach { name ->
-            val removal = release.indexOf(
+            val removal = resetHelper.indexOf(
                 "removeJavascriptInterface(WebJsExtensions.$name)"
             )
             assertTrue(removal > stopLoading)
-            assertTrue(removal < loadBlank)
         }
     }
 

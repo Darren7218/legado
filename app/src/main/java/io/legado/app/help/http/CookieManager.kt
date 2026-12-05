@@ -118,11 +118,13 @@ object CookieManager {
     }
 
     fun mergeCookiesToMap(vararg cookies: String?): MutableMap<String, String> {
-        return cookies.filterNotNull().map {
-            CookieStore.cookieToMap(it)
-        }.reduce { acc, cookieMap ->
-            acc.apply { putAll(cookieMap) }
+        val merged = linkedMapOf<String, String>()
+        cookies.forEach { cookie ->
+            if (!cookie.isNullOrBlank()) {
+                merged.putAll(CookieStore.cookieToMap(cookie))
+            }
         }
+        return merged
     }
 
     /**
@@ -132,17 +134,21 @@ object CookieManager {
         val domain = NetworkUtils.getSubDomain(url)
 
         getSessionCookieMap(domain)?.let {
-            it.remove(key)
-            CookieStore.mapToCookie(it)?.let { cookie ->
-                CacheManager.putMemory("${domain}_session_cookie", cookie)
+            if (it.remove(key) != null) {
+                val remainingSession = CookieStore.mapToCookie(it)
+                if (remainingSession.isNullOrEmpty()) {
+                    CacheManager.deleteMemory("${domain}_session_cookie")
+                } else {
+                    CacheManager.putMemory("${domain}_session_cookie", remainingSession)
+                }
             }
         }
 
         val cookie = getCookieNoSession(url)
         if (cookie.isNotEmpty()) {
-            val cookieMap = CookieStore.cookieToMap(cookie).apply { remove(key) }
-            CookieStore.mapToCookie(cookieMap)?.let {
-                CookieStore.setCookie(url, it)
+            val cookieMap = CookieStore.cookieToMap(cookie)
+            if (cookieMap.remove(key) != null) {
+                CookieStore.setCookie(url, CookieStore.mapToCookie(cookieMap).orEmpty())
             }
         }
     }

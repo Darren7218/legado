@@ -39,12 +39,12 @@ object CookieStore : CookieManagerInterface {
     }
 
     fun setWebCookie(url: String, cookie: String) {
+        if (cookie.isBlank()) return
         try {
             val cleanUrl = WebViewCookieSync.stripUrlOptions(url) ?: url
             val baseUrl = NetworkUtils.getBaseUrl(cleanUrl) ?: return
             val cookies = cookie.splitNotBlank(";")
             val cookieManager = android.webkit.CookieManager.getInstance()
-            cookieManager.removeSessionCookies(null)
             cookies.forEach {
                 cookieManager.setCookie(baseUrl, it)
             }
@@ -96,21 +96,66 @@ object CookieStore : CookieManagerInterface {
 
         val cookieMap = mergeCookiesToMap(cookie, sessionCookie)
 
-        var ck = mapToCookie(cookieMap) ?: ""
-        while (ck.length > 4096) {
-            val removeKey = cookieMap.keys.random()
+        return trimCookieMapToLimit(cookieMap) { removeKey ->
             CookieManager.removeCookie(url, removeKey)
+        }
+    }
+
+    fun getKey(url: String, key: String): String {
+        val domain = NetworkUtils.getSubDomain(url)
+        val cookie = getCookieNoSession(url)
+        val sessionCookie = CookieManager.getSessionCookie(domain)
+        val cookieMap = mergeCookiesToMap(cookie, sessionCookie)
+        return cookieMap[key] ?: ""
+    }
+
+    internal const val MAX_COOKIE_LENGTH = 4096
+
+    private val protectedCookieNames = setOf(
+        "cf_clearance",
+        "__cf_bm",
+        "sid",
+        "jsessionid",
+        "phpsessid",
+    )
+
+    private val protectedCookieSubstrings = listOf(
+        "clearance",
+        "session",
+        "token",
+        "auth",
+    )
+
+    internal fun trimCookieMapToLimit(
+        cookieMap: MutableMap<String, String>,
+        maxLength: Int = MAX_COOKIE_LENGTH,
+        onRemove: (String) -> Unit = {},
+    ): String {
+        var ck = mapToCookie(cookieMap) ?: ""
+        while (ck.length > maxLength) {
+            val removeKey = selectEvictionKey(cookieMap) ?: break
+            onRemove(removeKey)
             cookieMap.remove(removeKey)
             ck = mapToCookie(cookieMap) ?: ""
         }
         return ck
     }
 
-    fun getKey(url: String, key: String): String {
-        val cookie = getCookie(url)
-        val sessionCookie = CookieManager.getSessionCookie(url)
-        val cookieMap = mergeCookiesToMap(cookie, sessionCookie)
-        return cookieMap[key] ?: ""
+    internal fun selectEvictionKey(cookieMap: Map<String, String>): String? {
+        if (cookieMap.isEmpty()) return null
+        val candidates = cookieMap.entries
+            .filterNot { isProtectedCookieKey(it.key) }
+            .ifEmpty { cookieMap.entries.toList() }
+        return candidates.maxWithOrNull(
+            compareBy<Map.Entry<String, String>> { it.key.length + it.value.length + 1 }
+                .thenBy { it.key }
+        )?.key
+    }
+
+    private fun isProtectedCookieKey(key: String): Boolean {
+        val lower = key.lowercase()
+        if (lower in protectedCookieNames) return true
+        return protectedCookieSubstrings.any { lower.contains(it) }
     }
 
     override fun removeCookie(url: String) {

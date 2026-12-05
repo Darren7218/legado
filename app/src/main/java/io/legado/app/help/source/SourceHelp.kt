@@ -2,7 +2,6 @@ package io.legado.app.help.source
 
 import android.content.Intent
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import io.legado.app.constant.SourceType
 import io.legado.app.data.appDb
@@ -30,7 +29,7 @@ object SourceHelp {
 
     private val list18Plus by lazy {
         try {
-            return@lazy String(appCtx.assets.open("18PlusList.txt").readBytes())
+            return@lazy String(appCtx.assets.open("18PlusList.txt").use { it.readBytes() })
                 .splitNotBlank("\n").map {
                     EncoderUtils.base64Decode(it)
                 }.toHashSet()
@@ -115,7 +114,9 @@ object SourceHelp {
     }
 
     fun deleteRssSource(key: String) {
-        deleteRssSourceInternal(key)
+        appDb.runInTransaction {
+            deleteRssSourceInternal(key)
+        }
         AppCacheManager.clearSourceVariables()
     }
 

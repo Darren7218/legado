@@ -37,6 +37,11 @@ internal fun isActiveDownloadStatus(statusCode: Int): Boolean =
         statusCode == DownloadManager.STATUS_PAUSED ||
         statusCode == DownloadManager.STATUS_RUNNING
 
+internal const val MISSING_DOWNLOAD_CANCEL_THRESHOLD = 2
+
+internal fun shouldCancelMissingDownload(consecutiveMissingPolls: Int): Boolean =
+    consecutiveMissingPolls >= MISSING_DOWNLOAD_CANCEL_THRESHOLD
+
 /**
  * 下载文件
  */
@@ -92,7 +97,9 @@ class DownloadService : BaseService() {
                 notificationManager.cancel(downloadInfo.notificationId)
             }
         }
-        unregisterReceiver(downloadReceiver)
+        kotlin.runCatching {
+            unregisterReceiver(downloadReceiver)
+        }
         super.onDestroy()
     }
 
@@ -193,13 +200,19 @@ class DownloadService : BaseService() {
      */
     @Synchronized
     private fun cancelDownload(downloadId: Long) {
-        val downloadInfo = downloads[downloadId]
-        if (downloadInfo == null) return
+        val downloadInfo = downloads[downloadId] ?: return
         if (downloadInfo.state != DownloadState.ACTIVE) return
-        downloadManager.remove(downloadId)
+        kotlin.runCatching {
+            downloadManager.remove(downloadId)
+        }
+        markDownloadCanceled(downloadInfo)
+    }
+
+    private fun markDownloadCanceled(downloadInfo: DownloadInfo) {
+        if (downloadInfo.state != DownloadState.ACTIVE) return
         downloadInfo.state = DownloadState.CANCELED
         updateTerminalNotification(downloadInfo, getString(R.string.download_live_canceled))
-        scheduleTerminalCleanup(downloadId)
+        scheduleTerminalCleanup(downloadInfo.id)
     }
 
     /**
@@ -285,15 +298,22 @@ class DownloadService : BaseService() {
         }
         val query = DownloadManager.Query()
         query.setFilterById(*activeIds.toLongArray())
-        downloadManager.query(query).use { cursor ->
+        val seenIds = hashSetOf<Long>()
+        var queriedValidCursor = false
+        downloadManager.query(query)?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
+            val progressIndex =
+                cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val fileSizeIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            if (idIndex < 0 || progressIndex < 0 || fileSizeIndex < 0 || statusIndex < 0) {
+                return@use
+            }
+            queriedValidCursor = true
             if (cursor.moveToFirst()) {
-                val idIndex = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
-                val progressIndex =
-                    cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                val fileSizeIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
                 do {
                     val id = cursor.getLong(idIndex)
+                    seenIds.add(id)
                     val progress = cursor.getLong(progressIndex)
                         .coerceIn(0L, Int.MAX_VALUE.toLong())
                         .toInt()
@@ -303,6 +323,7 @@ class DownloadService : BaseService() {
                     val statusCode = cursor.getInt(statusIndex)
                     downloads[id]?.let { downloadInfo ->
                         if (downloadInfo.state != DownloadState.ACTIVE) return@let
+                        downloadInfo.missingPollCount = 0
                         downloadInfo.progress = progress
                         downloadInfo.max = max
                         when (statusCode) {
@@ -312,6 +333,16 @@ class DownloadService : BaseService() {
                         }
                     }
                 } while (cursor.moveToNext())
+            }
+        }
+        if (queriedValidCursor) {
+            activeIds.filter { it !in seenIds }.forEach { missingId ->
+                val downloadInfo = downloads[missingId] ?: return@forEach
+                if (downloadInfo.state != DownloadState.ACTIVE) return@forEach
+                downloadInfo.missingPollCount++
+                if (shouldCancelMissingDownload(downloadInfo.missingPollCount)) {
+                    markDownloadCanceled(downloadInfo)
+                }
             }
         }
         if (downloads.values.none { it.state == DownloadState.ACTIVE }) {
@@ -525,7 +556,8 @@ class DownloadService : BaseService() {
         var progress: Int = 0,
         var max: Int = 0,
         var state: DownloadState = DownloadState.ACTIVE,
-        var isPromoted: Boolean = false
+        var isPromoted: Boolean = false,
+        var missingPollCount: Int = 0
     )
 
 }

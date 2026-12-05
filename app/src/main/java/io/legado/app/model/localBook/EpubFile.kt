@@ -12,7 +12,6 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.HtmlFormatter
-import io.legado.app.utils.encodeURI
 import io.legado.app.utils.isXml
 import io.legado.app.utils.printOnDebug
 import me.ag2s.epublib.domain.EpubBook
@@ -29,8 +28,108 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
-import java.net.URLDecoder
 import java.nio.charset.Charset
+
+private val EPUB_URI_HEX_CHARS =
+    charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F')
+
+private fun hexDigitValue(c: Char): Int = when (c) {
+    in '0'..'9' -> c - '0'
+    in 'a'..'f' -> c - 'a' + 10
+    in 'A'..'F' -> c - 'A' + 10
+    else -> -1
+}
+
+private fun isValidPercentTriple(s: String, index: Int): Boolean {
+    return index + 2 < s.length &&
+        s[index] == '%' &&
+        hexDigitValue(s[index + 1]) >= 0 &&
+        hexDigitValue(s[index + 2]) >= 0
+}
+
+private fun isSafeEpubUriChar(c: Char): Boolean {
+    return c in 'a'..'z' ||
+        c in 'A'..'Z' ||
+        c in '0'..'9' ||
+        c in "/.-_~+:@!$&'()*+,;="
+}
+
+internal fun decodeEpubHref(href: String): String {
+    if (!href.contains('%')) return href
+    val out = StringBuilder(href.length)
+    val bytes = ArrayList<Byte>()
+    var i = 0
+    while (i < href.length) {
+        if (isValidPercentTriple(href, i)) {
+            val hi = hexDigitValue(href[i + 1])
+            val lo = hexDigitValue(href[i + 2])
+            bytes.add(((hi shl 4) or lo).toByte())
+            i += 3
+        } else {
+            if (bytes.isNotEmpty()) {
+                out.append(String(bytes.toByteArray(), Charsets.UTF_8))
+                bytes.clear()
+            }
+            out.append(href[i])
+            i++
+        }
+    }
+    if (bytes.isNotEmpty()) {
+        out.append(String(bytes.toByteArray(), Charsets.UTF_8))
+    }
+    return out.toString()
+}
+
+private fun encodePathForEpubUri(raw: String): String {
+    val sb = StringBuilder(raw.length)
+    var i = 0
+    while (i < raw.length) {
+        val c = raw[i]
+        if (c == '%' && isValidPercentTriple(raw, i)) {
+            sb.append(raw, i, i + 3)
+            i += 3
+            continue
+        }
+        if (isSafeEpubUriChar(c)) {
+            sb.append(c)
+            i++
+            continue
+        }
+        val charCount = if (Character.isHighSurrogate(c) && i + 1 < raw.length && Character.isLowSurrogate(raw[i + 1])) {
+            2
+        } else {
+            1
+        }
+        val utf8Bytes = raw.substring(i, i + charCount).toByteArray(Charsets.UTF_8)
+        for (b in utf8Bytes) {
+            val unsigned = b.toInt() and 0xFF
+            sb.append('%')
+            sb.append(EPUB_URI_HEX_CHARS[unsigned ushr 4])
+            sb.append(EPUB_URI_HEX_CHARS[unsigned and 0x0F])
+        }
+        i += charCount
+    }
+    return sb.toString()
+}
+
+internal fun resolveEpubImageHref(pageHref: String, rawSrc: String): String {
+    val src = rawSrc.trim()
+    if (src.isEmpty()) return ""
+    val lowerSrc = src.lowercase()
+    if (lowerSrc.startsWith("data:") || lowerSrc.startsWith("http://") || lowerSrc.startsWith("https://")) {
+        return src
+    }
+    val normalizedPage = pageHref.replace('\\', '/')
+    val normalizedSrc = src.replace('\\', '/')
+    return runCatching {
+        val resolved = URI(encodePathForEpubUri(normalizedPage))
+            .resolve(encodePathForEpubUri(normalizedSrc))
+            .toString()
+        decodeEpubHref(resolved)
+    }.getOrElse {
+        decodeEpubHref(normalizedSrc)
+    }
+}
 
 class EpubFile(var book: Book) : AutoCloseable {
 
@@ -280,12 +379,11 @@ class EpubFile(var book: Book) : AutoCloseable {
         }
         bodyElement.select("image").forEach {
             it.tagName("img", Parser.NamespaceHtml)
-            it.attr("src", it.attr("xlink:href"))
+            val imageHref = it.attr("xlink:href").ifBlank { it.attr("href") }
+            it.attr("src", imageHref)
         }
         bodyElement.select("img").forEach {
-            val src = it.attr("src").trim().encodeURI()
-            val href = res.href.encodeURI()
-            val resolvedHref = URLDecoder.decode(URI(href).resolve(src).toString(), "UTF-8")
+            val resolvedHref = resolveEpubImageHref(res.href, it.attr("src"))
             it.attr("src", resolvedHref)
         }
         return bodyElement
@@ -293,8 +391,13 @@ class EpubFile(var book: Book) : AutoCloseable {
 
     private fun getImage(href: String): InputStream? {
         if (href == "cover.jpeg") return epubBook?.coverImage?.inputStream
-        val abHref = URLDecoder.decode(href, "UTF-8")
-        return epubBook?.resources?.getByHref(abHref)?.inputStream
+        val resources = epubBook?.resources ?: return null
+        resources.getByHref(href)?.inputStream?.let { return it }
+        val abHref = decodeEpubHref(href)
+        if (abHref != href) {
+            return resources.getByHref(abHref)?.inputStream
+        }
+        return null
     }
 
     private fun upBookCover(fastCheck: Boolean = false) {
@@ -303,16 +406,30 @@ class EpubFile(var book: Book) : AutoCloseable {
                 if (book.coverUrl.isNullOrEmpty()) {
                     book.coverUrl = LocalBook.getCoverPath(book)
                 }
-                if (fastCheck && File(book.coverUrl!!).exists()) {
+                val coverPath = book.coverUrl ?: return
+                if (fastCheck && File(coverPath).exists()) {
                     return
                 }
                 /*部分书籍DRM处理后，封面获取异常，待优化*/
                 it.coverImage?.inputStream?.use { input ->
                     val cover = BitmapFactory.decodeStream(input)
-                    val out = FileOutputStream(FileUtils.createFileIfNotExist(book.coverUrl!!))
-                    cover.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                    out.flush()
-                    out.close()
+                    if (cover == null) {
+                        AppLog.putDebug("Epub: 封面解码失败. path: ${book.bookUrl}")
+                        return
+                    }
+                    val coverFile = FileUtils.createFileIfNotExist(coverPath)
+                    val saved = try {
+                        FileOutputStream(coverFile).use { out ->
+                            cover.compress(Bitmap.CompressFormat.JPEG, 90, out).also { ok ->
+                                if (ok) out.flush()
+                            }
+                        }
+                    } finally {
+                        cover.recycle()
+                    }
+                    if (!saved) {
+                        coverFile.delete()
+                    }
                 } ?: AppLog.putDebug("Epub: 封面获取为空. path: ${book.bookUrl}")
             }
         } catch (e: Exception) {
@@ -430,11 +547,12 @@ class EpubFile(var book: Book) : AutoCloseable {
             val chapter = BookChapter()
             var title = content.title
             if (TextUtils.isEmpty(title)) {
-                val elements = Jsoup.parse(
-                    String(epubBook!!.resources.getByHref(content.href).data, mCharset)
-                ).getElementsByTag("title")
+                val resourceData = epubBook?.resources?.getByHref(content.href)?.data ?: content.data
+                val elements = resourceData?.let {
+                    Jsoup.parse(String(it, mCharset)).getElementsByTag("title")
+                }
                 title =
-                    if (elements.isNotEmpty() && elements[0].text().isNotBlank())
+                    if (!elements.isNullOrEmpty() && elements[0].text().isNotBlank())
                         elements[0].text()
                     else
                         "--卷首--"

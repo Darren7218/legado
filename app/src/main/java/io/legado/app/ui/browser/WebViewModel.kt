@@ -47,6 +47,11 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     ) {
         execute {
             this@WebViewModel.intent = intent
+            source = null
+            baseUrl = ""
+            html = null
+            localHtml = false
+            headerMap.clear()
             val url = intent.getStringExtra("url")
                 ?: throw NoStackTraceException("url不能为空")
             sourceName = intent.getStringExtra("sourceName") ?: ""
@@ -118,6 +123,18 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
     var isSavingVerification = false
         private set
 
+    fun syncCookiesFromWebViewAsync(pageUrl: String?) {
+        val currentBaseUrl = baseUrl
+        val intentUrl = intent?.getStringExtra("url")
+        execute {
+            io.legado.app.help.http.WebViewCookieSync.syncFromWebView(
+                pageUrl,
+                currentBaseUrl,
+                intentUrl
+            )
+        }
+    }
+
     fun syncCookiesFromWebView(webView: WebView, pageUrl: String? = webView.url): Boolean {
         return io.legado.app.help.http.WebViewCookieSync.syncFromWebView(
             pageUrl,
@@ -137,10 +154,11 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
         if (isSavingVerification) {
             return
         }
-        syncCookiesFromWebView(webView)
         if (refetchAfterSuccess) {
+            val pageUrl = webView.url
             isSavingVerification = true
             runVerificationSave(onError, success) {
+                syncCookiesFromWebView(webView, pageUrl)
                 val targetUrl = resolveVerificationTargetUrl(
                     intent?.getStringExtra("url"),
                     baseUrl
@@ -160,6 +178,7 @@ class WebViewModel(application: Application) : BaseViewModel(application) {
             webView.evaluateJavascript("document.documentElement.outerHTML") { rawHtml ->
                 val pageUrl = webView.url ?: ""
                 runVerificationSave(onError, success) {
+                    syncCookiesFromWebView(webView, pageUrl)
                     val decodedHtml = decodeEvaluatedHtmlResult(rawHtml)
                     if (decodedHtml.isBlank()) {
                         throw NoStackTraceException("Verification page content is empty")

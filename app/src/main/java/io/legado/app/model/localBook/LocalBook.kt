@@ -121,7 +121,11 @@ object LocalBook {
     )
 
     @Throws(FileNotFoundException::class, SecurityException::class)
-    fun getBookInputStream(book: Book): InputStream {
+    fun getBookInputStream(book: Book): InputStream =
+        getBookInputStream(book, allowRecover = true)
+
+    @Throws(FileNotFoundException::class, SecurityException::class)
+    private fun getBookInputStream(book: Book, allowRecover: Boolean): InputStream {
         val uri = book.getLocalUri()
         val inputStreamResult = uri.inputStream(appCtx)
         inputStreamResult.getOrNull()?.let { return it }
@@ -136,13 +140,15 @@ object LocalBook {
             throw readError
         }
         book.removeLocalUriCache()
-        val localArchiveUri = book.getArchiveUri()
-        if (localArchiveUri != null) {
-            restoreArchiveBookFile(book, localArchiveUri)
-            return getBookInputStream(book)
-        }
-        if (downloadRemoteBook(book)) {
-            return getBookInputStream(book)
+        if (allowRecover) {
+            val localArchiveUri = book.getArchiveUri()
+            if (localArchiveUri != null) {
+                restoreArchiveBookFile(book, localArchiveUri)
+                return getBookInputStream(book, allowRecover = false)
+            }
+            if (downloadRemoteBook(book)) {
+                return getBookInputStream(book, allowRecover = false)
+            }
         }
         throw FileNotFoundException("${uri.path} 文件不存在").apply {
             addSuppressed(readError)
@@ -578,7 +584,8 @@ object LocalBook {
             val treeUri = defaultBookTreeUri.toUri()
             return if (treeUri.isContentScheme()) {
                 val treeDoc = DocumentFile.fromTreeUri(appCtx, treeUri)
-                var doc = treeDoc!!.findFile(fileName)
+                    ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
+                var doc = treeDoc.findFile(fileName)
                 if (doc == null) {
                     doc = treeDoc.createFile(
                         FileUtils.getMimeType(fileName),
@@ -587,14 +594,18 @@ object LocalBook {
                         ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
                 }
                 withParserCacheInvalidated(doc.uri, fileName) {
-                    appCtx.contentResolver.openOutputStream(doc.uri)!!.use { oStream ->
-                        it.copyTo(oStream)
+                    val oStream = appCtx.contentResolver.openOutputStream(doc.uri)
+                        ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
+                    oStream.use { out ->
+                        it.copyTo(out)
                     }
                 }
                 doc.uri
             } else {
                 try {
-                    val treeFile = File(treeUri.path!!)
+                    val treePath = treeUri.path?.takeIf { path -> path.isNotBlank() }
+                        ?: throw NoBooksDirException()
+                    val treeFile = File(treePath)
                     val file = prepareLocalBookOutputFile(treeFile, fileName)
                     withParserCacheInvalidated(Uri.fromFile(file), fileName) {
                         FileOutputStream(file).use { oStream ->

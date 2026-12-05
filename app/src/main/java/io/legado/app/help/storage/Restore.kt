@@ -149,17 +149,21 @@ object Restore {
 
     suspend fun restore(context: Context, uri: Uri): Unit = backupRestoreMutex.withLock {
         LogUtils.d(TAG, "开始恢复备份 uri:$uri")
-        kotlin.runCatching {
-            extractBackup(context, uri)
-        }.onFailure {
-            AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
-            return
-        }
-        kotlin.runCatching {
-            restoreUnpacked(Backup.backupPath)
-        }.onFailure {
-            appCtx.toastOnUi("恢复备份出错\n${it.localizedMessage}")
-            AppLog.put("恢复备份出错\n${it.localizedMessage}", it)
+        try {
+            kotlin.runCatching {
+                extractBackup(context, uri)
+            }.onFailure {
+                AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
+                return
+            }
+            kotlin.runCatching {
+                restoreUnpacked(Backup.backupPath)
+            }.onFailure {
+                appCtx.toastOnUi("恢复备份出错\n${it.localizedMessage}")
+                AppLog.put("恢复备份出错\n${it.localizedMessage}", it)
+            }
+        } finally {
+            FileUtils.delete(Backup.backupPath)
         }
     }
 
@@ -185,7 +189,7 @@ object Restore {
             }
             restoreUnpacked(restorePath, lanTransfer)
         } finally {
-            if (lanTransfer) FileUtils.delete(restorePath)
+            FileUtils.delete(restorePath)
         }
     }
 
@@ -196,11 +200,17 @@ object Restore {
     ) {
         FileUtils.delete(targetPath)
         if (uri.isContentScheme()) {
-            DocumentFile.fromSingleUri(context, uri)!!.openInputStream()!!.use {
+            val doc = DocumentFile.fromSingleUri(context, uri)
+                ?: throw NoStackTraceException("无法读取备份文件")
+            val input = doc.openInputStream()
+                ?: throw NoStackTraceException("打开备份文件失败")
+            input.use {
                 ZipUtils.unZipToPath(it, targetPath)
             }
         } else {
-            ZipUtils.unZipToPath(File(uri.path!!), targetPath)
+            val filePath = uri.path
+                ?: throw NoStackTraceException("备份文件路径无效")
+            ZipUtils.unZipToPath(File(filePath), targetPath)
         }
     }
 

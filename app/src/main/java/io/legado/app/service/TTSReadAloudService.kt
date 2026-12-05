@@ -37,6 +37,13 @@ internal fun speechChunkEnd(text: String, start: Int, limit: Int): Int {
     return end
 }
 
+internal const val MAX_TTS_AUTO_REINIT_ATTEMPTS = 1
+
+internal fun shouldRetryTtsInit(
+    consecutiveAttempts: Int,
+    maxAttempts: Int = MAX_TTS_AUTO_REINIT_ATTEMPTS,
+): Boolean = consecutiveAttempts < maxAttempts
+
 /**
  * 本地朗读
  */
@@ -47,6 +54,7 @@ class TTSReadAloudService : BaseReadAloudService() {
     private var textToSpeech: TextToSpeech? = null
     private var ttsInitFinish = false
     private var ttsInitGeneration = 0L
+    private var ttsReinitAttempts = 0
     private val ttsUtteranceListener = TTSUtteranceListener()
     private var speakJob: Coroutine<*>? = null
     private val playbackSessionId = AtomicLong()
@@ -66,6 +74,7 @@ class TTSReadAloudService : BaseReadAloudService() {
     override fun onDestroy() {
         super.onDestroy()
         clearTTS()
+        callbackHandler.removeCallbacksAndMessages(null)
     }
 
     @Synchronized
@@ -90,6 +99,8 @@ class TTSReadAloudService : BaseReadAloudService() {
     fun clearTTS() {
         ttsInitGeneration++
         playbackSessionId.incrementAndGet()
+        speakJob?.cancel()
+        speakJob = null
         textToSpeech?.runCatching {
             stop()
             shutdown()
@@ -172,9 +183,27 @@ class TTSReadAloudService : BaseReadAloudService() {
                     ) ?: return@execute
                     if (result == TextToSpeech.ERROR) {
                         if (!isAddedText) {
-                            AppLog.put("tts出错 尝试重新初始化")
-                            clearTTS()
-                            initTts()
+                            val shouldReinit = synchronized(this@TTSReadAloudService) {
+                                if (!isCurrentPlayback(sessionId)) {
+                                    false
+                                } else if (shouldRetryTtsInit(ttsReinitAttempts)) {
+                                    ttsReinitAttempts++
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            if (shouldReinit) {
+                                AppLog.put("tts出错 尝试重新初始化")
+                                clearTTS()
+                                initTts()
+                            } else if (isCurrentPlayback(sessionId)) {
+                                AppLog.put("tts朗读失败，已停止重试")
+                                toastOnUi(R.string.tts_init_failed)
+                                callbackHandler.post {
+                                    if (isCurrentPlayback(sessionId)) pauseReadAloud()
+                                }
+                            }
                             return@execute
                         }
                         AppLog.put("tts朗读出错:$chunk")
@@ -244,6 +273,9 @@ class TTSReadAloudService : BaseReadAloudService() {
     override fun upSpeechRate(reset: Boolean) {
         if (AppConfig.ttsFlowSys) {
             if (reset) {
+                synchronized(this) {
+                    ttsReinitAttempts = 0
+                }
                 clearTTS()
                 initTts()
             }
@@ -280,6 +312,7 @@ class TTSReadAloudService : BaseReadAloudService() {
 
         override fun onStart(s: String) {
             dispatchCurrentCallback(s) {
+                ttsReinitAttempts = 0
                 if (paragraphMode) {
                     utteranceParagraphIndex(s)?.let(::paragraphStarted)
                     return@dispatchCurrentCallback
@@ -291,7 +324,7 @@ class TTSReadAloudService : BaseReadAloudService() {
                     AppLog.putDebug("$TAG $msg")
                 }
                 if (textChapter != null) {
-                    if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                    if (contentList.getOrNull(nowSpeak)?.matches(AppPattern.notReadAloudRegex) == true) {
                         nextParagraph()
                     }
                     val position = utterancePosition(s)
@@ -317,7 +350,8 @@ class TTSReadAloudService : BaseReadAloudService() {
             dispatchCurrentCallback(utteranceId) {
                 if (paragraphMode) {
                     val index = utteranceParagraphIndex(utteranceId) ?: return@dispatchCurrentCallback
-                    val speech = paragraphSpeechItems[index]
+                    val speech = paragraphSpeechItems.getOrNull(index)
+                        ?: return@dispatchCurrentCallback
                     upTtsProgress(speech.item.canonicalPositionAt(speech.textStart + start))
                     return@dispatchCurrentCallback
                 }
@@ -357,8 +391,13 @@ class TTSReadAloudService : BaseReadAloudService() {
                     nextChapter(auto = true)
                     return
                 }
-                readAloudNumber = checkNotNull(textChapter).getParagraphs(readAloudByPage)[nowSpeak].chapterPosition
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+                val paragraph = textChapter?.getParagraphs(readAloudByPage)?.getOrNull(nowSpeak)
+                if (paragraph == null) {
+                    pauseReadAloud()
+                    return
+                }
+                readAloudNumber = paragraph.chapterPosition
+            } while (contentList.getOrNull(nowSpeak)?.matches(AppPattern.notReadAloudRegex) == true)
         }
 
         @Deprecated("Deprecated in Java")

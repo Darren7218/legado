@@ -25,6 +25,7 @@ import io.legado.app.utils.fromJsonArray
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import splitties.init.appCtx
+import java.util.regex.PatternSyntaxException
 
 /**
  * 获取书籍列表
@@ -59,9 +60,15 @@ object BookList {
         if (!isSearch) {
             checkExploreJson(bookSource)
         }
-        if (isSearch) bookSource.bookUrlPattern?.let {
+        if (isSearch) {
             currentCoroutineContext().ensureActive()
-            if (baseUrl.matches(it.toRegex())) {
+            val matchedDetail = matchesBookUrlPattern(
+                baseUrl = baseUrl,
+                pattern = bookSource.bookUrlPattern,
+            ) { e ->
+                Debug.log(bookSource.bookSourceUrl, "bookUrlPattern正则语法错误: ${e.localizedMessage}")
+            }
+            if (matchedDetail) {
                 Debug.log(bookSource.bookSourceUrl, "≡链接为详情页")
                 getInfoItem(
                     bookSource,
@@ -116,6 +123,7 @@ object BookList {
             val ruleLastChapter = analyzeRule.splitSourceRule(bookListRule.lastChapter)
             val ruleWordCount = analyzeRule.splitSourceRule(bookListRule.wordCount)
             Debug.log(bookSource.bookSourceUrl, "└列表大小:${collections.size}")
+            val seenUrls = hashSetOf<String>()
             for ((index, item) in collections.withIndex()) {
                 getSearchItem(
                     bookSource, analyzeRule, item, baseUrl, ruleData.getVariable(),
@@ -130,18 +138,17 @@ object BookList {
                     ruleLastChapter = ruleLastChapter,
                     ruleWordCount = ruleWordCount
                 )?.let { searchBook ->
-                    if (baseUrl == searchBook.bookUrl) {
-                        searchBook.infoHtml = body
+                    if (seenUrls.add(searchBook.bookUrl)) {
+                        if (baseUrl == searchBook.bookUrl) {
+                            searchBook.infoHtml = body
+                        }
+                        bookList.add(searchBook)
                     }
-                    bookList.add(searchBook)
                 }
                 if (shouldBreak?.invoke(bookList.size) == true) {
                     break
                 }
             }
-            val lh = LinkedHashSet(bookList)
-            bookList.clear()
-            bookList.addAll(lh)
             if (reverse) {
                 bookList.reverse()
             }
@@ -305,4 +312,19 @@ object BookList {
         }
     }
 
+}
+
+internal fun matchesBookUrlPattern(
+    baseUrl: String,
+    pattern: String?,
+    onInvalidRegex: (PatternSyntaxException) -> Unit = {},
+): Boolean {
+    if (pattern.isNullOrBlank()) return false
+    val regex = try {
+        pattern.toRegex()
+    } catch (e: PatternSyntaxException) {
+        onInvalidRegex(e)
+        return false
+    }
+    return baseUrl.matches(regex)
 }

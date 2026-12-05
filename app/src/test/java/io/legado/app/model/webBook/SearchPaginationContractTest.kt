@@ -78,7 +78,7 @@ class SearchPaginationContractTest {
             "fun search(searchId: Long, key: String)",
             "private fun startSearch()"
         )
-        val launch = source.section("private fun startSearch()", "private suspend fun mergeItems")
+        val launch = source.section("private fun startSearch()", "fun pause()")
 
         assertTrue(search.contains("synchronized(pageOwner)"))
         assertTrue(

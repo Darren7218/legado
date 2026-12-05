@@ -179,7 +179,7 @@ class LanBackupTransferTest {
         assertTrue(restore.contains("lan_backup/restore/${'$'}{UUID.randomUUID()}"))
         assertTrue(restore.contains("extractBackup(context, uri, restorePath)"))
         assertTrue(restore.contains("LanBackupTransfer.requireRestoreMediaSpace"))
-        assertTrue(restore.contains("if (lanTransfer) FileUtils.delete(restorePath)"))
+        assertTrue(restore.contains("FileUtils.delete(restorePath)"))
         assertTrue(restore.contains("currentCoroutineContext().ensureActive()"))
         assertTrue(restore.contains("withContext(NonCancellable)"))
         assertTrue(restore.contains("readPreferenceSnapshot(appCtx, path, \"config\")"))

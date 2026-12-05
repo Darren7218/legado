@@ -3,6 +3,7 @@ package io.legado.app.help.http
 import io.legado.app.utils.EncodingDetect
 import io.legado.app.utils.GSON
 import io.legado.app.utils.Utf8BomUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -21,10 +22,31 @@ import okio.buffer
 import okio.source
 import java.io.File
 import java.io.IOException
+import java.net.MalformedURLException
+import java.net.ProtocolException
 import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
+import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+internal fun shouldRetryStatusCode(code: Int): Boolean {
+    return code == 408 || code == 429 || code in 500..599
+}
+
+internal fun shouldRetryException(error: IOException): Boolean {
+    return error !is SSLException &&
+        error !is ProtocolException &&
+        error !is MalformedURLException
+}
+
+internal fun computeRetryDelayMs(attempt: Int, retryAfterHeader: String?): Long {
+    val retryAfterSeconds = retryAfterHeader?.trim()?.toLongOrNull()
+    if (retryAfterSeconds != null && retryAfterSeconds >= 0L) {
+        return (retryAfterSeconds * 1000L).coerceIn(0L, 5_000L)
+    }
+    return (250L shl attempt.coerceIn(0, 4)).coerceAtMost(2_000L)
+}
 
 suspend fun OkHttpClient.newCallResponse(
     retry: Int = 0,
@@ -33,13 +55,32 @@ suspend fun OkHttpClient.newCallResponse(
     val requestBuilder = Request.Builder()
     requestBuilder.apply(builder)
     var retriesRemaining = retry.coerceAtLeast(0)
+    var attempt = 0
     while (true) {
-        val response = newCall(requestBuilder.build()).await()
-        if (response.isSuccessful || response.code in 300..399 || retriesRemaining == 0) {
+        val response = try {
+            newCall(requestBuilder.build()).await()
+        } catch (e: IOException) {
+            if (retriesRemaining == 0 || !shouldRetryException(e)) {
+                throw e
+            }
+            val delayMs = computeRetryDelayMs(attempt, null)
+            attempt++
+            retriesRemaining--
+            delay(delayMs)
+            continue
+        }
+        if (response.isSuccessful ||
+            response.code in 300..399 ||
+            retriesRemaining == 0 ||
+            !shouldRetryStatusCode(response.code)
+        ) {
             return response
         }
+        val delayMs = computeRetryDelayMs(attempt, response.header("Retry-After"))
         response.close()
+        attempt++
         retriesRemaining--
+        delay(delayMs)
     }
 }
 

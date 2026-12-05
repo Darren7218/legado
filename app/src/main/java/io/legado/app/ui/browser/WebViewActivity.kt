@@ -5,11 +5,13 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -89,6 +91,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     private var verificationFailedOnce = false
     private var hasMainFrameLoadError = false
     private var hasLoadedInitialData = false
+    private var webViewDiscarded = false
     private var isFullScreen = false
     private var isWebFullscreen = false
     private var orientationBeforeWebFullscreen: Int? = null
@@ -102,9 +105,23 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
+    private fun attachPooledWebView() {
+        pooledWebView = WebViewPool.acquire(this)
+        currentWebView = pooledWebView.realWebView
+        webViewDiscarded = false
+        binding.webViewContainer.addView(currentWebView)
+    }
+
     private fun refresh() {
         verificationFailedOnce = false
         hasMainFrameLoadError = false
+        if (webViewDiscarded) {
+            binding.webViewContainer.removeAllViews()
+            attachPooledWebView()
+            hasLoadedInitialData = false
+            loadInitialPage()
+            return
+        }
         if (!hasLoadedInitialData) {
             loadInitialPage()
             return
@@ -168,9 +185,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         binding.btnVerificationDone.setOnClickListener {
             submitVerificationResult()
         }
-        pooledWebView = WebViewPool.acquire(this)
-        currentWebView = pooledWebView.realWebView
-        binding.webViewContainer.addView(currentWebView)
+        attachPooledWebView()
         if (!SourceVerificationHelp.attachVerificationUi(
                 intent.getStringExtra("verificationResultKey"),
                 ::finishVerificationUi,
@@ -195,7 +210,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 toggleFullScreen()
                 return@addCallback
             }
-            if (currentWebView.canGoBack()) {
+            if (!webViewDiscarded && currentWebView.canGoBack()) {
                 val list = currentWebView.copyBackForwardList()
                 val size = list.size
                 if (size == 1) {
@@ -389,7 +404,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     private fun submitVerificationResult(fromBack: Boolean = false) {
-        if (!viewModel.sourceVerificationEnable || !::currentWebView.isInitialized) {
+        if (!viewModel.sourceVerificationEnable || !::currentWebView.isInitialized || webViewDiscarded) {
             finish()
             return
         }
@@ -456,7 +471,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         super.onPause()
         if (powerManager.isInteractive) {
             wasScreenOff = false
-            currentWebView.onPause()
+            if (!webViewDiscarded && ::currentWebView.isInitialized) {
+                currentWebView.onPause()
+            }
         } else {
             wasScreenOff = true
         }
@@ -464,14 +481,16 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override fun onResume() {
         super.onResume()
-        if (!wasScreenOff) {
+        if (!wasScreenOff && !webViewDiscarded && ::currentWebView.isInitialized) {
             currentWebView.onResume()
         }
     }
 
     override fun onDestroy() {
         hideCustomView()
-        WebViewPool.release(pooledWebView)
+        if (!webViewDiscarded && ::pooledWebView.isInitialized) {
+            WebViewPool.release(pooledWebView)
+        }
         super.onDestroy()
     }
 
@@ -650,9 +669,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             super.onPageFinished(view, url)
             // The document created after onPageStarted may replace its injected globals.
             view?.evaluateJavascript(basicJs, null)
-            view?.let {
-                viewModel.syncCookiesFromWebView(it, url)
-            } ?: WebViewCookieSync.syncFromWebView(url, viewModel.baseUrl)
+            viewModel.syncCookiesFromWebViewAsync(url ?: view?.url)
             val pageTitle = view?.title
             if (!pageTitle.isNullOrBlank() && pageTitle != url && pageTitle != view.url) {
                 binding.titleBar.title = pageTitle
@@ -706,6 +723,34 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
             error: SslError?
         ) {
             handler?.proceed()
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?
+        ): Boolean {
+            if (view !== currentWebView) return false
+            webViewDiscarded = true
+            WebViewPool.discard(pooledWebView)
+            if (!isFinishing && !isDestroyed) {
+                hasMainFrameLoadError = true
+                isCloudflareChallenge = false
+                verificationFailedOnce = true
+                val crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail?.didCrash() == true
+                val message = if (crashed) {
+                    "WebView renderer crashed"
+                } else {
+                    "WebView renderer stopped"
+                }
+                if (viewModel.sourceVerificationEnable) {
+                    updateVerificationBanner(VerificationBannerState.FAILED, message)
+                }
+                toastOnUi(message)
+                if (!viewModel.sourceVerificationEnable) {
+                    finish()
+                }
+            }
+            return true
         }
 
     }

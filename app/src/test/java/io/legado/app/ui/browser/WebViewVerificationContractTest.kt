@@ -93,7 +93,7 @@ class WebViewVerificationContractTest {
         val source = projectFile("src/main/java/io/legado/app/ui/browser/WebViewModel.kt").readText()
         val saveFn = source.substringAfter("fun saveVerificationResult(")
 
-        assertTrue(saveFn.contains("syncCookiesFromWebView(webView)"))
+        assertTrue(saveFn.contains("syncCookiesFromWebView(webView, pageUrl)"))
         assertTrue(saveFn.contains("if (isSavingVerification)"))
         assertTrue(saveFn.contains("SourceHelp.getSource(sourceOrigin, sourceType)"))
         assertTrue(saveFn.contains("decodeEvaluatedHtmlResult(rawHtml)"))
@@ -111,7 +111,9 @@ class WebViewVerificationContractTest {
         val layout = projectFile("src/main/res/layout/activity_web_view.xml").readText()
 
         assertFalse(activity.contains("CookieStore.setCookie("))
-        assertTrue(activity.contains("viewModel.syncCookiesFromWebView("))
+        assertTrue(activity.contains("viewModel.syncCookiesFromWebViewAsync("))
+        assertTrue(activity.contains("override fun onRenderProcessGone("))
+        assertTrue(activity.contains("WebViewPool.discard("))
         assertTrue(activity.contains("binding.btnVerificationDone.setOnClickListener"))
         assertTrue(activity.contains("binding.titleBar.setNavigationOnClickListener"))
         assertTrue(activity.contains("WebViewCookieSync.enableThirdPartyCookies(currentWebView, true)"))
@@ -140,10 +142,21 @@ class WebViewVerificationContractTest {
         assertTrue(loginFragment.contains("WebViewCookieSync.syncFromWebViewToTarget("))
         assertTrue(loginFragment.contains("WebViewCookieSync.enableThirdPartyCookies(webView, true)"))
         assertFalse(backstage.contains("CookieStore.setCookie("))
-        assertTrue(backstage.contains("WebViewCookieSync.syncFromWebViewToTarget(it, url)"))
-        assertTrue(cookieStore.substringAfter("fun setWebCookie(").substringBefore("override fun replaceCookie").contains("cookieManager.flush()"))
+        assertTrue(backstage.contains("WebViewCookieSync.syncFromWebViewToTarget(it, pageUrl, url)"))
+        assertTrue(backstage.contains("CacheManager.putMemory(resultCacheKey"))
+        assertTrue(backstage.contains("override fun onReceivedError("))
+        assertTrue(backstage.contains("override fun onRenderProcessGone("))
+        assertTrue(backstage.contains("WebViewPool.discard("))
+        val setWebCookieBody = cookieStore.substringAfter("fun setWebCookie(").substringBefore("override fun replaceCookie")
+        assertTrue(setWebCookieBody.contains("cookieManager.flush()"))
+        assertFalse(setWebCookieBody.contains("removeSessionCookies"))
+        assertTrue(cookieStore.substringAfter("fun getKey(").substringBefore("override fun removeCookie").contains("NetworkUtils.getSubDomain(url)"))
+        val removeCookieBody = cookieManager.substringAfter("fun removeCookie(").substringBefore("fun getCookieNoSession(")
+        assertTrue(removeCookieBody.contains("CacheManager.deleteMemory(\"\${domain}_session_cookie\")"))
+        assertTrue(removeCookieBody.contains("CookieStore.mapToCookie(cookieMap).orEmpty()"))
         assertTrue(cookieManager.substringAfter("fun applyToWebView(").contains("CookieStore.setWebCookie("))
         assertTrue(webViewPool.contains("WebViewCookieSync.enableThirdPartyCookies(this, false)"))
+        assertTrue(webViewPool.contains("fun discard(pooledWebView: PooledWebView)"))
     }
 
     @Test
@@ -177,6 +190,7 @@ class WebViewVerificationContractTest {
         assertTrue(cookieStore.substringAfter("override fun replaceCookie(").contains("CookieManager.removeSessionCookieKeys("))
         assertTrue(helper.contains("LOADING"))
         assertTrue(webViewModel.substringAfter("fun initData(").contains("onError: ((Throwable) -> Unit)? = null"))
+        assertTrue(webViewModel.substringAfter("fun initData(").contains("headerMap.clear()"))
         assertTrue(webViewModel.substringAfter("fun initData(").contains("onError?.invoke("))
         assertTrue(webViewActivity.contains("private fun loadInitialPage()"))
         assertTrue(webViewActivity.substringAfter("private fun refresh()").substringBefore("private fun loadInitialPage()").contains("!hasLoadedInitialData"))
@@ -186,6 +200,35 @@ class WebViewVerificationContractTest {
         assertTrue(codeDialog.contains("EditorInfo.IME_ACTION_DONE"))
         assertTrue(codeDialog.contains("R.string.verification_code_empty"))
         assertTrue(codeDialog.contains("resource.config ?: Bitmap.Config.ARGB_8888"))
+    }
+
+    @Test
+    fun phase2SearchPaginationRssAndLoginHardeningContractsHold() {
+        val readRss = projectFile("src/main/java/io/legado/app/ui/rss/read/ReadRssActivity.kt").readText()
+        val loginFragment = projectFile("src/main/java/io/legado/app/ui/login/WebViewLoginFragment.kt").readText()
+        val bookContent = projectFile("src/main/java/io/legado/app/model/webBook/BookContent.kt").readText()
+        val bookChapterList = projectFile("src/main/java/io/legado/app/model/webBook/BookChapterList.kt").readText()
+        val searchModel = projectFile("src/main/java/io/legado/app/model/webBook/SearchModel.kt").readText()
+
+        assertFalse(readRss.contains("CookieStore.setCookie("))
+        assertTrue(readRss.contains("WebViewCookieSync.syncFromWebView("))
+        assertTrue(readRss.contains("RssUrlFilter.compile("))
+        assertTrue(readRss.contains("override fun onRenderProcessGone("))
+        assertTrue(readRss.contains("WebViewPool.discard("))
+
+        assertTrue(loginFragment.contains("WebViewCookieSync.syncFromWebViewToTarget("))
+        assertTrue(loginFragment.contains("override fun onReceivedError("))
+        assertTrue(loginFragment.contains("override fun onRenderProcessGone("))
+        assertTrue(loginFragment.contains("override fun onDestroyView()"))
+        assertTrue(loginFragment.contains("WebViewPool.discard("))
+
+        assertTrue(bookContent.contains("getStrResponseAwait(jsStr = webJs)"))
+        assertFalse(bookContent.contains("res.body!!"))
+        assertTrue(bookChapterList.contains("book, nextUrl, res.url,"))
+        assertFalse(bookChapterList.contains("res.body!!"))
+
+        assertTrue(searchModel.contains("SearchResultMerger"))
+        assertFalse(searchModel.contains("private suspend fun mergeItems("))
     }
 
     private fun stringNames(file: File): Set<String> {

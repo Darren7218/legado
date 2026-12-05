@@ -19,6 +19,7 @@ import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.isTrue
 import io.legado.app.utils.mapAsync
 import kotlinx.coroutines.ensureActive
@@ -48,7 +49,6 @@ object BookChapterList {
         Debug.log(bookSource.bookSourceUrl, "≡获取成功:${baseUrl}")
         Debug.log(bookSource.bookSourceUrl, body, state = 30)
         val tocRule = bookSource.getTocRule()
-        val nextUrlList = arrayListOf(redirectUrl)
         var reverse = false
         var listRule = tocRule.chapterList ?: ""
         if (listRule.startsWith("-")) {
@@ -68,9 +68,16 @@ object BookChapterList {
         when (chapterData.second.size) {
             0 -> Unit
             1 -> {
+                val visitedUrls = hashSetOf(
+                    NetworkUtils.getAbsoluteURL(baseUrl, redirectUrl).ifBlank { redirectUrl }
+                )
+                var currentRedirectUrl = redirectUrl
                 var nextUrl = chapterData.second[0]
-                while (nextUrl.isNotEmpty() && !nextUrlList.contains(nextUrl)) {
-                    nextUrlList.add(nextUrl)
+                while (nextUrl.isNotEmpty()) {
+                    val normalizedNext =
+                        NetworkUtils.getAbsoluteURL(currentRedirectUrl, nextUrl).ifBlank { nextUrl }
+                    if (!visitedUrls.add(normalizedNext)) break
+                    currentCoroutineContext().ensureActive()
                     val analyzeUrl = AnalyzeUrl(
                         mUrl = nextUrl,
                         source = bookSource,
@@ -78,17 +85,19 @@ object BookChapterList {
                         coroutineContext = currentCoroutineContext()
                     )
                     val res = analyzeUrl.getStrResponseAwait() //控制并发访问
-                    res.body?.let { nextBody ->
-                        chapterData = analyzeChapterList(
-                            book, nextUrl, nextUrl,
-                            nextBody, tocRule, listRule, bookSource,
-                            isFromBookInfo = isFromBookInfo
-                        )
-                        nextUrl = chapterData.second.firstOrNull() ?: ""
-                        chapterList.addAll(chapterData.first)
-                    }
+                    val nextBody = res.body ?: throw NoStackTraceException(
+                        appCtx.getString(R.string.error_get_web_content, nextUrl)
+                    )
+                    chapterData = analyzeChapterList(
+                        book, nextUrl, res.url,
+                        nextBody, tocRule, listRule, bookSource,
+                        isFromBookInfo = isFromBookInfo
+                    )
+                    currentRedirectUrl = res.url
+                    nextUrl = chapterData.second.firstOrNull() ?: ""
+                    chapterList.addAll(chapterData.first)
                 }
-                Debug.log(bookSource.bookSourceUrl, "◇目录总页数:${nextUrlList.size}")
+                Debug.log(bookSource.bookSourceUrl, "◇目录总页数:${visitedUrls.size}")
             }
 
             else -> {
@@ -108,9 +117,12 @@ object BookChapterList {
                         coroutineContext = currentCoroutineContext()
                     )
                     val res = analyzeUrl.getStrResponseAwait() //控制并发访问
+                    val pageBody = res.body ?: throw NoStackTraceException(
+                        appCtx.getString(R.string.error_get_web_content, urlStr)
+                    )
                     analyzeChapterList(
                         book, urlStr, res.url,
-                        res.body!!, tocRule, listRule, bookSource, false,
+                        pageBody, tocRule, listRule, bookSource, false,
                         isFromBookInfo = isFromBookInfo
                     ).first
                 }.collect {

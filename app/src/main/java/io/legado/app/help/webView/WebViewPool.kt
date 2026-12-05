@@ -74,6 +74,57 @@ object WebViewPool {
         val recycleGeneration = ++pooledWebView.recycleGeneration
         val recycleUrl = "$BLANK_HTML?legado-recycle=$recycleGeneration"
         // 重置WebView状态
+        resetWebViewForPool(pooledWebView)
+        pooledWebView.realWebView.run {
+            if (idlePool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size) {
+                // 池子已满，直接销毁
+                pooledWebView.realWebView.destroy()
+                return
+            }
+            webViewClient = object : WebViewClient() {
+                @SuppressLint("SetJavaScriptEnabled")
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (url != recycleUrl) return
+                    synchronized(this@WebViewPool) {
+                        if (!pooledWebView.isInUse || pooledWebView.id in inUsePool) return
+                        view?.let { webview ->
+                            webview.settings.apply {
+                                javaScriptEnabled = false
+                                javaScriptEnabled = true // 禁用再启用来重置js环境，注意需要禁用的订阅源需要再次执行
+                                blockNetworkImage = false // 确保允许加载网络图片
+                                cacheMode = WebSettings.LOAD_DEFAULT // 重置缓存模式
+                                useWideViewPort = false // 恢复默认关闭宽视模式
+                                loadWithOverviewMode = false // 恢复默认
+                                textZoom = 100
+                            }
+                            webview.onPause()
+                        }
+                        pooledWebView.isInUse = false
+                        pooledWebView.lastUseTime = System.currentTimeMillis()
+                        idlePool.push(pooledWebView)
+                        if (needInitialize) {
+                            needInitialize = false
+                            startCleanupTimer()
+                        }
+                    }
+                }
+            }
+            loadUrl(recycleUrl)
+        }
+    }
+
+    @Synchronized
+    fun discard(pooledWebView: PooledWebView) {
+        inUsePool.remove(pooledWebView.id)
+        idlePool.remove(pooledWebView)
+        pooledWebView.isInUse = false
+        resetWebViewForPool(pooledWebView)
+        runCatching {
+            pooledWebView.realWebView.destroy()
+        }
+    }
+
+    private fun resetWebViewForPool(pooledWebView: PooledWebView) {
         pooledWebView.realWebView.run {
             (parent as? ViewGroup)?.removeView(this)
             layoutParams = ViewGroup.LayoutParams(
@@ -101,36 +152,6 @@ object WebViewPool {
             clearAnimation() //清除动画
             io.legado.app.help.http.WebViewCookieSync.enableThirdPartyCookies(this, false)
             pooledWebView.upContext(appCtx)
-            if (idlePool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size) {
-                // 池子已满，直接销毁
-                pooledWebView.realWebView.destroy()
-                return
-            }
-            webViewClient = object: WebViewClient() {
-                @SuppressLint("SetJavaScriptEnabled")
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    if (url != recycleUrl) return
-                    synchronized(this@WebViewPool) {
-                        if (!pooledWebView.isInUse || pooledWebView.id in inUsePool) return
-                        view?.let { webview ->
-                            webview.settings.apply {
-                                javaScriptEnabled = false
-                                javaScriptEnabled = true // 禁用再启用来重置js环境，注意需要禁用的订阅源需要再次执行
-                                blockNetworkImage = false // 确保允许加载网络图片
-                                cacheMode = WebSettings.LOAD_DEFAULT // 重置缓存模式
-                                useWideViewPort = false // 恢复默认关闭宽视模式
-                                loadWithOverviewMode = false // 恢复默认
-                                textZoom = 100
-                            }
-                            webview.onPause()
-                        }
-                        pooledWebView.isInUse = false
-                        pooledWebView.lastUseTime = System.currentTimeMillis()
-                        idlePool.push(pooledWebView)
-                    }
-                }
-            }
-            loadUrl(recycleUrl)
         }
     }
 
@@ -191,7 +212,7 @@ object WebViewPool {
                             e.printStackTrace()
                         }
                     }
-                    if (idlePool.isEmpty()) {
+                    if (shouldStopPoolCleanupTimer(idlePool.size, inUsePool.size)) {
                         shouldCancel = true
                     }
                 }
@@ -203,4 +224,8 @@ object WebViewPool {
         }
     }
 
+}
+
+internal fun shouldStopPoolCleanupTimer(idleCount: Int, inUseCount: Int): Boolean {
+    return idleCount == 0 && inUseCount == 0
 }

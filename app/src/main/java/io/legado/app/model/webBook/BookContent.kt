@@ -60,7 +60,6 @@ object BookContent {
             nextChapterUrl
         }
         val contentList = arrayListOf<String>()
-        val nextUrlList = arrayListOf(redirectUrl)
         val contentRule = bookSource.getContentRule()
         val analyzeRule = AnalyzeRule(book, bookSource)
         analyzeRule.setContent(body, baseUrl)
@@ -75,13 +74,15 @@ object BookContent {
         contentList.add(contentData.first)
         if (contentData.second.size == 1) {
             val webJs = contentRule.webJs
+            val visitedUrls = hashSetOf(normalizePaginationUrl(baseUrl, redirectUrl))
+            var currentRedirectUrl = redirectUrl
             var nextUrl = contentData.second[0]
-            while (nextUrl.isNotEmpty() && !nextUrlList.contains(nextUrl)) {
+            while (nextUrl.isNotEmpty()) {
+                val normalizedNext = normalizePaginationUrl(currentRedirectUrl, nextUrl)
+                if (!visitedUrls.add(normalizedNext)) break
                 if (!mNextChapterUrl.isNullOrEmpty()
-                    && NetworkUtils.getAbsoluteURL(redirectUrl, nextUrl)
-                    == NetworkUtils.getAbsoluteURL(redirectUrl, mNextChapterUrl)
+                    && normalizedNext == normalizePaginationUrl(currentRedirectUrl, mNextChapterUrl)
                 ) break
-                nextUrlList.add(nextUrl)
                 currentCoroutineContext().ensureActive()
                 val analyzeUrl = AnalyzeUrl(
                     mUrl = nextUrl,
@@ -90,21 +91,23 @@ object BookContent {
                     coroutineContext = currentCoroutineContext()
                 )
                 val res = analyzeUrl.getStrResponseAwait(jsStr = webJs) //控制并发访问
-                res.body?.let { nextBody ->
-                    contentData = analyzeContent(
-                        book, nextUrl, res.url, nextBody, contentRule,
-                        bookChapter, bookSource, mNextChapterUrl,
-                        printLog = false
-                    )
-                    nextUrl =
-                        if (contentData.second.isNotEmpty()) contentData.second[0] else ""
-                    contentList.add(contentData.first)
-                    Debug.log(bookSource.bookSourceUrl, "第${contentList.size}页完成")
-                }
+                val nextBody = res.body ?: throw NoStackTraceException(
+                    appCtx.getString(R.string.error_get_web_content, nextUrl)
+                )
+                contentData = analyzeContent(
+                    book, nextUrl, res.url, nextBody, contentRule,
+                    bookChapter, bookSource, mNextChapterUrl,
+                    printLog = false
+                )
+                currentRedirectUrl = res.url
+                nextUrl = contentData.second.firstOrNull().orEmpty()
+                contentList.add(contentData.first)
+                Debug.log(bookSource.bookSourceUrl, "第${contentList.size}页完成")
             }
-            Debug.log(bookSource.bookSourceUrl, "◇本章总页数:${nextUrlList.size}")
+            Debug.log(bookSource.bookSourceUrl, "◇本章总页数:${visitedUrls.size}")
         } else if (contentData.second.size > 1) {
             Debug.log(bookSource.bookSourceUrl, "◇并发解析正文,总页数:${contentData.second.size}")
+            val webJs = contentRule.webJs
             flow {
                 for (urlStr in contentData.second) {
                     emit(urlStr)
@@ -116,9 +119,12 @@ object BookContent {
                     ruleData = book,
                     coroutineContext = currentCoroutineContext()
                 )
-                val res = analyzeUrl.getStrResponseAwait() //控制并发访问
+                val res = analyzeUrl.getStrResponseAwait(jsStr = webJs) //控制并发访问
+                val pageBody = res.body ?: throw NoStackTraceException(
+                    appCtx.getString(R.string.error_get_web_content, urlStr)
+                )
                 analyzeContent(
-                    book, urlStr, res.url, res.body!!, contentRule,
+                    book, urlStr, res.url, pageBody, contentRule,
                     bookChapter, bookSource, mNextChapterUrl,
                     getNextPageUrl = false,
                     printLog = false
@@ -186,8 +192,7 @@ object BookContent {
             if (!title.isNullOrBlank()) {
                 val matchResult = AppPattern.imgRegex.find(title)
                 if (matchResult != null) {
-                    matchResult.groupValues[1]
-                    val (group1,group2) = matchResult.destructured
+                    val (group1, group2) = matchResult.destructured
                     title = if (group1 != "") {
                         group1
                     } else {
@@ -330,4 +335,8 @@ object BookContent {
         )
         return missing
     }
+}
+
+internal fun normalizePaginationUrl(baseUrl: String, url: String): String {
+    return NetworkUtils.getAbsoluteURL(baseUrl, url).ifBlank { url }
 }

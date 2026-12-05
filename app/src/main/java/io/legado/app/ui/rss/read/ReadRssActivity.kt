@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.content.res.Configuration
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Menu
@@ -17,6 +18,7 @@ import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.URLUtil
 import android.webkit.WebChromeClient
@@ -36,12 +38,14 @@ import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppConst.imagePathKey
 import io.legado.app.constant.AppLog
+import io.legado.app.data.entities.RssSource
 import io.legado.app.databinding.ActivityRssReadBinding
 import io.legado.app.help.WebCacheManager
 import io.legado.app.help.webView.WebJsExtensions
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieStore
+import io.legado.app.help.http.WebViewCookieSync
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.text
 import io.legado.app.lib.dialogs.SelectItem
@@ -75,7 +79,6 @@ import org.apache.commons.text.StringEscapeUtils
 import org.jsoup.Jsoup
 import splitties.views.bottomPadding
 import java.io.ByteArrayInputStream
-import java.util.regex.PatternSyntaxException
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.rss.article.ReadRecordDialog
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
@@ -128,12 +131,56 @@ class ReadRssActivity :
     private var ttsMenuItem: MenuItem? = null
     private var isFullscreen = false
     private var wasScreenOff = false
+    private var webViewDiscarded = false
     private var customWebViewCallback: WebChromeClient.CustomViewCallback? = null
     private var interfaceInjected: String? = null
     private var needClearHistory = true
     // shouldInterceptRequest runs off the main thread; never read WebView state there.
     @Volatile
     private var currentPageUrl: String? = null
+
+    private data class CachedRssUrlFilter(
+        val sourceUrl: String,
+        val blacklist: String?,
+        val whitelist: String?,
+        val filter: RssUrlFilter,
+    )
+
+    @Volatile
+    private var cachedUrlFilter: CachedRssUrlFilter? = null
+
+    private fun resolveUrlFilter(source: RssSource): RssUrlFilter {
+        val current = cachedUrlFilter
+        if (current != null &&
+            current.sourceUrl == source.sourceUrl &&
+            current.blacklist == source.contentBlacklist &&
+            current.whitelist == source.contentWhitelist
+        ) {
+            return current.filter
+        }
+        val compiled = RssUrlFilter.compile(
+            blacklistCsv = source.contentBlacklist,
+            whitelistCsv = source.contentWhitelist,
+        ) { isBlacklist, pattern, error ->
+            val kind = if (isBlacklist) "黑名单" else "白名单"
+            AppLog.put("${kind}规则正则语法错误 源名称:${source.sourceName} 正则:$pattern", error)
+        }
+        cachedUrlFilter = CachedRssUrlFilter(
+            sourceUrl = source.sourceUrl,
+            blacklist = source.contentBlacklist,
+            whitelist = source.contentWhitelist,
+            filter = compiled,
+        )
+        return compiled
+    }
+
+    private fun attachPooledWebView() {
+        pooledWebView = WebViewPool.acquire(this)
+        currentWebView = pooledWebView.realWebView
+        webViewDiscarded = false
+        interfaceInjected = null
+        binding.webViewContainer.addView(currentWebView)
+    }
     private val selectImageDir = registerForActivityResult(HandleFileContract()) {
         it.uri?.let { uri ->
             ACache.get().put(imagePathKey, uri.toString())
@@ -144,12 +191,20 @@ class ReadRssActivity :
 
     private val refreshNameList: MutableList<String> by lazy { mutableListOf() }
     private fun refresh() {
+        if (webViewDiscarded) {
+            binding.webViewContainer.removeAllViews()
+            attachPooledWebView()
+            initWebView()
+            needClearHistory = true
+        }
         if (viewModel.rssSource?.singleUrl == true) {
             currentWebView.reload()
             return
         }
-        currentWebView.title?.let {
-            refreshNameList.add(it)
+        if (!webViewDiscarded) {
+            currentWebView.title?.let {
+                refreshNameList.add(it)
+            }
         }
         viewModel.rssArticle?.let {
             if (shouldPreserveRssArticleOnRefresh(
@@ -174,9 +229,7 @@ class ReadRssActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        pooledWebView = WebViewPool.acquire(this)
-        currentWebView = pooledWebView.realWebView
-        binding.webViewContainer.addView(currentWebView)
+        attachPooledWebView()
         viewModel.upStarMenuData.observe(this) { upStarMenu() }
         viewModel.upTtsMenuData.observe(this) { upTtsMenu(it) }
         viewModel.upTitleData.observe(this) { binding.titleBar.title = it }
@@ -190,7 +243,7 @@ class ReadRssActivity :
                 customWebViewCallback?.onCustomViewHidden()
                 return@addCallback
             }
-            if (currentWebView.canGoBack()) {
+            if (!webViewDiscarded && currentWebView.canGoBack()) {
                 val list = currentWebView.copyBackForwardList() //获取历史列表
                 val size = list.size
                 if (size == 1) {
@@ -290,7 +343,8 @@ class ReadRssActivity :
             }
 
             R.id.menu_share_it -> {
-                currentWebView.url?.let {
+                val shareUrl = currentWebView.url.takeUnless { webViewDiscarded }
+                shareUrl?.let {
                     share(it)
                 } ?: viewModel.rssArticle?.let {
                     share(it.link)
@@ -303,9 +357,12 @@ class ReadRssActivity :
                 putExtra("key", viewModel.rssSource?.sourceUrl)
             }
 
-            R.id.menu_browser_open -> currentWebView.url?.let {
-                openUrl(it)
-            } ?: toastOnUi("url null")
+            R.id.menu_browser_open -> {
+                val openTarget = currentWebView.url.takeUnless { webViewDiscarded }
+                openTarget?.let {
+                    openUrl(it)
+                } ?: toastOnUi("url null")
+            }
             R.id.menu_edit_source -> viewModel.rssSource?.sourceUrl?.let {
                 editSourceResult.launch {
                     putExtra("sourceUrl", it)
@@ -403,6 +460,7 @@ class ReadRssActivity :
     @SuppressLint("SetJavaScriptEnabled")
     private fun initLiveData() {
         viewModel.contentLiveData.observe(this) { content ->
+            if (webViewDiscarded) return@observe
             viewModel.rssArticle?.let {
                 upWebviewSettings()
                 initJavascriptInterface()
@@ -417,6 +475,7 @@ class ReadRssActivity :
             }
         }
         viewModel.urlLiveData.observe(this) { urlState ->
+            if (webViewDiscarded) return@observe
             val requestConfig = urlState.headerMap.toWebViewRequestConfig(urlState.getUserAgent())
             upWebviewSettings(requestConfig.userAgent)
             initJavascriptInterface()
@@ -425,6 +484,7 @@ class ReadRssActivity :
             currentWebView.loadUrl(urlState.url, requestConfig.additionalHeaders)
         }
         viewModel.htmlLiveData.observe(this) { html ->
+            if (webViewDiscarded) return@observe
             viewModel.rssSource?.let {
                 upWebviewSettings()
                 initJavascriptInterface()
@@ -494,7 +554,7 @@ class ReadRssActivity :
         if (viewModel.tts?.isSpeaking == true) {
             viewModel.tts?.stop()
             upTtsMenu(false)
-        } else {
+        } else if (!webViewDiscarded && ::currentWebView.isInitialized) {
             currentWebView.settings.javaScriptEnabled = true
             currentWebView.evaluateJavascript("document.documentElement.outerHTML") {
                 val html = StringEscapeUtils.unescapeJson(it).replace("^\"|\"$".toRegex(), "")
@@ -509,7 +569,9 @@ class ReadRssActivity :
         super.onPause()
         if (powerManager.isInteractive) {
             wasScreenOff = false
-            currentWebView.onPause()
+            if (!webViewDiscarded && ::currentWebView.isInitialized) {
+                currentWebView.onPause()
+            }
         } else {
             wasScreenOff = true
         }
@@ -517,13 +579,15 @@ class ReadRssActivity :
 
     override fun onResume() {
         super.onResume()
-        if (!wasScreenOff) {
+        if (!wasScreenOff && !webViewDiscarded && ::currentWebView.isInitialized) {
             currentWebView.onResume()
         }
     }
 
     override fun onDestroy() {
-        WebViewPool.release(pooledWebView)
+        if (!webViewDiscarded && ::pooledWebView.isInitialized) {
+            WebViewPool.release(pooledWebView)
+        }
         super.onDestroy()
     }
 
@@ -666,33 +730,8 @@ class ReadRssActivity :
                     ByteArrayInputStream("(() => {$JS_INJECTION\n$preloadJs\n})();".toByteArray())
                 )
             }
-            val blacklist = source.contentBlacklist?.splitNotBlank(",")
-            if (!blacklist.isNullOrEmpty()) {
-                blacklist.forEach {
-                    try {
-                        if (url.startsWith(it) || url.matches(it.toRegex())) {
-                            return createEmptyResource()
-                        }
-                    } catch (e: PatternSyntaxException) {
-                        AppLog.put("黑名单规则正则语法错误 源名称:${source.sourceName} 正则:$it", e)
-                    }
-                }
-            } else {
-                val whitelist = source.contentWhitelist?.splitNotBlank(",")
-                if (!whitelist.isNullOrEmpty()) {
-                    var matched = false
-                    whitelist.forEach {
-                        try {
-                            if (url.startsWith(it) || url.matches(it.toRegex())) {
-                                matched = true
-                            }
-                        } catch (e: PatternSyntaxException) {
-                            val msg = "白名单规则正则语法错误 源名称:${source.sourceName} 正则:$it"
-                            AppLog.put(msg, e)
-                        }
-                    }
-                    if (!matched) return createEmptyResource()
-                }
+            if (resolveUrlFilter(source).shouldBlock(url)) {
+                return createEmptyResource()
             }
             if (AppConfig.isCronet && RssWebResourceProxy.shouldProxy(
                     url = url,
@@ -842,8 +881,8 @@ class ReadRssActivity :
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
             if (URLUtil.isNetworkUrl(url)) {
-                webCookieManager.getCookie(url)?.takeIf { it.isNotBlank() }?.let { cookie ->
-                    CookieStore.setCookie(url, cookie)
+                lifecycleScope.launch(IO) {
+                    WebViewCookieSync.syncFromWebView(url)
                 }
             }
             view.title?.let { title ->
@@ -915,6 +954,27 @@ class ReadRssActivity :
             view: WebView?, handler: SslErrorHandler?, error: SslError?
         ) {
             handler?.proceed()
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?
+        ): Boolean {
+            if (view !== currentWebView) return false
+            webViewDiscarded = true
+            interfaceInjected = null
+            WebViewPool.discard(pooledWebView)
+            if (!isFinishing && !isDestroyed) {
+                val crashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail?.didCrash() == true
+                val message = if (crashed) {
+                    "WebView renderer crashed"
+                } else {
+                    "WebView renderer stopped"
+                }
+                toastOnUi(message)
+                finish()
+            }
+            return true
         }
 
     }
