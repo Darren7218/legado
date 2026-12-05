@@ -287,8 +287,20 @@ interface BookSourceDao {
 
     @Transaction
     fun insert(vararg bookSource: BookSource) {
-        insertSources(*bookSource)
-        saveCheckStates(*bookSource.map { BookSourceCheckState(it.bookSourceUrl) }.toTypedArray())
+        for (source in bookSource) {
+            val current = getBookSource(source.bookSourceUrl)
+            if (current != null) {
+                updateSources(source)
+                if (current.checkContent() != source.checkContent() ||
+                    getCheckState(source.bookSourceUrl) == null
+                ) {
+                    saveCheckStates(BookSourceCheckState(source.bookSourceUrl))
+                }
+            } else {
+                insertSources(source)
+                saveCheckStates(BookSourceCheckState(source.bookSourceUrl))
+            }
+        }
     }
 
     @Update

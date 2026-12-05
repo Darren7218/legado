@@ -37,29 +37,33 @@ object DirectLinkUpload {
         if (downloadUrlRule.isBlank()) {
             throw NoStackTraceException("下载地址规则未配置")
         }
-        var mFileName = fileName
+        val safeBaseName = sanitizeUploadFileName(fileName)
+        var mFileName = safeBaseName
         var mFile = file
         var mContentType = contentType
-        if (rule.compress && contentType != "application/zip") {
-            mFileName = "$fileName.zip"
-            mContentType = "application/zip"
-            mFile = when (file) {
-                is File -> {
-                    val zipFile = File(FileUtils.getPath(appCtx.externalCache, "upload", mFileName))
-                    zipFile.createFileReplace()
-                    ZipUtils.zipFile(file, zipFile)
-                    zipFile
-                }
+        var tempZipFile: File? = null
+        val res = try {
+            if (rule.compress && contentType != "application/zip") {
+                mFileName = "$safeBaseName.zip"
+                mContentType = "application/zip"
+                mFile = when (file) {
+                    is File -> {
+                        val uploadDir = FileUtils.createFolderIfNotExist(appCtx.externalCache, "upload")
+                        val zipFile = File.createTempFile("upload-", ".zip", uploadDir)
+                        tempZipFile = zipFile
+                        ZipUtils.zipFile(file, zipFile)
+                        zipFile
+                    }
 
-                is ByteArray -> ZipUtils.zipByteArray(file, fileName)
-                is String -> ZipUtils.zipByteArray(file.toByteArray(), fileName)
-                else -> ZipUtils.zipByteArray(GSON.toJson(file).toByteArray(), fileName)
+                    is ByteArray -> ZipUtils.zipByteArray(file, safeBaseName)
+                    is String -> ZipUtils.zipByteArray(file.toByteArray(), safeBaseName)
+                    else -> ZipUtils.zipByteArray(GSON.toJson(file).toByteArray(), safeBaseName)
+                }
             }
-        }
-        val analyzeUrl = AnalyzeUrl(url)
-        val res = analyzeUrl.upload(mFileName, mFile, mContentType)
-        if (mFile is File) {
-            mFile.delete()
+            val analyzeUrl = AnalyzeUrl(url)
+            analyzeUrl.upload(mFileName, mFile, mContentType)
+        } finally {
+            tempZipFile?.delete()
         }
         val analyzeRule = AnalyzeRule().setContent(res.body, res.url)
             .setCoroutineContext(currentCoroutineContext())
@@ -71,10 +75,9 @@ object DirectLinkUpload {
     }
 
     val defaultRules: List<Rule> by lazy {
-        val json = String(
-            appCtx.assets.open("defaultData${File.separator}directLinkUpload.json")
-                .readBytes()
-        )
+        val json = appCtx.assets.open("defaultData${File.separator}directLinkUpload.json").use {
+            String(it.readBytes())
+        }
         GSON.fromJsonArray<Rule>(json).getOrThrow()
     }
 
@@ -118,4 +121,16 @@ object DirectLinkUpload {
 
     }
 
+}
+
+internal fun sanitizeUploadFileName(fileName: String): String {
+    val baseName = fileName
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .trim()
+        .filter { !Character.isISOControl(it) }
+    if (baseName.isEmpty() || baseName == "." || baseName == "..") {
+        return "upload.bin"
+    }
+    return baseName
 }

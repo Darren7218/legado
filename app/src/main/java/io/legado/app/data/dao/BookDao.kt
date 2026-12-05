@@ -240,6 +240,24 @@ interface BookDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertIgnore(book: Book): Long
 
+    @Transaction
+    fun upsert(book: Book) {
+        if (has(book.bookUrl)) {
+            update(book)
+        } else {
+            insert(book)
+        }
+    }
+
+    @Transaction
+    fun upsertPreservingCustomCoverUrl(book: Book) {
+        if (has(book.bookUrl)) {
+            updatePreservingCustomCoverUrl(book)
+        } else {
+            insert(book)
+        }
+    }
+
     @Update
     fun update(vararg book: Book)
 

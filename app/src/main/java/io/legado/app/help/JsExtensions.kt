@@ -95,6 +95,24 @@ import androidx.core.net.toUri
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfig
 
+private val SAFE_DOWNLOAD_EXT_REGEX = Regex("^[A-Za-z0-9]{1,16}$")
+
+internal fun resolveDownloadCacheFile(
+    cacheDir: File,
+    url: String,
+    rawType: String?,
+): File {
+    val trimmed = rawType?.trim().orEmpty()
+    val safeExt = if (SAFE_DOWNLOAD_EXT_REGEX.matches(trimmed)) trimmed else "ext"
+    val target = File(cacheDir, "${MD5Utils.md5Encode16(url)}.$safeExt")
+    val canonicalRoot = cacheDir.canonicalFile.toPath()
+    val canonicalTarget = target.canonicalFile.toPath()
+    if (!canonicalTarget.startsWith(canonicalRoot) || canonicalTarget == canonicalRoot) {
+        throw SecurityException("Invalid download target path")
+    }
+    return target
+}
+
 internal fun parseJsRequestHeaders(headers: Any?): Map<String, String> {
     val rawHeaders = when (headers) {
         null -> return emptyMap()
@@ -519,11 +537,8 @@ interface JsExtensions : JsEncodeUtils {
         rhinoContextOrNull?.ensureActive()
         val analyzeUrl = AnalyzeUrl(url, source = getSource(), coroutineContext = context)
         val type = analyzeUrl.type ?: UrlUtil.getSuffix(url)
-        val path = FileUtils.getPath(
-            File(FileUtils.getCachePath()),
-            "${MD5Utils.md5Encode16(url)}.${type}"
-        )
-        val file = File(path)
+        val cacheDir = FileUtils.createFolderIfNotExist(FileUtils.getCachePath())
+        val file = resolveDownloadCacheFile(cacheDir, url, type)
         file.delete()
         analyzeUrl.getInputStream().use { iStream ->
             file.createFileReplace()
@@ -536,7 +551,7 @@ interface JsExtensions : JsEncodeUtils {
                 throw e
             }
         }
-        return path.substring(FileUtils.getCachePath().length)
+        return file.absolutePath.substring(cacheDir.absolutePath.length)
     }
 
 
@@ -555,18 +570,15 @@ interface JsExtensions : JsEncodeUtils {
         rhinoContextOrNull?.ensureActive()
         val type = AnalyzeUrl(url, source = getSource(), coroutineContext = context).type
             ?: return ""
-        val path = FileUtils.getPath(
-            FileUtils.createFolderIfNotExist(FileUtils.getCachePath()),
-            "${MD5Utils.md5Encode16(url)}.${type}"
-        )
-        val file = File(path)
+        val cacheDir = FileUtils.createFolderIfNotExist(FileUtils.getCachePath())
+        val file = resolveDownloadCacheFile(cacheDir, url, type)
         file.createFileReplace()
         HexUtil.decodeHex(content).let {
             if (it.isNotEmpty()) {
                 file.writeBytes(it)
             }
         }
-        return path.substring(FileUtils.getCachePath().length)
+        return file.absolutePath.substring(cacheDir.absolutePath.length)
     }
 
     /**

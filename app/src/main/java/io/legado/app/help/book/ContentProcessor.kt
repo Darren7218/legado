@@ -216,7 +216,7 @@ class ContentProcessor private constructor(
                 effectiveReplaceRules = arrayListOf()
                 mContent = mContent.lines().joinToString("\n") { it.trim() }
                 contentRules.forEach { item ->
-                    if (item.pattern.isEmpty()) {
+                    if (!item.isEnabled || item.pattern.isEmpty()) {
                         return@forEach
                     }
                     try {
@@ -238,6 +238,7 @@ class ContentProcessor private constructor(
                         }
                     } catch (e: RegexTimeoutException) {
                         item.isEnabled = false
+                        contentReplaceRules = contentReplaceRules.filter { it.isEnabled }
                         appDb.replaceRuleDao.enable(item.id, false)
                         AppLog.put("替换净化: 规则 ${item.name} 超时已禁用", e)
                         appCtx.toastOnUi("替换净化: 规则 ${item.name} 超时已禁用")

@@ -25,6 +25,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <permission
+        android:name="${applicationId}.permission.READER_PROVIDER"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.READER_PROVIDER" />
+
     <application
         android:name=".App"
         android:allowBackup="true"
@@ -609,7 +614,7 @@
             android:authorities="${applicationId}.readerProvider"
             android:enabled="true"
             android:exported="true"
-            tools:ignore="ExportedContentProvider" />
+            android:permission="${applicationId}.permission.READER_PROVIDER" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileProvider"

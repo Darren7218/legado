@@ -47,6 +47,15 @@ internal fun requireSafeUploadedBookFileName(fileName: String): String {
     return fileName
 }
 
+internal fun isAllowedCoverPath(
+    coverPath: String?,
+    knownCoverPaths: Collection<String>,
+): Boolean {
+    val candidate = coverPath?.trim()
+    if (candidate.isNullOrEmpty()) return false
+    return candidate in knownCoverPaths
+}
+
 object BookController {
 
     private data class ImageContext(
@@ -88,27 +97,36 @@ object BookController {
     fun getCover(parameters: Map<String, List<String>>): ReturnData {
         val returnData = ReturnData()
         val coverPath = parameters["path"]?.firstOrNull()
-        val ftBitmap = ImageLoader.loadBitmap(appCtx, coverPath)
-            .override(84, 112)
-            .centerCrop()
-            .submit()
+        val knownCovers = appDb.bookDao.all.flatMapTo(HashSet()) {
+            listOfNotNull(it.coverUrl, it.customCoverUrl, it.persistedCoverUrl, it.getDisplayCover())
+        }
         return try {
+            if (!isAllowedCoverPath(coverPath, knownCovers)) {
+                return returnData.setData(getDefaultCoverBitmap())
+            }
+            val ftBitmap = ImageLoader.loadBitmap(appCtx, coverPath)
+                .override(84, 112)
+                .centerCrop()
+                .submit()
             returnData.setData(ftBitmap.get(3, TimeUnit.SECONDS))
         } catch (e: Exception) {
             try {
-                val defaultBitmap = defaultCoverCache.getOrPut(BookCover.defaultDrawable) {
-                    Glide.with(appCtx)
-                        .asBitmap()
-                        .load(BookCover.defaultDrawable.toBitmap())
-                        .override(84, 112)
-                        .centerCrop()
-                        .submit()
-                        .get()
-                }
-                returnData.setData(defaultBitmap)
+                returnData.setData(getDefaultCoverBitmap())
             } catch (e: Exception) {
                 returnData.setErrorMsg(e.localizedMessage ?: "getCover error")
             }
+        }
+    }
+
+    private fun getDefaultCoverBitmap(): Bitmap = synchronized(defaultCoverCache) {
+        defaultCoverCache.getOrPut(BookCover.defaultDrawable) {
+            Glide.with(appCtx)
+                .asBitmap()
+                .load(BookCover.defaultDrawable.toBitmap())
+                .override(84, 112)
+                .centerCrop()
+                .submit()
+                .get()
         }
     }
 
@@ -123,7 +141,7 @@ object BookController {
         }
         val src = parameters["path"]?.firstOrNull()
             ?: return returnData.setErrorMsg("图片链接为空")
-        val width = parameters["width"]?.firstOrNull()?.toInt() ?: 640
+        val width = parameters["width"]?.firstOrNull()?.toIntOrNull()?.coerceIn(1, 4096) ?: 640
         val cachedContext = cachedImageContext
         val imageContext = cachedContext?.takeIf { it.bookUrl == bookUrl }
             ?: appDb.bookDao.getBook(bookUrl)?.let { book ->
@@ -197,15 +215,16 @@ object BookController {
      */
     fun getBookContent(parameters: Map<String, List<String>>): ReturnData {
         val bookUrl = parameters["url"]?.firstOrNull()
-        val index = parameters["index"]?.firstOrNull()?.toInt()
+        val index = parameters["index"]?.firstOrNull()?.toIntOrNull()
         val returnData = ReturnData()
         if (bookUrl.isNullOrEmpty()) {
             return returnData.setErrorMsg("参数url不能为空，请指定书籍地址")
         }
-        if (index == null) {
+        if (index == null || index < 0) {
             return returnData.setErrorMsg("参数index不能为空, 请指定目录序号")
         }
         val book = appDb.bookDao.getBook(bookUrl)
+            ?: return returnData.setErrorMsg("未找到")
         val chapter = runBlocking {
             var chapter = appDb.bookChapterDao.getChapter(bookUrl, index)
             var wait = 0
@@ -215,10 +234,7 @@ object BookController {
                 wait++
             }
             chapter
-        }
-        if (book == null || chapter == null) {
-            return returnData.setErrorMsg("未找到")
-        }
+        } ?: return returnData.setErrorMsg("未找到")
         var content: String? = BookHelp.getContent(book, chapter)
         if (content != null) {
             val contentProcessor = ContentProcessor.get(book.name, book.origin)

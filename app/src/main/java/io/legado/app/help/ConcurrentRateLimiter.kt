@@ -10,36 +10,47 @@ class ConcurrentRateLimiter(source: BaseSource?) {
 
     companion object {
         val concurrentRecordMap = ConcurrentHashMap<String, ConcurrentRecord>()
+
+        internal fun parseConcurrentRate(concurrentRate: String?): Pair<Int, Int>? {
+            val trimmed = concurrentRate?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+                ?: return null
+            val rateIndex = trimmed.indexOf('/')
+            return if (rateIndex > 0) {
+                val accessLimit = trimmed.take(rateIndex).trim().toIntOrNull()
+                val interval = trimmed.substring(rateIndex + 1).trim().toIntOrNull()
+                if (accessLimit != null && interval != null && accessLimit > 0 && interval > 0) {
+                    accessLimit to interval
+                } else {
+                    null
+                }
+            } else {
+                val interval = trimmed.toIntOrNull()
+                if (interval != null && interval > 0) 1 to interval else null
+            }
+        }
+
+        fun removeConcurrentRate(key: String) {
+            concurrentRecordMap.remove(key)
+        }
+
         /**
          * 更新并发率
          */
         fun updateConcurrentRate(key: String, concurrentRate: String) {
+            val (accessLimit, interval) = parseConcurrentRate(concurrentRate) ?: return
             concurrentRecordMap.compute(key) { _, record ->
-                try {
-                    val rateIndex = concurrentRate.indexOf("/")
-                    when {
-                        rateIndex > 0 -> {
-                            val accessLimit = concurrentRate.take(rateIndex).toInt()
-                            val interval = concurrentRate.substring(rateIndex + 1).toInt()
-                            if (accessLimit <= 0 || interval <= 0) throw NumberFormatException()
-                            ConcurrentRecord(
-                                record?.time ?: System.currentTimeMillis(),
-                                accessLimit,
-                                interval,
-                                record?.frequency ?: 0
-                            )
-                        }
-                        concurrentRate.toInt() > 0 -> {
-                            ConcurrentRecord(
-                                record?.time ?: System.currentTimeMillis(),
-                                1,
-                                concurrentRate.toInt(),
-                                record?.frequency ?: 0
-                            )
-                        }
-                        else -> record
+                if (record == null) {
+                    ConcurrentRecord(
+                        System.currentTimeMillis(),
+                        accessLimit,
+                        interval,
+                        0,
+                    )
+                } else {
+                    synchronized(record) {
+                        record.accessLimit = accessLimit
+                        record.interval = interval
                     }
-                } catch (_: NumberFormatException) {
                     record
                 }
             }
@@ -53,22 +64,12 @@ class ConcurrentRateLimiter(source: BaseSource?) {
      */
     @Throws(ConcurrentException::class)
     private fun fetchStart(): ConcurrentRecord? {
-        if (concurrentRate.isNullOrEmpty() || concurrentRate == "0") {
-            return null
-        }
+        val (accessLimit, interval) = parseConcurrentRate(concurrentRate) ?: return null
         val key = key ?: return null
         var isNewRecord = false
         val fetchRecord = concurrentRecordMap.computeIfAbsent(key) {
             isNewRecord = true
-            val rateIndex = concurrentRate.indexOf("/")
-            if (rateIndex > 0) {
-                val accessLimit = concurrentRate.take(rateIndex).toIntOrNull() ?: 1
-                val interval = concurrentRate.substring(rateIndex + 1).toIntOrNull() ?: 0
-                ConcurrentRecord(System.currentTimeMillis(), accessLimit, interval, 1)
-            }
-            else {
-                ConcurrentRecord(System.currentTimeMillis(),1,concurrentRate.toIntOrNull() ?: 0, 1)
-            }
+            ConcurrentRecord(System.currentTimeMillis(), accessLimit, interval, 1)
         }
         if (isNewRecord) return fetchRecord
         val waitTime: Long = synchronized(fetchRecord) {

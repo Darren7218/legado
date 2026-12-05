@@ -122,6 +122,64 @@ internal class ContentSaveFence {
         }
         failure?.let { throw it }
     }
+
+    @Synchronized
+    fun clear() {
+        states.clear()
+    }
+
+    @Synchronized
+    fun clearBook(bookUrl: String) {
+        states.keys.removeAll { it.bookUrl == bookUrl }
+    }
+}
+
+internal class RefCountedMutexLock {
+    private class Entry(val mutex: Mutex = Mutex(), var refs: Int = 0)
+    private val entries = ConcurrentHashMap<String, Entry>()
+
+    suspend fun <T> withLock(key: String, block: suspend () -> T): T {
+        val entry = entries.compute(key) { _, existing ->
+            (existing ?: Entry()).apply { refs++ }
+        }!!
+        entry.mutex.lock()
+        return try {
+            block()
+        } finally {
+            entry.mutex.unlock()
+            entries.computeIfPresent(key) { _, existing ->
+                existing.refs--
+                if (existing.refs <= 0) null else existing
+            }
+        }
+    }
+
+    internal fun activeCount(): Int = entries.size
+}
+
+internal fun resolveEpubCacheFile(epubDir: File, originName: String, bookUrl: String): File {
+    val baseName = originName
+        .substringAfterLast('/')
+        .substringAfterLast('\\')
+        .trim()
+    val fallbackName = "${MD5Utils.md5Encode16(bookUrl)}.epub"
+    val safeName = if (
+        baseName.isEmpty() ||
+        baseName == "." ||
+        baseName == ".." ||
+        baseName.any { Character.isISOControl(it) }
+    ) {
+        fallbackName
+    } else {
+        baseName
+    }
+    val candidate = File(epubDir, safeName)
+    val canonicalRoot = epubDir.canonicalFile.toPath()
+    val canonicalTarget = candidate.canonicalFile.toPath()
+    if (!canonicalTarget.startsWith(canonicalRoot) || canonicalTarget == canonicalRoot) {
+        return File(epubDir, fallbackName)
+    }
+    return candidate
 }
 
 @Suppress("unused", "ConstPropertyName")
@@ -130,7 +188,8 @@ object BookHelp {
     private const val cacheFolderName = "book_cache"
     private const val cacheImageFolderName = "images"
     private const val cacheEpubFolderName = "epub"
-    private val downloadImages = ConcurrentHashMap<String, Mutex>()
+    private val downloadImageLocks = RefCountedMutexLock()
+    private val epubCopyLocks = ConcurrentHashMap<String, Any>()
     // Guarded by this, together with image invalidation and writes.
     private val imageVersions = hashMapOf<String, Long>()
     private val contentSaveFence = ContentSaveFence()
@@ -141,11 +200,22 @@ object BookHelp {
         FileUtils.delete(
             FileUtils.getPath(downloadDir, cacheFolderName)
         )
+        contentSaveFence.clear()
+        synchronized(this) {
+            imageVersions.clear()
+        }
     }
 
     fun clearCache(book: Book) {
         val filePath = FileUtils.getPath(downloadDir, cacheFolderName, book.getFolderName())
         FileUtils.delete(filePath)
+        contentSaveFence.clearBook(book.bookUrl)
+        val prefix = File(filePath).absolutePath.let {
+            if (it.endsWith(File.separator)) it else "$it${File.separator}"
+        }
+        synchronized(this) {
+            imageVersions.keys.removeAll { it.startsWith(prefix) }
+        }
     }
 
     fun updateCacheFolder(oldBook: Book, newBook: Book) {
@@ -505,34 +575,29 @@ object BookHelp {
             if (isImageExist(book, src)) return
             imageVersions[imagePath] ?: 0L
         }
-        val mutex = synchronized(this) {
-            downloadImages.getOrPut(src) { Mutex() }
-        }
-        mutex.lock()
-        try {
-            if (isImageExist(book, src)) {
-                return
-            }
-            fetchImage(bookSource, book, src)?.let {
-                if (!checkImage(it)) {
-                    // 如果部分图片失效，每次进入正文都会花很长时间再次获取图片数据
-                    // 所以无论如何都要将数据写入到文件里
-                    // throw NoStackTraceException("数据异常")
-                    AppLog.put("${book.name} ${chapter?.title} 图片 $src 下载错误 数据异常")
+        downloadImageLocks.withLock(imagePath) {
+            try {
+                if (isImageExist(book, src)) {
+                    return@withLock
                 }
-                synchronized(this) {
-                    if ((imageVersions[imagePath] ?: 0L) == version) {
-                        writeImage(book, src, it)
+                fetchImage(bookSource, book, src)?.let {
+                    if (!checkImage(it)) {
+                        // 如果部分图片失效，每次进入正文都会花很长时间再次获取图片数据
+                        // 所以无论如何都要将数据写入到文件里
+                        // throw NoStackTraceException("数据异常")
+                        AppLog.put("${book.name} ${chapter?.title} 图片 $src 下载错误 数据异常")
+                    }
+                    synchronized(this) {
+                        if ((imageVersions[imagePath] ?: 0L) == version) {
+                            writeImage(book, src, it)
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                val msg = "${book.name} ${chapter?.title} 图片 $src 下载失败\n${e.localizedMessage}"
+                AppLog.put(msg, e)
             }
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            val msg = "${book.name} ${chapter?.title} 图片 $src 下载失败\n${e.localizedMessage}"
-            AppLog.put(msg, e)
-        } finally {
-            downloadImages.remove(src)
-            mutex.unlock()
         }
     }
 
@@ -578,15 +643,34 @@ object BookHelp {
     fun getEpubFile(book: Book): ZipFile {
         val uri = book.getLocalUri()
         if (uri.isContentScheme()) {
-            FileUtils.createFolderIfNotExist(downloadDir, cacheEpubFolderName)
-            val path = FileUtils.getPath(downloadDir, cacheEpubFolderName, book.originName)
-            val file = File(path)
-            val doc = DocumentFile.fromSingleUri(appCtx, uri)
-                ?: throw IOException("文件不存在")
-            if (!file.exists() || doc.lastModified() > book.latestChapterTime) {
-                LocalBook.getBookInputStream(book).use { inputStream ->
-                    FileOutputStream(file).use { outputStream ->
-                        inputStream.copyTo(outputStream)
+            val epubDir = FileUtils.createFolderIfNotExist(downloadDir, cacheEpubFolderName)
+            val file = resolveEpubCacheFile(epubDir, book.originName, book.bookUrl)
+            val lock = epubCopyLocks.computeIfAbsent(file.absolutePath) { Any() }
+            synchronized(lock) {
+                val doc = DocumentFile.fromSingleUri(appCtx, uri)
+                    ?: throw IOException("文件不存在")
+                if (!file.exists() || doc.lastModified() > book.latestChapterTime) {
+                    val tempFile = File.createTempFile("epub-", ".tmp", epubDir)
+                    try {
+                        LocalBook.getBookInputStream(book).use { inputStream ->
+                            FileOutputStream(tempFile).use { outputStream ->
+                                inputStream.copyTo(outputStream)
+                                outputStream.flush()
+                                outputStream.fd.sync()
+                            }
+                        }
+                        if (!tempFile.renameTo(file)) {
+                            if (file.exists() && !file.delete()) {
+                                throw IOException("无法覆盖旧的 EPUB 缓存文件: ${file.name}")
+                            }
+                            if (!tempFile.renameTo(file)) {
+                                throw IOException("写入 EPUB 缓存文件失败: ${file.name}")
+                            }
+                        }
+                    } finally {
+                        if (tempFile.exists()) {
+                            tempFile.delete()
+                        }
                     }
                 }
             }
@@ -655,8 +739,9 @@ object BookHelp {
         getContent(book, bookChapter)?.let {
             val matcher = AppPattern.imgPattern.matcher(it)
             while (matcher.find()) {
-                val src = matcher.group(1)!!
-                val image = getImage(book, src)
+                val rawSrc = matcher.group(1) ?: continue
+                val mSrc = NetworkUtils.getAbsoluteURL(bookChapter.url, rawSrc)
+                val image = getImage(book, mSrc)
                 if (!image.exists()) {
                     ret = false
                     continue

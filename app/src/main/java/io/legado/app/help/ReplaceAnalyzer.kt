@@ -29,7 +29,7 @@ object ReplaceAnalyzer {
             if (replaceRule == null || replaceRule.pattern.isEmpty()) {
                 val jsonItem = jsonPath.parse(json.trim())
                 val rule = ReplaceRule()
-                rule.id = jsonItem.readLong("$.id") ?: System.currentTimeMillis()
+                rule.id = jsonItem.readLong("$.id") ?: 0L
                 rule.pattern = jsonItem.readString("$.regex") ?: ""
                 if (rule.pattern.isEmpty()) throw NoStackTraceException("格式不对")
                 rule.name = jsonItem.readString("$.replaceSummary") ?: ""

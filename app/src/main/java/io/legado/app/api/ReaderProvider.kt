@@ -6,9 +6,12 @@ package io.legado.app.api
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.UriMatcher
+import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Binder
+import android.os.Process
 import com.google.gson.Gson
 import io.legado.app.api.controller.BookController
 import io.legado.app.api.controller.BookSourceController
@@ -33,6 +36,21 @@ class ReaderProvider : ContentProvider() {
     private fun requestCode(uri: Uri): ReaderProviderRequestCode? =
         ReaderProviderRoutes.requestForMatcherCode(sMatcher.match(uri))
 
+    private fun isCallerAuthorized(): Boolean {
+        if (Binder.getCallingUid() == Process.myUid()) {
+            return true
+        }
+        val ctx = context ?: return false
+        val permission = "${ctx.packageName}.permission.READER_PROVIDER"
+        return ctx.checkCallingOrSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requireAuthorizedCaller() {
+        if (!isCallerAuthorized()) {
+            throw SecurityException("Unauthorized ReaderProvider caller")
+        }
+    }
+
     override fun onCreate(): Boolean {
         context?.let { context ->
             ShortCuts.buildShortCuts(context)
@@ -45,6 +63,7 @@ class ReaderProvider : ContentProvider() {
         selection: String?,
         selectionArgs: Array<String>?
     ): Int {
+        requireAuthorizedCaller()
         val requestCode = requestCode(uri) ?: return -1
         dispatchReaderProviderDelete(
             requestCode,
@@ -58,6 +77,7 @@ class ReaderProvider : ContentProvider() {
     override fun getType(uri: Uri) = throw UnsupportedOperationException("Not yet implemented")
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
+        requireAuthorizedCaller()
         val requestCode = requestCode(uri) ?: return null
         runBlocking {
             dispatchReaderProviderInsert(
@@ -79,6 +99,7 @@ class ReaderProvider : ContentProvider() {
         uri: Uri, projection: Array<String>?, selection: String?,
         selectionArgs: Array<String>?, sortOrder: String?
     ): Cursor? {
+        requireAuthorizedCaller()
         val map: MutableMap<String, ArrayList<String>> = HashMap()
         uri.getQueryParameter("url")?.let {
             map["url"] = arrayListOf(it)

@@ -256,11 +256,7 @@ fun Book.update() {
 }
 
 fun Book.savePreservingCustomCoverUrl() {
-    if (appDb.bookDao.has(bookUrl)) {
-        appDb.bookDao.updatePreservingCustomCoverUrl(this)
-    } else {
-        appDb.bookDao.insert(this)
-    }
+    appDb.bookDao.upsertPreservingCustomCoverUrl(this)
 }
 
 fun Book.primaryStr(): String {

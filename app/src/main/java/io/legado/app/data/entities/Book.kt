@@ -471,11 +471,7 @@ data class Book(
     }
 
     fun save() {
-        if (appDb.bookDao.has(bookUrl)) {
-            appDb.bookDao.update(this)
-        } else {
-            appDb.bookDao.insert(this)
-        }
+        appDb.bookDao.upsert(this)
     }
 
     fun delete() {

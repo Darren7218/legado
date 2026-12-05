@@ -10,6 +10,7 @@ import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.MainScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     NanoWSD.WebSocket(handshakeRequest),
@@ -27,15 +29,15 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     private val normalClosure = NanoWSD.WebSocketFrame.CloseCode.NormalClosure
     private var searchModel: SearchModel? = null
 
-    @Volatile
-    private var requestReceived = false
+    private val sendDispatcher = IO.limitedParallelism(1)
+    private val requestReceived = AtomicBoolean(false)
 
     private val SEARCH_FINISH = "Search finish"
 
     override fun onOpen() {
         launch(IO) {
             delay(AUTH_TIMEOUT_MILLIS)
-            if (!requestReceived && isOpen) {
+            if (!requestReceived.get() && isOpen) {
                 close(
                     NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
                     "认证超时",
@@ -47,13 +49,16 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
 
     private fun startHeartbeat() {
         launch(IO) {
-            kotlin.runCatching {
-                while (requestReceived && isOpen) {
+            try {
+                while (requestReceived.get() && isOpen) {
                     delay(30_000)
                     if (isOpen) {
                         ping("ping".toByteArray())
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
             }
         }
     }
@@ -70,7 +75,7 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     override fun onMessage(message: NanoWSD.WebSocketFrame) {
         launch(IO) {
             kotlin.runCatching {
-                if (requestReceived) return@launch
+                if (requestReceived.get()) return@launch
                 if (!message.textPayload.isJson()) {
                     close(
                         NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
@@ -88,7 +93,7 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                         close(normalClosure, SEARCH_FINISH, false)
                         return@launch
                     }
-                    requestReceived = true
+                    if (!requestReceived.compareAndSet(false, true)) return@launch
                     startHeartbeat()
                     SearchModel(this@BookSearchWebSocket, this@BookSearchWebSocket).also {
                         searchModel = it
@@ -110,6 +115,7 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     }
 
     override fun onException(exception: IOException) {
+        cancel()
         searchModel?.close()
     }
 
@@ -124,12 +130,43 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     }
 
     override fun onSearchSuccess(searchBooks: List<SearchBook>) {
-        send(GSON.toJson(searchBooks))
+        launch(sendDispatcher) {
+            try {
+                if (isOpen) {
+                    send(GSON.toJson(searchBooks))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
     }
 
-    override fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean) = close(normalClosure, SEARCH_FINISH, false)
+    override fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean) {
+        launch(sendDispatcher) {
+            try {
+                if (isOpen) {
+                    close(normalClosure, SEARCH_FINISH, false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
-    override fun onSearchCancel(exception: Throwable?) = close(normalClosure, exception?.toString() ?: SEARCH_FINISH, false)
+    override fun onSearchCancel(exception: Throwable?) {
+        launch(sendDispatcher) {
+            try {
+                if (isOpen) {
+                    close(normalClosure, exception?.toString() ?: SEARCH_FINISH, false)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     companion object {
         private const val AUTH_TIMEOUT_MILLIS = 10_000L

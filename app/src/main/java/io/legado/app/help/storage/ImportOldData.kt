@@ -64,8 +64,7 @@ object ImportOldData {
             uri.path?.let { path ->
                 val file = File(path)
                 kotlin.runCatching {// 导入书架
-                    val shelfFile =
-                        FileUtils.createFileIfNotExist(file, "myBookShelf.json")
+                    val shelfFile = file.getFile("myBookShelf.json")
                     val json = shelfFile.readText()
                     val importCount = importOldBookshelf(json)
                     context.toastOnUi("成功导入书架${importCount}")
@@ -249,7 +248,7 @@ object ImportOldData {
     // #正则#替换内容 替换成 ##正则##替换内容
     // | 替换成 ||
     // & 替换成 &&
-    private fun toNewRule(oldRule: String?): String? {
+    internal fun toNewRule(oldRule: String?): String? {
         if (oldRule.isNullOrBlank()) return null
         var newRule = oldRule
         var reverse = false
@@ -271,7 +270,7 @@ object ImportOldData {
             !newRule.contains("<js>", true)
         ) {
             if (newRule.contains("#") && !newRule.contains("##")) {
-                newRule = oldRule.replace("#", "##")
+                newRule = newRule.replace("#", "##")
             }
             if (newRule.contains("|") && !newRule.contains("||")) {
                 if (newRule.contains("##")) {
@@ -335,7 +334,9 @@ object ImportOldData {
         var urlList = url.split("|")
         url = urlList[0]
         if (urlList.size > 1) {
-            map["charset"] = urlList[1].split("=")[1]
+            urlList[1].split("=").getOrNull(1)?.takeIf { it.isNotBlank() }?.let {
+                map["charset"] = it
+            }
         }
         mather = jsPattern.matcher(url)
         val jsList = arrayListOf<String>()

@@ -278,7 +278,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
 
     private fun Response.addWebHeaders(origin: String?, uri: String) {
         addHeader("X-Content-Type-Options", "nosniff")
-        origin?.let { addHeader("Access-Control-Allow-Origin", it) }
+        sanitizeCorsOrigin(origin)?.let { addHeader("Access-Control-Allow-Origin", it) }
         if (
             uri in PROTECTED_HTTP_LOG_READ_ROUTES ||
             uri == "/getJsSourceApiTokenRequired"
@@ -324,17 +324,25 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
     }
 
     private fun allowedFrameAncestor(origin: String?): String {
-        val uri = origin?.let { runCatching { URI(it) }.getOrNull() } ?: return "'self'"
-        if (uri.scheme !in setOf("http", "https") ||
-            uri.rawAuthority.isNullOrBlank() ||
-            !uri.rawUserInfo.isNullOrBlank() ||
-            !uri.rawPath.isNullOrBlank() ||
-            uri.rawQuery != null ||
-            uri.rawFragment != null
-        ) {
-            return "'self'"
-        }
-        return "${uri.scheme}://${uri.rawAuthority}"
+        return sanitizeCorsOrigin(origin) ?: "'self'"
     }
 
+}
+
+internal fun sanitizeCorsOrigin(origin: String?): String? {
+    val candidate = origin?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (candidate.indexOf('\r') >= 0 || candidate.indexOf('\n') >= 0) {
+        return null
+    }
+    val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+    if (uri.scheme !in setOf("http", "https") ||
+        uri.rawAuthority.isNullOrBlank() ||
+        !uri.rawUserInfo.isNullOrBlank() ||
+        !uri.rawPath.isNullOrBlank() ||
+        uri.rawQuery != null ||
+        uri.rawFragment != null
+    ) {
+        return null
+    }
+    return "${uri.scheme}://${uri.rawAuthority}"
 }
