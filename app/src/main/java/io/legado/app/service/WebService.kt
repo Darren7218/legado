@@ -74,22 +74,39 @@ class WebService : BaseService() {
     }
 
     private val useWakeLock = appCtx.getPrefBoolean(PreferKey.webServiceWakeLock, false)
-    private val wakeLock: PowerManager.WakeLock by lazy {
+    private val wakeLockDelegate = lazy {
         powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "legado:WebService")
             .apply {
                 setReferenceCounted(false)
             }
     }
-    private val wifiLock by lazy {
+    private val wakeLock: PowerManager.WakeLock by wakeLockDelegate
+    private val wifiLockDelegate = lazy {
         @Suppress("DEPRECATION")
         wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "legado:WebService")
             ?.apply {
                 setReferenceCounted(false)
             }
     }
+    private val wifiLock by wifiLockDelegate
+
+    private fun releaseLocksSafely() {
+        if (wakeLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                if (wakeLock.isHeld) wakeLock.release()
+            }
+        }
+        if (wifiLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                wifiLock?.takeIf { it.isHeld }?.release()
+            }
+        }
+    }
+
     private var httpServer: HttpServer? = null
     private var webSocketServer: WebSocketServer? = null
-    private var notificationList = mutableListOf(appCtx.getString(R.string.service_starting))
+    @Volatile
+    private var notificationList: List<String> = listOf(appCtx.getString(R.string.service_starting))
     @Volatile
     private var stopping = false
     private var terminalStopJob: Job? = null
@@ -111,19 +128,20 @@ class WebService : BaseService() {
         networkChangedListener.onNetworkChanged = {
             if (!stopping) {
                 val addressList = NetworkUtils.getLocalIPAddress()
-                notificationList.clear()
                 if (addressList.any()) {
-                    notificationList.addAll(addressList.map { address ->
+                    val updated = addressList.map { address ->
                         getString(
                             R.string.http_ip,
                             address.hostAddress,
                             getPort()
                         )
-                    })
-                    hostAddress = notificationList.first()
+                    }
+                    notificationList = updated
+                    hostAddress = updated.first()
                 } else {
-                    hostAddress = getString(R.string.network_connection_unavailable)
-                    notificationList.add(hostAddress)
+                    val unavailable = getString(R.string.network_connection_unavailable)
+                    hostAddress = unavailable
+                    notificationList = listOf(unavailable)
                 }
                 startForegroundNotification()
                 postEvent(EventBus.WEB_SERVICE, hostAddress)
@@ -157,10 +175,9 @@ class WebService : BaseService() {
         stopping = true
         super.onDestroy()
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            releaseLocksSafely()
         }
-        networkChangedListener.unRegister()
+        kotlin.runCatching { networkChangedListener.unRegister() }
         isRun = false
         stopServers()
         hostAddress = ""
@@ -217,19 +234,20 @@ class WebService : BaseService() {
             try {
                 httpServer?.start()
                 webSocketServer?.start(1000 * 30) // 通信超时设置
-                notificationList.clear()
-                notificationList.addAll(addressList.map { address ->
+                val updated = addressList.map { address ->
                     getString(
                         R.string.http_ip,
                         address.hostAddress,
                         getPort()
                     )
-                })
-                hostAddress = notificationList.first()
+                }
+                notificationList = updated
+                hostAddress = updated.first()
                 isRun = true
                 postEvent(EventBus.WEB_SERVICE, hostAddress)
                 startForegroundNotification()
             } catch (e: IOException) {
+                stopServers()
                 toastOnUi(e.localizedMessage ?: "")
                 e.printOnDebug()
                 stopSelf()

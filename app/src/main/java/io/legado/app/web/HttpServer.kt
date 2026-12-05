@@ -188,8 +188,13 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 if (data is List<*> && data.size > 3000) {
                     val pipe = Pipe(16 * 1024)
                     Coroutine.async {
-                        pipe.sink.buffer().outputStream().bufferedWriter(Charsets.UTF_8).use {
-                            GSON.toJson(returnData, it)
+                        try {
+                            pipe.sink.buffer().outputStream().bufferedWriter(Charsets.UTF_8).use {
+                                GSON.toJson(returnData, it)
+                            }
+                        } catch (e: Throwable) {
+                            pipe.cancel()
+                            throw e
                         }
                     }
                     newChunkedResponse(

@@ -18,14 +18,18 @@ import io.legado.app.databinding.DialogAddToBookshelfBinding
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.webBook.WebBook
+import io.legado.app.model.webBook.matchesBookUrlPattern
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.utils.GSON
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.fromJsonObject
+import io.legado.app.utils.runCatchingCancellable
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * 添加书籍链接到书架，需要对应网站书源
@@ -60,35 +64,36 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
             dismiss()
             return
         }
-        appDb.bookDao.getBook(bookUrl)?.let { //已在书架时直接跳转到书籍详情页
-            AppLog.put("${it.name} 已在书架", null, true)
-            startActivity<BookInfoActivity> {
-                putExtra("name", it.name)
-                putExtra("author", it.author)
-                putExtra("bookUrl", it.bookUrl)
-            }
-            dismiss()
-            return
-        }
-        viewModel.loadStateLiveData.observe(this) {
+        viewModel.loadStateLiveData.observe(viewLifecycleOwner) {
             if (it) {
                 binding.rotateLoading.visible()
             } else {
                 binding.rotateLoading.gone()
             }
         }
-        viewModel.loadErrorLiveData.observe(this) {
+        viewModel.loadErrorLiveData.observe(viewLifecycleOwner) {
             toastOnUi(it)
             dismiss()
         }
-        viewModel.load(bookUrl) {
-            viewModel.saveSearchBook(it) {
+        viewModel.load(bookUrl) { result ->
+            val loadedBook = result.book
+            if (result.alreadyInBookshelf) {
+                AppLog.put("${loadedBook.name} 已在书架", null, true)
                 startActivity<BookInfoActivity> {
-                    putExtra("name", it.name)
-                    putExtra("author", it.author)
-                    putExtra("bookUrl", it.bookUrl)
+                    putExtra("name", loadedBook.name)
+                    putExtra("author", loadedBook.author)
+                    putExtra("bookUrl", loadedBook.bookUrl)
                 }
                 dismiss()
+            } else {
+                viewModel.saveSearchBook(loadedBook) {
+                    startActivity<BookInfoActivity> {
+                        putExtra("name", loadedBook.name)
+                        putExtra("author", loadedBook.author)
+                        putExtra("bookUrl", loadedBook.bookUrl)
+                    }
+                    dismiss()
+                }
             }
         }
         binding.tvCancel.setOnClickListener {
@@ -96,17 +101,22 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
         }
     }
 
+    data class LoadResult(
+        val book: Book,
+        val alreadyInBookshelf: Boolean,
+    )
+
     class ViewModel(application: Application) : BaseViewModel(application) {
 
         val loadStateLiveData = MutableLiveData<Boolean>()
         val loadErrorLiveData = MutableLiveData<String>()
         var book: Book? = null
 
-        fun load(bookUrl: String, success: (book: Book) -> Unit) {
+        fun load(bookUrl: String, success: (result: LoadResult) -> Unit) {
             execute {
-//                appDb.bookDao.getBook(bookUrl)?.let {
-//                    throw NoStackTraceException("${it.name} 已在书架")
-//                } //onFragmentCreated的时候已经判断
+                appDb.bookDao.getBook(bookUrl)?.let { existingBook ->
+                    return@execute LoadResult(existingBook, alreadyInBookshelf = true)
+                }
                 val baseUrl = NetworkUtils.getBaseUrl(bookUrl)
                     ?: throw NoStackTraceException("书籍地址格式不对")
                 val urlMatcher = AnalyzeUrl.paramPattern.matcher(bookUrl)
@@ -118,25 +128,27 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                         val source = appDb.bookSourceDao.getBookSource(it)
                         source?.let {
                             getBookInfo(bookUrl, source)?.let { book ->
-                                return@execute book
+                                return@execute LoadResult(book, alreadyInBookshelf = false)
                             }
                         }
                     }
                 }
                 appDb.bookSourceDao.getBookSourceAddBook(baseUrl)?.let { source ->
                     getBookInfo(bookUrl, source)?.let { book ->
-                        return@execute book
+                        return@execute LoadResult(book, alreadyInBookshelf = false)
                     }
                 }
                 appDb.bookSourceDao.hasBookUrlPattern.forEach { source ->
+                    currentCoroutineContext().ensureActive()
                     try {
-                        val bs = source.getBookSource()!!
-                        if (bookUrl.matches(bs.bookUrlPattern!!.toRegex())) {
+                        val bs = source.getBookSource() ?: return@forEach
+                        if (matchesBookUrlPattern(bookUrl, bs.bookUrlPattern)) {
                             getBookInfo(bookUrl, bs)?.let { book ->
-                                return@execute book
+                                return@execute LoadResult(book, alreadyInBookshelf = false)
                             }
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        currentCoroutineContext().ensureActive()
                     }
                 }
                 throw NoStackTraceException("未找到匹配书源")
@@ -144,7 +156,7 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
                 AppLog.put("添加书籍 $bookUrl 出错", it)
                 loadErrorLiveData.postValue(it.localizedMessage)
             }.onSuccess {
-                book = it
+                book = it.book
                 success.invoke(it)
             }.onStart {
                 loadStateLiveData.postValue(true)
@@ -154,7 +166,7 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
         }
 
         private suspend fun getBookInfo(bookUrl: String, source: BookSource): Book? {
-            return kotlin.runCatching {
+            return runCatchingCancellable {
                 val book = Book(
                     bookUrl = bookUrl,
                     origin = source.bookSourceUrl,

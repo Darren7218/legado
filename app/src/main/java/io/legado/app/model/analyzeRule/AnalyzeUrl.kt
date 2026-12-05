@@ -17,6 +17,7 @@ import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
 import io.legado.app.help.ConcurrentRateLimiter
 import io.legado.app.help.JsExtensions
@@ -229,15 +230,15 @@ class AnalyzeUrl(
             if (url.isNotEmpty()) ruleUrl = url
         }
         //page
-        page?.let {
+        page?.let { currentPage ->
             val matcher = pagePattern.matcher(ruleUrl)
             while (matcher.find()) {
-                val pages = matcher.group(1)!!.split(",")
-                ruleUrl = if (page < pages.size) { //pages[pages.size - 1]等同于pages.last()
-                    ruleUrl.replace(matcher.group(), pages[page - 1].trim { it <= ' ' })
-                } else {
-                    ruleUrl.replace(matcher.group(), pages.last().trim { it <= ' ' })
-                }
+                val group = matcher.group(1) ?: continue
+                val pages = group.split(",")
+                ruleUrl = ruleUrl.replace(
+                    matcher.group(),
+                    resolvePagePlaceholder(pages, currentPage),
+                )
             }
         }
     }
@@ -731,7 +732,8 @@ class AnalyzeUrl(
     suspend fun upload(fileName: String, file: Any, contentType: String): StrResponse {
         return getClient().newCallStrResponse(retry) {
             url(urlNoQuery)
-            val bodyMap = GSON.fromJsonObject<HashMap<String, Any>>(body).getOrNull()!!
+            val bodyMap = GSON.fromJsonObject<HashMap<String, Any>>(body).getOrNull()
+                ?: throw NoStackTraceException("上传请求体不是有效的JSON格式")
             bodyMap.forEach { entry ->
                 if (entry.value.toString() == "fileRequest") {
                     bodyMap[entry.key] = mapOf(
@@ -1049,4 +1051,10 @@ class AnalyzeUrl(
         var frequency: Int
     )
 
+}
+
+internal fun resolvePagePlaceholder(pages: List<String>, page: Int): String {
+    if (pages.isEmpty()) return ""
+    val targetIndex = (page - 1).coerceIn(0, pages.lastIndex)
+    return pages[targetIndex].trim { it <= ' ' }
 }
