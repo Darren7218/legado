@@ -8,6 +8,15 @@
 Legado 是一款免费的 Android 平台开源小说阅读器。
 </div>
 
+# Fork & Releases
+
+- **Repository:** [Darren7218/legado](https://github.com/Darren7218/legado) (forked from `LegadoTeam/legado`)
+- **Latest Release APK:** [GitHub Releases (`v2026.12.05`)](https://github.com/Darren7218/legado/releases)
+- **Recent Fork Updates:**
+  - Hardened foreground services (`AudioPlayService`, `CacheBookService`, `CheckSourceService`, `ExportBookService`, `HttpReadAloudService`), local book parsers (`MobiFile`, `PdfFile`, `UmdFile`), and `ZipUtils` with unit tests.
+  - Added `ReadRecordNavigation` and improved read record menu navigation.
+  - Polished manual browser verification loading, cookie overrides, image captcha UX, and book/paragraph/manga auto-scroll.
+
 # Sponsor
 
 > 感谢 [PiPio 中转站](https://pipio.io/offer/miaogongzi) 对项目的赞助支持。
