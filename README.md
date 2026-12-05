@@ -11,11 +11,13 @@ Legado 是一款免费的 Android 平台开源小说阅读器。
 # Fork & Releases
 
 - **Repository:** [Darren7218/legado](https://github.com/Darren7218/legado) (forked from `LegadoTeam/legado`)
-- **Latest Release APK:** [GitHub Releases (`v2026.12.05`)](https://github.com/Darren7218/legado/releases)
+- **Latest Release APK:** [`legado_app_3.26120523`](https://github.com/Darren7218/legado/releases/tag/3.26120523) ([All Releases](https://github.com/Darren7218/legado/releases))
+- **Unit Test Suite:** `2,164` JVM unit tests passing (`0` failures) via `:app:testAppDebugUnitTest`
 - **Recent Fork Updates:**
-  - Hardened foreground services (`AudioPlayService`, `CacheBookService`, `CheckSourceService`, `ExportBookService`, `HttpReadAloudService`), local book parsers (`MobiFile`, `PdfFile`, `UmdFile`), and `ZipUtils` with unit tests.
-  - Added `ReadRecordNavigation` and improved read record menu navigation.
-  - Polished manual browser verification loading, cookie overrides, image captcha UX, and book/paragraph/manga auto-scroll.
+  - **Rule Engine, Web Server & Bookshelf Import Hardening:** Fixed optional-group NPEs and regex group bounds in `AnalyzeByRegex`; clamped page indices and hardened JSON upload handling in `AnalyzeUrl`; cleaned up partial startup/locks and synchronized notification tracking in `WebService`; added streaming pipe cancellation in `HttpServer`; moved `AddToBookshelfDialog` lookups off the main thread with proper coroutine cancellation propagation.
+  - **Read Record Improvements:** Defaulted Read Record sorting to last-read time (`yyyy-MM-dd HH:mm`) with synced toolbar sort menu indicators, flushed reading time snapshots on `ReadBookActivity.onPause()`, and added automatic previous-chapter/position resume via `ReadRecordNavigation`.
+  - **Foreground Services & Local Book Parsers:** Hardened `AudioPlayService`, `CacheBookService`, `CheckSourceService`, `ExportBookService`, `HttpReadAloudService`, `PdfFile`, `MobiFile`, `UmdFile`, and `ZipUtils` with unit test coverage.
+  - **Core Reliability & UX:** Hardened WebView/cookie/OkHttp handling, backup/restore/WebDAV, EPUB/TXT/local book loading, and downloads; polished manual browser verification, cookie overrides, image captcha UX, and book/paragraph/manga auto-scroll.
 
 # Sponsor
 
