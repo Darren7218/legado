@@ -1,8 +1,12 @@
 package io.legado.app.model
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
@@ -332,11 +336,20 @@ object AutoTaskProtocol {
         id: Int,
         notification: android.app.Notification
     ): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         return try {
             val manager = NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return false
             manager.notify(id, notification)
             true
+        } catch (error: SecurityException) {
+            AppLog.put("Automatic task notification permission denied", error)
+            false
         } catch (error: RuntimeException) {
             AppLog.put("Automatic task notification failed", error)
             false

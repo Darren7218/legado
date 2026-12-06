@@ -117,7 +117,7 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all \
+          ./gradlew :app:testAppReleaseUnitTest :app:compileAppDebugAndroidTestKotlin :app:lintAppDebug --build-cache --parallel --daemon --warning-mode all \
             2>&1 | tee "$RUNNER_TEMP/gradle-unit-test.log"
 
       - name: Upload Unit Test XML

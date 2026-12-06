@@ -5,6 +5,7 @@ plugins {
     alias libs.plugins.room
     alias libs.plugins.ksp
     alias libs.plugins.google.services
+    id 'jacoco'
 }
 apply from: 'download.gradle'
 apply from: 'cronet-loader.gradle'
@@ -15,6 +16,7 @@ static def releaseTime() {
 
 def name = "legado"
 def version = "3." + releaseTime()
+base.archivesName = "${name}_${version}"
 def versionCodeValue = 30000
 // Preserve the published code at this point, then ignore GitHub wrapper merge commits.
 def versionCodeBaseCommit = '9639f027fbc8cfdf57ce136a9e0c98829a235aef'
@@ -33,7 +35,7 @@ try {
 def armOnly = project.findProperty("armOnly")?.toBoolean() ?: false
 
 android {
-    compileSdk = compile_sdk_version
+    compileSdk = libs.versions.compileSdk.get().toInteger()
     namespace = 'io.legado.app'
     kotlin {
         jvmToolchain {
@@ -75,7 +77,6 @@ android {
                 'zh-rHK',
                 'zh-rTW'
         ]
-        project.ext.set("archivesBaseName", name + "_" + version)
 
         if (armOnly) {
             ndk {
@@ -178,15 +179,36 @@ android {
     }
     lint {
         checkDependencies = true
+        //忽略string翻译缺失，后面需要翻译时去掉，todo
+        disable += 'MissingTranslation'
     }
     tasks.withType(JavaCompile).tap {
         configureEach {
             //options.compilerArgs << "-Xlint:unchecked"
         }
     }
-    lint { //忽略string翻译缺失，后面需要翻译时去掉，todo
-        disable 'MissingTranslation'
+}
+
+tasks.register('jacocoTestAppDebugUnitTestReport', JacocoReport) {
+    dependsOn 'testAppDebugUnitTest'
+    reports {
+        xml.required = true
+        html.required = true
     }
+    def fileFilter = [
+            '**/R.class',
+            '**/R$*.class',
+            '**/BuildConfig.*',
+            '**/Manifest*.*',
+            '**/*Test*.*',
+            '**/databinding/*',
+            '**/*_Impl*.*'
+    ]
+    def kotlinClasses = fileTree(dir: "${layout.buildDirectory.get()}/tmp/kotlin-classes/appDebug", excludes: fileFilter)
+    def javaClasses = fileTree(dir: "${layout.buildDirectory.get()}/intermediates/javac/appDebug/compileAppDebugJavaWithJavac/classes", excludes: fileFilter)
+    classDirectories.setFrom(files([kotlinClasses, javaClasses]))
+    sourceDirectories.setFrom(files(['src/main/java']))
+    executionData.setFrom(fileTree(dir: layout.buildDirectory.get().asFile, includes: ['jacoco/testAppDebugUnitTest.exec']))
 }
 
 def mockitoAgent = configurations.create('mockitoAgent') {
@@ -210,16 +232,8 @@ dependencies {
     testImplementation(libs.mockito.core)
     add(mockitoAgent.name, libs.mockito.core)
     androidTestImplementation(libs.bundles.androidTest)
-    //kotlin
-    //noinspection GradleDependency,DifferentStdlibGradleVersion
-    implementation(libs.kotlin.stdlib)
-    //Kotlin反射
-    //noinspection GradleDependency,DifferentStdlibGradleVersion
-    //implementation(libs.kotlin.reflect)
-
 
     //协程
-    //def coroutines_version = '1.7.3'
     implementation(libs.bundles.coroutines)
 
 
@@ -245,19 +259,14 @@ dependencies {
     implementation(libs.gson)
 
     //lifecycle
-    implementation(libs.lifecycle.common.java8)
     implementation(libs.lifecycle.service)
 
     //media
     implementation(libs.media.media)
     // For media playback using ExoPlayer
     implementation(libs.media3.exoplayer)
-    //implementation(libs.media3.exoplayer.hls)
-    //implementation(libs.media3.ui)
     // For loading data using the OkHttp network stack
     implementation(libs.media3.datasource.okhttp)
-    // For exposing and controlling media sessions
-    //implementation "androidx.media3:media3-session:$media3_version"
 
     //videoPlayer
     implementation(libs.gsyVideoPlayer.java)
@@ -298,11 +307,8 @@ dependencies {
             exclude: ['cronet_impl_native_java.jar']))
     implementation(dynamicCronetJar)
 
-    implementation(libs.protobuf.javalite)
-
     //Glide
     implementation(libs.glide.glide)
-    implementation(libs.glide.okhttp)
     ksp(libs.glide.ksp)
 
     //Svg

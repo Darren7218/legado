@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.toc
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.text.TextUtils
 import android.view.View
@@ -40,7 +41,12 @@ internal class PdfOutlineAdapter(
         tvChapterName.isSingleLine = false
         tvChapterName.maxLines = 2
         tvChapterName.ellipsize = TextUtils.TruncateAt.END
-        tvTag.text = node.pageIndex?.let { context.getString(R.string.pdf_outline_page, it + 1) }
+        @SuppressLint("StringFormatMatches")
+        val pageLabel = node.pageIndex?.let {
+            val pageNumber: Int = it + 1
+            context.getString(R.string.pdf_outline_page, pageNumber)
+        }
+        tvTag.text = pageLabel
         tvTag.visible(node.pageIndex != null)
         tvWordCount.gone()
         ivLocked.gone()

@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    compileSdk = compile_sdk_version
+    compileSdk = libs.versions.compileSdk.get().toInteger()
     namespace = 'me.ag2s'
     kotlin {
         jvmToolchain {
@@ -12,8 +12,7 @@ android {
         }
     }
     defaultConfig {
-        minSdk 21
-        targetSdk 36
+        minSdk = 23
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles "consumer-rules.pro"

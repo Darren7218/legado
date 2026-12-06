@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.manage
 
+import android.annotation.SuppressLint
 import android.app.Application
 import androidx.lifecycle.MutableLiveData
 import com.bumptech.glide.Glide
@@ -187,9 +188,12 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
                     skipped++
                     return@forEachIndexed
                 }
+                @SuppressLint("StringFormatMatches")
                 if (operationId == coverOperationId) {
+                    val currentIndex: Int = index + 1
+                    val totalBooks: Int = books.size
                     batchPersistCoverProcess.postValue(
-                        context.getString(R.string.persist_cover_progress, index + 1, books.size)
+                        context.getString(R.string.persist_cover_progress, currentIndex, totalBooks)
                     )
                 }
                 val coverUrl = currentBook.networkCoverForPersistence()

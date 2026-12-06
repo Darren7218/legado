@@ -78,6 +78,12 @@ jobs:
             echo "RELEASE_KEY_ALIAS=legado"
           } >> $GITHUB_WORKSPACE/gradle.properties
 
+      - name: Run Unit Tests
+        if: ${{ matrix.type == 'release' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :$product:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all
+
       - name: Build With Gradle
         run: |
           echo "当前版本号: $VERSION"
@@ -268,7 +274,7 @@ jobs:
             fi
           done
       - name: Deploy apk to server
-        uses: easingthemes/ssh-deploy@main
+        uses: easingthemes/ssh-deploy@v6.0.3
         with:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           ARGS: "-avzr"

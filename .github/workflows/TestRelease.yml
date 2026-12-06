@@ -146,6 +146,12 @@ jobs:
             echo "RELEASE_KEY_ALIAS=legado"
           } >> "$GITHUB_WORKSPACE/gradle.properties"
 
+      - name: Run Unit Tests
+        if: ${{ matrix.type == 'release' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :$product:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all
+
       - name: Build With Gradle
         run: |
           sed -i "s/^def version = .*/def version = \"$VERSION\"/" \

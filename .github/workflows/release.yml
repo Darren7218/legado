@@ -73,6 +73,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.0
 
+      - name: Run Unit Tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all
+
       - name: Build With Gradle
         run: |
           echo "开始进行${{ env.product }}构建"
