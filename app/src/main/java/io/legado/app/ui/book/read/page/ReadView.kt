@@ -245,7 +245,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     private fun setRect9x() {
         tlRect.set(0f + pageTouchClick, 0f, width * 0.33f, height * 0.33f)
         tcRect.set(width * 0.33f, 0f, width * 0.66f, height * 0.33f)
-        trRect.set(width * 0.36f, 0f, width.toFloat() - pageTouchClick, height * 0.33f)
+        trRect.set(width * 0.66f, 0f, width.toFloat() - pageTouchClick, height * 0.33f)
         mlRect.set(0f + pageTouchClick, height * 0.33f, width * 0.33f, height * 0.66f)
         mcRect.set(width * 0.33f, height * 0.33f, width * 0.66f, height * 0.66f)
         mrRect.set(width * 0.66f, height * 0.33f, width.toFloat() - pageTouchClick, height * 0.66f)
@@ -314,11 +314,11 @@ class ReadView(context: Context, attrs: AttributeSet) :
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val insets = this.rootWindowInsets.getInsetsIgnoringVisibility(
+            val insets = this.rootWindowInsets?.getInsetsIgnoringVisibility(
                 WindowInsets.Type.mandatorySystemGestures()
             )
             val height = activity?.windowManager?.currentWindowMetrics?.bounds?.height()
-            if (height != null) {
+            if (insets != null && height != null) {
                 if (event.y > height.minus(insets.bottom)
                     && event.action != MotionEvent.ACTION_UP
                     && event.action != MotionEvent.ACTION_CANCEL
@@ -433,7 +433,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                     return true
                 }
                 resetPullBookmarkGesture()
-                if (!pageDelegate!!.isMoved && !isMove) {
+                if (pageDelegate?.isMoved != true && !isMove) {
                     if (selectedOnDown) {
                         // 点击取消选择, 拖动过则保留选区
                         cancelSelect()
@@ -446,7 +446,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 }
                 if (isTextSelected) {
                     callBack.showTextActionMenu()
-                } else if (pageDelegate!!.isMoved) {
+                } else if (pageDelegate?.isMoved == true) {
                     pageDelegate?.onTouch(event)
                 }
                 pressOnTextSelected = false
@@ -467,7 +467,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 }
                 if (isTextSelected) {
                     callBack.showTextActionMenu()
-                } else if (pageDelegate!!.isMoved) {
+                } else if (pageDelegate?.isMoved == true) {
                     pageDelegate?.onTouch(event)
                 }
                 pressOnTextSelected = false
@@ -733,7 +733,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 for (index in textPos.lineIndex until page.lineSize) {
                     val textLine = page.getLine(index)
                     stringBuilder.append(textLine.text)
-                    lineEnd += 1
+                    lineEnd = index
                     if (textLine.isParagraphEnd) {
                         break
                     }
@@ -919,8 +919,11 @@ class ReadView(context: Context, attrs: AttributeSet) :
     fun onDestroy() {
         curPage.closePdfRenderer()
         cancelTouchGestures()
+        removeCallbacks(longPressRunnable)
         dismissTextMagnifier()
+        autoPager.onDestroy()
         pageDelegate?.onDestroy()
+        pageDelegate = null
         curPage.cancelSelect()
         invalidateTextPage()
     }

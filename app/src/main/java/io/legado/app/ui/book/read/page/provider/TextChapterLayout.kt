@@ -357,17 +357,16 @@ class TextChapterLayout(
                             }
                         }
                     width?.let { widthValue ->
-                        if (widthValue.endsWith("%")) {
+                        val targetWidth = if (widthValue.endsWith("%")) {
                             widthValue.dropLast(1).toIntOrNull()?.let { percentage ->
-                                val imgWidth = visibleWidth * percentage / 100
-                                val (sizeHeight, sizeWidth) = imgSize
-                                imgSize = Size(imgWidth, sizeHeight * imgWidth / sizeWidth)
+                                visibleWidth * percentage / 100
                             }
                         } else {
-                            widthValue.toIntOrNull()?.let { width ->
-                                val (sizeHeight, sizeWidth) = imgSize
-                                imgSize = Size(width, sizeHeight * width / sizeWidth)
-                            }
+                            widthValue.toIntOrNull()
+                        }
+                        targetWidth?.let { tw ->
+                            val (w, h) = scaleImageSizeToWidth(imgSize.width, imgSize.height, tw)
+                            imgSize = Size(w, h)
                         }
                     }
                 }
@@ -520,17 +519,16 @@ class TextChapterLayout(
                                 }
                             }
                             width?.let {
-                                if (width.endsWith("%")) {
+                                val targetWidth = if (width.endsWith("%")) {
                                     width.dropLast(1).toIntOrNull()?.let { percentage ->
-                                        val imgWidth = visibleWidth * percentage / 100
-                                        val (sizeHeight, sizeWidth) = imgSize
-                                        imgSize = Size(imgWidth, sizeHeight * imgWidth / sizeWidth)
+                                        visibleWidth * percentage / 100
                                     }
                                 } else {
-                                    width.toIntOrNull()?.let { width ->
-                                        val (sizeHeight, sizeWidth) = imgSize
-                                        imgSize = Size(width, sizeHeight * width / sizeWidth)
-                                    }
+                                    width.toIntOrNull()
+                                }
+                                targetWidth?.let { tw ->
+                                    val (w, h) = scaleImageSizeToWidth(imgSize.width, imgSize.height, tw)
+                                    imgSize = Size(w, h)
                                 }
                             }
                         }
@@ -876,17 +874,16 @@ class TextChapterLayout(
                         val click = urlOption["click"]
                         var imgSize = ImageProvider.getImageSize(book, source, ReadBook.bookSource)
                         width?.let {
-                            if (width.endsWith("%")) {
+                            val targetWidth = if (width.endsWith("%")) {
                                 width.dropLast(1).toIntOrNull()?.let { percentage ->
-                                    val imgWidth = visibleWidth * percentage / 100
-                                    val (sizeHeight, sizeWidth) = imgSize
-                                    imgSize = Size(imgWidth, sizeHeight * imgWidth / sizeWidth)
+                                    visibleWidth * percentage / 100
                                 }
                             } else {
-                                width.toIntOrNull()?.let { width ->
-                                    val (sizeHeight, sizeWidth) = imgSize
-                                    imgSize = Size(width, sizeHeight * width / sizeWidth)
-                                }
+                                width.toIntOrNull()
+                            }
+                            targetWidth?.let { tw ->
+                                val (w, h) = scaleImageSizeToWidth(imgSize.width, imgSize.height, tw)
+                                imgSize = Size(w, h)
                             }
                         }
                         if (iStyle == null) {
@@ -1832,4 +1829,16 @@ internal object HangingPunctuationRule {
         }
         return false
     }
+}
+
+internal fun scaleImageSizeToWidth(
+    imgWidth: Int,
+    imgHeight: Int,
+    targetWidth: Int,
+): Pair<Int, Int> {
+    if (imgWidth <= 0 || imgHeight <= 0 || targetWidth <= 0) {
+        return imgWidth.coerceAtLeast(1) to imgHeight.coerceAtLeast(1)
+    }
+    val scaledHeight = (imgHeight.toLong() * targetWidth / imgWidth).toInt().coerceAtLeast(1)
+    return targetWidth to scaledHeight
 }

@@ -17,6 +17,7 @@ public class UmdUtils {
 
     private static final int EOF = -1;
     private static final int BUFFER_SIZE = 8 * 1024;
+    private static final int MAX_DECOMPRESSED_CHUNK_BYTES = 16 * 1024 * 1024;
 
 
     /**
@@ -75,20 +76,33 @@ public class UmdUtils {
      * @throws Exception 解码时失败时
      */
     public static byte[] decompress(byte[] compress) throws Exception {
+        if (compress == null || compress.length == 0) {
+            return new byte[0];
+        }
         Inflater inflater = new Inflater();
-        inflater.reset();
-        inflater.setInput(compress);
-
-        ByteArrayOutputStream baos = new ByteArrayOutputStream(compress.length);
-        try (baos) {
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream(Math.min(compress.length, 64 * 1024))) {
+            inflater.reset();
+            inflater.setInput(compress);
             byte[] buff = new byte[BUFFER_SIZE];
+            int totalBytes = 0;
             while (!inflater.finished()) {
                 int count = inflater.inflate(buff);
+                if (count == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) {
+                        throw new IOException("Corrupt or truncated UMD zlib stream");
+                    }
+                    continue;
+                }
+                if (totalBytes + count > MAX_DECOMPRESSED_CHUNK_BYTES) {
+                    throw new IOException("UMD chunk exceeds safe size limit");
+                }
+                totalBytes += count;
                 baos.write(buff, 0, count);
             }
+            return baos.toByteArray();
+        } finally {
+            inflater.end();
         }
-        inflater.end();
-        return baos.toByteArray();
     }
 
 

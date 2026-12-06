@@ -84,6 +84,7 @@ class ParagraphReadView @JvmOverloads constructor(
     private val next = AppCompatButton(context)
     private val itemAdapter = ItemAdapter()
     private var items: List<ParagraphItem> = emptyList()
+    private var imageNumbers: IntArray = IntArray(0)
     private var chapter: TextChapter? = null
     private var aloudHighlight: ParagraphAloudHighlight? = null
     private val scrollState = ParagraphScrollState()
@@ -186,6 +187,7 @@ class ParagraphReadView @JvmOverloads constructor(
         invalidatePendingScroll()
         chapter = null
         items = emptyList()
+        imageNumbers = IntArray(0)
         itemAdapter.notifyDataSetChanged()
         list.isVisible = false
         message.isVisible = true
@@ -199,6 +201,7 @@ class ParagraphReadView @JvmOverloads constructor(
         invalidatePendingScroll()
         chapter = textChapter
         items = textChapter.paragraphItems
+        imageNumbers = buildImageNumbers(items)
         lastItemHeight = 0
         list.isVisible = items.isNotEmpty()
         message.isVisible = items.isEmpty()
@@ -457,6 +460,9 @@ class ParagraphReadView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         scope.cancel()
+        for (i in 0 until list.childCount) {
+            (list.getChildViewHolder(list.getChildAt(i)) as? ItemHolder)?.releaseImage()
+        }
         super.onDetachedFromWindow()
     }
 
@@ -549,7 +555,7 @@ class ParagraphReadView @JvmOverloads constructor(
                 applyReadAloudHighlight(holder.text, item)
             } else {
                 clearReadAloudSpans(holder.text.text)
-                val imageNumber = items.take(position + 1).count { it.isImage }
+                val imageNumber = imageNumbers.getOrElse(position) { 0 }
                 holder.image.contentDescription = context.getString(R.string.paragraph_image, imageNumber)
                 holder.image.minimumHeight = 64.dpToPx()
                 holder.image.setOnClickListener { onImage?.invoke(item) }
@@ -593,5 +599,17 @@ class ParagraphReadView @JvmOverloads constructor(
                 clearReadAloudSpans(holder.text.text)
             }
         }
+    }
+
+    private fun buildImageNumbers(items: List<ParagraphItem>): IntArray {
+        val counts = IntArray(items.size)
+        var running = 0
+        for (i in items.indices) {
+            if (items[i].isImage) {
+                running++
+            }
+            counts[i] = running
+        }
+        return counts
     }
 }

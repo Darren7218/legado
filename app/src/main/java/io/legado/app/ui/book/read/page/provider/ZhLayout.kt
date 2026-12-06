@@ -37,10 +37,12 @@ class ZhLayout(
     var lineWidth = FloatArray(defaultCapacity)
     private var lineCount = 0
     private val curPaint = textPaint
-    private val cnCharWidth = cnCharWidthCache[textPaint]
-        ?: getDesiredWidth("我", textPaint).also {
-            cnCharWidthCache[textPaint] = it
-        }
+    private val cnCharWidth = synchronized(cnCharWidthCache) {
+        cnCharWidthCache[textPaint]
+            ?: getDesiredWidth("我", textPaint).also {
+                cnCharWidthCache[textPaint] = it
+            }
+    }
 
     enum class BreakMod { NORMAL, BREAK_ONE_CHAR, BREAK_MORE_CHAR, CPS_1, CPS_2, CPS_3, }
     class Locate {
@@ -55,6 +57,7 @@ class ZhLayout(
 
     init {
         var line = 0
+        var lineStartWordIndex = 0
         var lineW = 0f
         var cwPre = 0f
         var length = 0
@@ -76,7 +79,8 @@ class ZhLayout(
                 else if (isPostPanc(words[index])) {
                     if (index >= 1 && isPostPanc(words[index - 1])) BreakMod.CPS_1//如果后面还有一个禁首标点则异常，不过三个连续行尾标点的用法不通用
                     else if (index >= 2 && isPrePanc(words[index - 2])) BreakMod.CPS_3//如果后面还有一个禁首标点则异常
-                    else BreakMod.BREAK_ONE_CHAR //无异常场景
+                    else if (index >= 1) BreakMod.BREAK_ONE_CHAR //无异常场景
+                    else BreakMod.NORMAL
                 } else {
                     BreakMod.NORMAL //无异常场景
                 }
@@ -100,7 +104,7 @@ class ZhLayout(
                 /*特殊标点使用难保证显示效果，所以不考虑间隔，直接查找到能满足条件的分割字*/
                 var breakLength = 0
                 if (reCheck && index > 2) {
-                    val startPos = if (line == 0) indentSize else getLineStart(line)
+                    val startPos = if (line == 0) indentSize else lineStartWordIndex
                     breakMod = BreakMod.NORMAL
                     for (i in (index) downTo 1 + startPos) {
                         if (i == index) {
@@ -122,36 +126,42 @@ class ZhLayout(
                     BreakMod.NORMAL -> {//模式0 正常断行
                         offset = cw
                         lineStart[line + 1] = length
+                        lineStartWordIndex = index
                         breakCharCnt = 1
                     }
 
                     BreakMod.BREAK_ONE_CHAR -> {//模式1 当前行下移一个字
                         offset = cw + cwPre
                         lineStart[line + 1] = length - words[index - 1].length
+                        lineStartWordIndex = index - 1
                         breakCharCnt = 2
                     }
 
                     BreakMod.BREAK_MORE_CHAR -> {//模式2 当前行下移多个字
                         offset = cw + cwPre
                         lineStart[line + 1] = length - breakLength
+                        lineStartWordIndex = index - breakIndex
                         breakCharCnt = breakIndex + 1
                     }
 
                     BreakMod.CPS_1 -> {//模式3 两个后置标点压缩
                         offset = 0f
                         lineStart[line + 1] = length + s.length
+                        lineStartWordIndex = index + 1
                         breakCharCnt = 0
                     }
 
                     BreakMod.CPS_2 -> { //模式4 前置标点压缩+前置标点压缩+字
                         offset = 0f
                         lineStart[line + 1] = length + s.length
+                        lineStartWordIndex = index + 1
                         breakCharCnt = 0
                     }
 
                     BreakMod.CPS_3 -> {//模式5 前置标点压缩+字+后置标点压缩
                         offset = 0f
                         lineStart[line + 1] = length + s.length
+                        lineStartWordIndex = index + 1
                         breakCharCnt = 0
                     }
                 }
@@ -175,7 +185,7 @@ class ZhLayout(
                 }
                 /*写满断行、段落末尾、且需要下移字符，这种特殊情况下要额外多一行*/
                 else if (breakCharCnt > 0) {
-                    lineStart[line + 1] = lineStart[line] + breakCharCnt
+                    lineStart[line + 1] = length + s.length
                     lineWidth[line] = lineW
                     addLineArray(++line)
                 }

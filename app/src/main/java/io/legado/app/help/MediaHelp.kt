@@ -56,6 +56,10 @@ object MediaHelp {
         return request == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
+    fun abandonFocus(focusRequest: AudioFocusRequestCompat) {
+        AudioManagerCompat.abandonAudioFocusRequest(audioManager, focusRequest)
+    }
+
     /**
      * 播放静音音频,用来获取音频焦点
      */

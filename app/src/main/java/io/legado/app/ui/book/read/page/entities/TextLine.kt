@@ -339,22 +339,25 @@ data class TextLine(
         } else {
             textColor
         }
-        if (basePaint.color != drawColor) {
-            basePaint.color = drawColor
-        }
         val paint = PaintPool.obtain()
-        paint.set(basePaint)
-        val letterSpacing = paint.letterSpacing * paint.textSize
-        val letterSpacingHalf = letterSpacing * 0.5f
-        if (extraLetterSpacing != 0f) {
-            paint.letterSpacing += extraLetterSpacing
+        try {
+            paint.set(basePaint)
+            if (paint.color != drawColor) {
+                paint.color = drawColor
+            }
+            val letterSpacing = paint.letterSpacing * paint.textSize
+            val letterSpacingHalf = letterSpacing * 0.5f
+            if (extraLetterSpacing != 0f) {
+                paint.letterSpacing += extraLetterSpacing
+            }
+            if (wordSpacing != 0f) {
+                paint.wordSpacing = wordSpacing
+            }
+            val offsetX = if (atLeastApi35) letterSpacingHalf else extraLetterSpacingOffsetX
+            canvas.drawText(text, indentSize, text.length, startX + offsetX, lineBase - lineTop, paint)
+        } finally {
+            PaintPool.recycle(paint)
         }
-        if (wordSpacing != 0f) {
-            paint.wordSpacing = wordSpacing
-        }
-        val offsetX = if (atLeastApi35) letterSpacingHalf else extraLetterSpacingOffsetX
-        canvas.drawText(text, indentSize, text.length, startX + offsetX, lineBase - lineTop, paint)
-        PaintPool.recycle(paint)
         for (i in columns.indices) {
             val column = columns[i] as TextColumn
             if (column.selected) {

@@ -100,6 +100,7 @@ object VideoPlay : CoroutineScope by MainScope(){
     var isPortraitVideo = false
 
     val videoManager by lazy { ExoVideoManager() }
+    @Volatile
     private var isLoading = false
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     var videoUrl: String? = null //播放链接
@@ -133,6 +134,7 @@ object VideoPlay : CoroutineScope by MainScope(){
      * 开始播放
      */
     fun startPlay(player: StandardGSYVideoPlayer) {
+        loadScope.coroutineContext.cancelChildren()
         if (source == null) {
             isLoading = false
             return
@@ -272,7 +274,12 @@ object VideoPlay : CoroutineScope by MainScope(){
             return
         }
         videoTitle = chapter.title
-        WebBook.getContent(loadScope, source as BookSource, book, chapter)
+        val bookSource = source as? BookSource ?: run {
+            isLoading = false
+            appCtx.toastOnUi("未找到书源")
+            return
+        }
+        WebBook.getContent(loadScope, bookSource, book, chapter)
             .onSuccess(IO) { content ->
                 val content = content.trim()
                 val mUrl = if (content.isEmpty()) {
@@ -336,37 +343,36 @@ object VideoPlay : CoroutineScope by MainScope(){
      * 页面销毁了记得调用是否所有的video
      */
     fun releaseAllVideos() {
+        stopLoading()
         if (videoManager.listener() != null) {
             videoManager.listener().onCompletion()
         }
         videoManager.releaseMediaPlayer()
-        if (!isLoading) {
-            //还原所有状态
-            videoUrl = null
-            singleUrl = false
-            videoTitle = null
-            source = null
-            book = null
-            toc = null
-            chapter = null
-            volumes.clear()
-            episodes = null
-            chapterInVolumeIndex = 0
-            durVolumeIndex = 0
-            durVolume = null
-            durChapterPos = 0
-            inBookshelf = true
-            rssStar = null
-            rssRecord = null
-            danmakuStr = null
-            danmakuFile = null
-            lockCurScreen = false
-            isPortraitVideo = false
-            release()
-            if (needClearTemp) {
-                needClearTemp = false
-                FileUtils.delete(videoTempFile)
-            }
+        //还原所有状态
+        videoUrl = null
+        singleUrl = false
+        videoTitle = null
+        source = null
+        book = null
+        toc = null
+        chapter = null
+        volumes.clear()
+        episodes = null
+        chapterInVolumeIndex = 0
+        durVolumeIndex = 0
+        durVolume = null
+        durChapterPos = 0
+        inBookshelf = true
+        rssStar = null
+        rssRecord = null
+        danmakuStr = null
+        danmakuFile = null
+        lockCurScreen = false
+        isPortraitVideo = false
+        release()
+        if (needClearTemp) {
+            needClearTemp = false
+            FileUtils.delete(videoTempFile)
         }
     }
     /**
@@ -450,7 +456,7 @@ object VideoPlay : CoroutineScope by MainScope(){
             durVolumeIndex = b.durVolumeIndex
             durChapterPos = b.durChapterPos
             source = appDb.bookSourceDao.getBookSource(b.origin)
-            SourceCallBack.callBackBook(SourceCallBack.START_READ, source as BookSource?, b, chapter)
+            SourceCallBack.callBackBook(SourceCallBack.START_READ, source as? BookSource, b, chapter)
         }
         upEpisodes()
         if (source == null) {
@@ -541,7 +547,7 @@ object VideoPlay : CoroutineScope by MainScope(){
                 book.durChapterPos = durPos
                 val chapter = toc?.getOrNull(durChapterIndex)
                 book.durChapterTitle = chapter?.title
-                SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source as BookSource?, book, chapter, durTime.toString())
+                SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source as? BookSource, book, chapter, durTime.toString())
                 book.update()
             }
             rssStar?.let {

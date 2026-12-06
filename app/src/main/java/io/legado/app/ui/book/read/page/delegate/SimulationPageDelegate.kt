@@ -312,6 +312,10 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
             mCornerX - mBezierControl1.x.toDouble(),
             mBezierControl2.y - mCornerY.toDouble()
         ).toFloat()
+        if (dis <= 0f || !dis.isFinite()) {
+            canvas.restore()
+            return
+        }
         val f8 = (mCornerX - mBezierControl1.x) / dis
         val f9 = (mBezierControl2.y - mCornerY) / dis
         mMatrixArray[0] = 1 - 2 * f9 * f9
@@ -523,8 +527,10 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
 
         mMiddleX = (mTouchX + mCornerX) / 2
         mMiddleY = (mTouchY + mCornerY) / 2
+        val dxControl = mCornerX - mMiddleX
+        val safeDxControl = if (dxControl == 0f) 0.1f else dxControl
         mBezierControl1.x =
-            mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / (mCornerX - mMiddleX)
+            mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / safeDxControl
         mBezierControl1.y = mCornerY.toFloat()
         mBezierControl2.x = mCornerX.toFloat()
 
@@ -609,5 +615,16 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         crossP.x = (b2 - b1) / (a1 - a2)
         crossP.y = a1 * crossP.x + b1
         return crossP
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        canvas.setBitmap(null)
+        curBitmap?.recycle()
+        curBitmap = null
+        prevBitmap?.recycle()
+        prevBitmap = null
+        nextBitmap?.recycle()
+        nextBitmap = null
     }
 }

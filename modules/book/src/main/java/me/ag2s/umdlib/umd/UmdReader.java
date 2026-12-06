@@ -19,6 +19,9 @@ import me.ag2s.umdlib.tool.UmdUtils;
  * http://blog.sina.com.cn/s/blog_7c8dc2d501018o5l.html
  */
 public class UmdReader {
+    private static final int MAX_TOTAL_CONTENT_BYTES = 128 * 1024 * 1024;
+    private static final int MAX_CHAPTER_OFFSETS_BYTES = 4 * 1024 * 1024;
+    private static final int MAX_CHAPTER_COUNT = 1_000_000;
     UmdBook book;
     InputStream inputStream;
     int _AdditionalCheckNumber;
@@ -37,25 +40,29 @@ public class UmdReader {
             throw new IOException("Wrong header");
         }
         short num1 = -1;
-        byte ch = reader.readByte();
+        int ch = reader.readByteOrEof();
         while (ch == 35) {
             //int num2=reader.readByte();
             short segType = reader.readShortLe();
             byte segFlag = reader.readByte();
             short len = (short) (reader.readUint8() - 5);
+            if (len < 0) {
+                throw new IOException("Invalid UMD section length: " + len);
+            }
 
-            System.out.println("块标识:" + segType);
             //short length1 = reader.readByte();
             readSection(segType, segFlag, len, reader, umdHeader);
 
             if ((int) segType == 241 || (int) segType == 10) {
                 segType = num1;
             }
-            for (ch = reader.readByte(); ch == 36; ch = reader.readByte()) {
+            for (ch = reader.readByteOrEof(); ch == 36; ch = reader.readByteOrEof()) {
                 //int num3 = reader.readByte();
-                System.out.println(ch);
                 int additionalCheckNumber = reader.readIntLe();
                 int length2 = (reader.readIntLe() - 9);
+                if (length2 < 0) {
+                    throw new IOException("Invalid UMD additional section length: " + length2);
+                }
                 readAdditionalSection(segType, additionalCheckNumber, length2, reader);
             }
             num1 = segType;
@@ -83,26 +90,31 @@ public class UmdReader {
                 //this._Book.Cover = BitmapImage.FromStream((Stream) new MemoryStream(reader.ReadBytes((int) length)));
                 break;
             case 131:
-                System.out.println(length / 4);
+                if (length < 0 || length > MAX_CHAPTER_OFFSETS_BYTES) {
+                    throw new IOException("Invalid UMD chapter offset table length: " + length);
+                }
                 book.setNum(length / 4);
                 for (int i = 0; i < length / 4; ++i) {
                     book.getChapters().addContentLength(reader.readIntLe());
                 }
                 break;
             case 132:
-                //System.out.println(length/4);
-                System.out.println(_AdditionalCheckNumber);
-                System.out.println(additionalCheckNumber);
                 if (this._AdditionalCheckNumber != additionalCheckNumber) {
-                    System.out.println(length);
-                    book.getChapters().contents.write(UmdUtils.decompress(reader.readBytes(length)));
+                    byte[] decompressed = UmdUtils.decompress(reader.readBytes(length));
+                    if (book.getChapters().contents.size() + decompressed.length > MAX_TOTAL_CONTENT_BYTES) {
+                        throw new IOException("UMD total content exceeds safe size limit");
+                    }
+                    book.getChapters().contents.write(decompressed);
                     book.getChapters().contents.flush();
                     break;
                 } else {
-                    for (int i = 0; i < book.getNum(); i++) {
+                    int numChapters = book.getNum();
+                    if (numChapters < 0 || numChapters > MAX_CHAPTER_COUNT) {
+                        throw new IOException("Invalid UMD chapter count: " + numChapters);
+                    }
+                    for (int i = 0; i < numChapters; i++) {
                         short len = reader.readUint8();
                         byte[] title = reader.readBytes(len);
-                        //System.out.println(UmdUtils.unicodeBytesToString(title));
                         book.getChapters().addTitle(title);
                     }
                 }

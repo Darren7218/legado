@@ -386,6 +386,10 @@ data class TextPage(
     }
 
     fun upRenderHeight() {
+        if (lines.isEmpty()) {
+            renderHeight = 0
+            return
+        }
         renderHeight = ceil(lines.maxOf { it.renderBottom() }).toInt()
     }
 }

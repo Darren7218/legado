@@ -64,9 +64,11 @@ class PdfFile(var book: Book) : AutoCloseable {
         /** Render directly into a bounded viewport instead of allocating the enlarged full page. */
         @Synchronized
         fun renderRegion(book: Book, index: Int, bitmap: Bitmap, destination: RectF, clip: Rect): Boolean {
+            if (destination.width() <= 0f || destination.height() <= 0f) return false
             val renderer = getPFile(book).pdfRenderer ?: return false
             if (index !in 0 until renderer.pageCount) return false
             renderer.openPage(index).use { page ->
+                if (page.width <= 0 || page.height <= 0) return false
                 val transform = Matrix().apply {
                     setScale(destination.width() / page.width, destination.height() / page.height)
                     postTranslate(destination.left, destination.top)
@@ -166,9 +168,9 @@ class PdfFile(var book: Book) : AutoCloseable {
             return null
         }
         return renderer.openPage(index).use { page ->
-            val targetWidth = SystemUtils.screenWidthPx.coerceAtLeast(1)
-            val targetHeight = computePdfPageBitmapHeight(
-                targetWidthPx = targetWidth,
+            val requestedWidth = SystemUtils.screenWidthPx.coerceAtLeast(1)
+            val (targetWidth, targetHeight) = computePdfPageBitmapSize(
+                targetWidthPx = requestedWidth,
                 pageWidth = page.width,
                 pageHeight = page.height,
             ) ?: return null
@@ -287,5 +289,36 @@ internal fun computePdfPageBitmapHeight(
     pageHeight: Int,
 ): Int? {
     if (targetWidthPx <= 0 || pageWidth <= 0 || pageHeight <= 0) return null
-    return (targetWidthPx.toDouble() * pageHeight / pageWidth).toInt().coerceAtLeast(1)
+    return (targetWidthPx.toDouble() * pageHeight / pageWidth)
+        .toLong()
+        .coerceIn(1L, 100_000_000L)
+        .toInt()
+}
+
+internal fun computePdfPageBitmapSize(
+    targetWidthPx: Int,
+    pageWidth: Int,
+    pageHeight: Int,
+    maxDimension: Int = 4096,
+    maxPixels: Int = 4_000_000,
+): Pair<Int, Int>? {
+    if (targetWidthPx <= 0 || pageWidth <= 0 || pageHeight <= 0 ||
+        maxDimension <= 0 || maxPixels <= 0
+    ) {
+        return null
+    }
+    val rawHeight = computePdfPageBitmapHeight(targetWidthPx, pageWidth, pageHeight) ?: return null
+    val preciseHeight = targetWidthPx.toDouble() * pageHeight / pageWidth
+    var w = targetWidthPx.toDouble()
+    var h = if (preciseHeight.isFinite() && preciseHeight > 0.0) preciseHeight else rawHeight.toDouble()
+    val dimScale = minOf(1.0, maxDimension / w, maxDimension / h)
+    w *= dimScale
+    h *= dimScale
+    val pixelBudget = maxPixels.toDouble()
+    if (w * h > pixelBudget) {
+        val pxScale = kotlin.math.sqrt(pixelBudget / (w * h))
+        w *= pxScale
+        h *= pxScale
+    }
+    return w.toInt().coerceIn(1, maxDimension) to h.toInt().coerceIn(1, maxDimension)
 }

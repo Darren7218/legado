@@ -250,7 +250,7 @@ data class TextChapter(
                 }
             }
         }
-        return stringBuilder.substring(startPos).toString()
+        return stringBuilder.substring(startPos.coerceIn(0, stringBuilder.length))
     }
 
     fun getParagraphNum(

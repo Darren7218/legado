@@ -6,59 +6,50 @@ import java.util.concurrent.locks.ReentrantLock
 class CanvasRecorderLocked(private val delegate: CanvasRecorder) :
     CanvasRecorder by delegate {
 
-    var lock: ReentrantLock? = ReentrantLock()
+    private val lock = ReentrantLock()
 
-    private fun initLock() {
-        if (lock == null) {
-            synchronized(this) {
-                if (lock == null) {
-                    lock = ReentrantLock()
-                }
+    override fun beginRecording(width: Int, height: Int): Canvas {
+        lock.lock()
+        return try {
+            delegate.beginRecording(width, height)
+        } catch (t: Throwable) {
+            if (lock.isHeldByCurrentThread) {
+                lock.unlock()
+            }
+            throw t
+        }
+    }
+
+    override fun endRecording() {
+        try {
+            delegate.endRecording()
+        } finally {
+            if (lock.isHeldByCurrentThread) {
+                lock.unlock()
             }
         }
     }
 
-    override fun beginRecording(width: Int, height: Int): Canvas {
-        initLock()
-        lock!!.lock()
-        return delegate.beginRecording(width, height)
-    }
-
-    override fun endRecording() {
-        delegate.endRecording()
-        lock!!.unlock()
-    }
-
     override fun draw(canvas: Canvas) {
-        if (lock == null) {
-            return
-        }
-        lock!!.lock()
+        lock.lock()
         try {
             delegate.draw(canvas)
         } finally {
-            lock!!.unlock()
+            lock.unlock()
         }
     }
 
     override fun isLocked(): Boolean {
-        if (lock == null) {
-            return false
-        }
-        return lock!!.isLocked
+        return lock.isLocked
     }
 
     override fun recycle() {
-        if (lock == null) {
-            return
-        }
-        lock!!.lock()
+        lock.lock()
         try {
             delegate.recycle()
         } finally {
-            lock!!.unlock()
+            lock.unlock()
         }
-        lock = null
     }
 
 }

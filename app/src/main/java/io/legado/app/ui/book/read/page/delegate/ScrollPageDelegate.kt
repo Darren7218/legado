@@ -161,7 +161,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         }
         val visiblePage = readView.getCurVisiblePage()
         val isTextStyle = book.getImageStyle().equals(Book.imgStyleText, true)
-        if (!isTextStyle && visiblePage.hasImageOrEmpty()) {
+        if (visiblePage.lines.isEmpty() || (!isTextStyle && visiblePage.hasImageOrEmpty())) {
             return -visibleHeight
         }
         val lastLineTop = visiblePage.lines.last().lineTop.toInt()
@@ -177,7 +177,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         }
         val visiblePage = readView.getCurVisiblePage()
         val isTextStyle = book.getImageStyle().equals(Book.imgStyleText, true)
-        if (!isTextStyle && visiblePage.hasImageOrEmpty()) {
+        if (visiblePage.lines.isEmpty() || (!isTextStyle && visiblePage.hasImageOrEmpty())) {
             return visibleHeight
         }
         val firstLineBottom = visiblePage.lines.first().lineBottom.toInt()

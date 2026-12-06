@@ -184,19 +184,24 @@ internal fun computeHttpTtsProgressLoop(
 @SuppressLint("UnsafeOptInUsageError")
 class HttpReadAloudService : BaseReadAloudService(),
     Player.Listener {
+    companion object {
+        private val sharedCache: SimpleCache by lazy {
+            SimpleCache(
+                File(appCtx.cacheDir, "httpTTS_cache"),
+                LeastRecentlyUsedCacheEvictor(128 * 1024 * 1024),
+                StandaloneDatabaseProvider(appCtx)
+            )
+        }
+    }
+
     private val exoPlayer: ExoPlayer by lazy {
         ExoPlayer.Builder(this).build()
     }
     private val ttsFolderPath: String by lazy {
         cacheDir.absolutePath + File.separator + "httpTTS" + File.separator
     }
-    private val cache by lazy {
-        SimpleCache(
-            File(cacheDir, "httpTTS_cache"),
-            LeastRecentlyUsedCacheEvictor(128 * 1024 * 1024),
-            StandaloneDatabaseProvider(appCtx)
-        )
-    }
+    private val cache: SimpleCache
+        get() = sharedCache
     private val cacheDataSinkFactory by lazy {
         CacheDataSink.Factory()
             .setCache(cache)
@@ -255,7 +260,6 @@ class HttpReadAloudService : BaseReadAloudService(),
         cancelDownloadTask()
         super.onDestroy()
         exoPlayer.release()
-        cache.release()
         Coroutine.async {
             removeCacheFile()
         }
@@ -543,7 +547,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     if (index < nowSpeak) return@forEachIndexed
                     var text = content
                     if (paragraphStartPos > 0 && index == nowSpeak) {
-                        text = text.substring(paragraphStartPos)
+                        text = text.substring(paragraphStartPos.coerceIn(0, text.length))
                     }
                     val fileName = md5SpeakFileName(text)
                     val speakText = text.replace(AppPattern.notReadAloudRegex, "")
@@ -560,7 +564,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                             }
                         }.onFailure {
                             if (it !is CancellationException && isSessionActive(sessionId)) {
-                                pauseReadAloud()
+                                lifecycleScope.launch(Main) {
+                                    if (isSessionActive(sessionId)) pauseReadAloud()
+                                }
                             }
                             return@execute
                         }
@@ -632,6 +638,16 @@ class HttpReadAloudService : BaseReadAloudService(),
                         activeDownloader.set(downloader)
                         try {
                             runInterruptible { downloader.download(null) }
+                        } catch (e: CancellationException) {
+                            runCatching { downloader.cancel() }
+                            throw e
+                        } catch (e: Exception) {
+                            AppLog.put("朗读音频流缓存失败\n${e.localizedMessage}", e)
+                            if (isSessionActive(sessionId)) {
+                                lifecycleScope.launch(Main) {
+                                    if (isSessionActive(sessionId)) pauseReadAloud()
+                                }
+                            }
                         } finally {
                             activeDownloader.compareAndSet(downloader, null)
                         }
@@ -644,7 +660,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         if (index < nowSpeak) return@forEachIndexed
                         var text = content
                         if (paragraphStartPos > 0 && index == nowSpeak) {
-                            text = text.substring(paragraphStartPos)
+                            text = text.substring(paragraphStartPos.coerceIn(0, text.length))
                         }
                         val speakText = text.replace(AppPattern.notReadAloudRegex, "")
                         if (speakText.isEmpty()) {
@@ -731,7 +747,11 @@ class HttpReadAloudService : BaseReadAloudService(),
                             is InterruptedException,
                             is CancellationException -> Unit
 
-                            else -> if (isSessionActive(sessionId)) pauseReadAloud()
+                            else -> if (isSessionActive(sessionId)) {
+                                lifecycleScope.launch(Main) {
+                                    if (isSessionActive(sessionId)) pauseReadAloud()
+                                }
+                            }
                         }
                     }.getOrThrow()
                 } ?: resources.openRawResource(R.raw.silent_sound)
@@ -824,26 +844,32 @@ class HttpReadAloudService : BaseReadAloudService(),
                         throw throwable
                     }
                 }
-                ensureSessionActive(sessionId)
-                response.headers["Content-Type"]?.let { contentType ->
-                    val contentType = contentType.substringBefore(";")
-                    val ct = httpTts.contentType
-                    if (contentType == "application/json" || contentType.startsWith("text/")) {
-                        throw NoStackTraceException(response.body.string())
-                    } else if (ct?.isNotBlank() == true) {
-                        if (!contentType.matches(ct.toRegex())) {
-                            throw NoStackTraceException(
-                                "TTS服务器返回错误：" + response.body.string()
-                            )
+                var handedOff = false
+                try {
+                    ensureSessionActive(sessionId)
+                    response.headers["Content-Type"]?.let { contentType ->
+                        val contentType = contentType.substringBefore(";")
+                        val ct = httpTts.contentType
+                        if (contentType == "application/json" || contentType.startsWith("text/")) {
+                            throw NoStackTraceException(response.body.string())
+                        } else if (ct?.isNotBlank() == true) {
+                            if (!contentType.matches(ct.toRegex())) {
+                                throw NoStackTraceException(
+                                    "TTS服务器返回错误：" + response.body.string()
+                                )
+                            }
                         }
                     }
-                }
-                currentCoroutineContext().ensureActive()
-                ensureSessionActive(sessionId)
-                response.body.byteStream().let { stream ->
-                    val checked = checkedAudioStream(stream)
+                    currentCoroutineContext().ensureActive()
+                    ensureSessionActive(sessionId)
+                    val checked = checkedAudioStream(response.body.byteStream())
                     if (!prefetch) downloadErrorNo = 0
+                    handedOff = true
                     return checked
+                } finally {
+                    if (!handedOff) {
+                        runCatching { response.close() }
+                    }
                 }
             } catch (e: Exception) {
                 ensureSessionActive(sessionId)

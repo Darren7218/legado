@@ -70,6 +70,7 @@ abstract class PageDelegate(protected val readView: ReadView) {
     }
 
     protected fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, animationSpeed: Int) {
+        if (viewWidth <= 0 || viewHeight <= 0) return
         val duration = if (dx != 0) {
             (animationSpeed * abs(dx)) / viewWidth
         } else {

@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.Keep
+import io.legado.app.help.PaintPool
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextLine.Companion.emptyTextLine
@@ -96,16 +97,21 @@ data class ReviewColumn(
         path.lineTo(start + height / 6, baseLine)
         path.lineTo(start + height / 6, baseLine - height / 4)
         path.close()
-        val reviewPaint = ChapterProvider.reviewPaint
-        reviewPaint.style = Paint.Style.STROKE
-        canvas.drawPath(path, reviewPaint)
-        reviewPaint.style = Paint.Style.FILL
-        canvas.drawText(
-            countText,
-            (start + height / 9 + end) / 2,
-            baseLine - height * 0.23f,
-            reviewPaint
-        )
+        val reviewPaint = PaintPool.obtain()
+        try {
+            reviewPaint.set(ChapterProvider.reviewPaint)
+            reviewPaint.style = Paint.Style.STROKE
+            canvas.drawPath(path, reviewPaint)
+            reviewPaint.style = Paint.Style.FILL
+            canvas.drawText(
+                countText,
+                (start + height / 9 + end) / 2,
+                baseLine - height * 0.23f,
+                reviewPaint
+            )
+        } finally {
+            PaintPool.recycle(reviewPaint)
+        }
     }
 
 

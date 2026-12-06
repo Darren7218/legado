@@ -75,6 +75,12 @@ class AutoPager(private val readView: ReadView) : AutoReadController {
         readView.invalidate()
     }
 
+    fun onDestroy() {
+        stop()
+        clearDrivers()
+        canvasRecorder.recycle()
+    }
+
     override fun setUserPaused(paused: Boolean) {
         updatePauseReason(AutoReadSession.PauseReason.USER, paused)
     }

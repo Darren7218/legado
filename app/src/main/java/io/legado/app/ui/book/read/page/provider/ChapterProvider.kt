@@ -780,7 +780,7 @@ object ChapterProvider {
         visibleRight = viewWidth - paddingRight
         visibleBottom = paddingTop + visibleHeight
 
-        if (paddingLeft >= visibleRight || paddingTop >= visibleBottom) {
+        if (visibleWidth <= 0 || visibleHeight <= 0 || paddingLeft >= visibleRight || paddingTop >= visibleBottom) {
             AppLog.put("边距设置过大，请重新设置", toast = true)
             setFallbackLayout()
         }
@@ -795,19 +795,18 @@ object ChapterProvider {
     }
 
     private fun setFallbackLayout() {
-        paddingLeft = 20.dpToPx()
-        paddingTop = 5.dpToPx()
-        paddingRight = 20.dpToPx()
-        paddingBottom = 5.dpToPx()
-        visibleWidth = if (doublePage) {
-            viewWidth / 2 - paddingLeft - paddingRight
-        } else {
-            viewWidth - paddingLeft - paddingRight
-        }
+        val pageWidth = if (doublePage) viewWidth / 2 else viewWidth
+        val maxSidePadding = (pageWidth / 4).coerceAtLeast(0)
+        val maxVerticalPadding = (viewHeight / 4).coerceAtLeast(0)
+        paddingLeft = minOf(20.dpToPx(), maxSidePadding)
+        paddingTop = minOf(5.dpToPx(), maxVerticalPadding)
+        paddingRight = minOf(20.dpToPx(), maxSidePadding)
+        paddingBottom = minOf(5.dpToPx(), maxVerticalPadding)
+        visibleWidth = (pageWidth - paddingLeft - paddingRight).coerceAtLeast(1)
         //留1dp画最后一行下划线
-        visibleHeight = viewHeight - paddingTop - paddingBottom
-        visibleRight = viewWidth - paddingRight
-        visibleBottom = paddingTop + visibleHeight
+        visibleHeight = (viewHeight - paddingTop - paddingBottom).coerceAtLeast(1)
+        visibleRight = (viewWidth - paddingRight).coerceAtLeast(paddingLeft + 1)
+        visibleBottom = (paddingTop + visibleHeight).coerceAtLeast(paddingTop + 1)
     }
 
 }

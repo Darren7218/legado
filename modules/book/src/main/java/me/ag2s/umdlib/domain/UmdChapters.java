@@ -30,6 +30,17 @@ public class UmdChapters {
     private final List<byte[]> titles = new ArrayList<>();
     public List<Integer> contentLengths = new ArrayList<>();
     public ByteArrayOutputStream contents = new ByteArrayOutputStream();
+    private byte[] cachedContentBytes;
+    private int cachedContentSize = -1;
+
+    private byte[] getContentBytesCached() {
+        int currentSize = contents.size();
+        if (cachedContentBytes == null || cachedContentSize != currentSize) {
+            cachedContentBytes = contents.toByteArray();
+            cachedContentSize = cachedContentBytes.length;
+        }
+        return cachedContentBytes;
+    }
 
     public void addTitle(String s) {
         titles.add(UmdUtils.stringToUnicodeBytes(s));
@@ -48,16 +59,19 @@ public class UmdChapters {
     }
 
     public byte[] getContent(int index) {
+        if (index < 0 || index >= contentLengths.size()) {
+            return new byte[0];
+        }
+        byte[] b = getContentBytesCached();
         int st = contentLengths.get(index);
-        byte[] b = contents.toByteArray();
-        int end = index + 1 < contentLengths.size() ? contentLengths.get(index + 1) : getTotalContentLen();
-        System.out.println("总长度:" + contents.size());
-        System.out.println("起始值:" + st);
-        System.out.println("结束值:" + end);
+        int rawEnd = index + 1 < contentLengths.size() ? contentLengths.get(index + 1) : b.length;
+        int end = Math.min(rawEnd, b.length);
+        if (st < 0 || st > b.length || end < st) {
+            return new byte[0];
+        }
         byte[] bAr = new byte[end - st];
         System.arraycopy(b, st, bAr, 0, bAr.length);
         return bAr;
-
     }
 
     public String getContentString(int index) {
@@ -200,6 +214,8 @@ public class UmdChapters {
         titles.clear();
         contentLengths.clear();
         contents.reset();
+        cachedContentBytes = null;
+        cachedContentSize = -1;
     }
 
     public int getTotalContentLen() {

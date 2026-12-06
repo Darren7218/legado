@@ -88,9 +88,13 @@ internal class PdfZoomRenderer(private val view: ContentTextView) {
                     continue
                 }
                 if (requested == work.request) {
+                    val oldBitmap = bitmap
                     bitmap = image
                     rendered = work.request
                     renderCount++
+                    if (oldBitmap != null && oldBitmap !== image) {
+                        oldBitmap.recycle()
+                    }
                     view.invalidate()
                 } else {
                     image.recycle()
@@ -127,8 +131,10 @@ internal class PdfZoomRenderer(private val view: ContentTextView) {
     fun close() {
         requests.close()
         scope.cancel()
+        val oldBitmap = bitmap
         bitmap = null
         rendered = null
         requested = null
+        oldBitmap?.recycle()
     }
 }

@@ -142,10 +142,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (visibleRect.isEmpty) return
         if (longScreenshot) {
             canvas.translate(0f, scrollY.toFloat())
         }
-        check(!visibleRect.isEmpty) { "visibleRect 为空" }
         // Capsule backgrounds may extend into either page margin. Keep the shared
         // visibleRect unchanged: PDF zoom and reading positions still use its bounds.
         canvas.clipRect(0f, visibleRect.top, visibleRect.right, visibleRect.bottom)
@@ -649,6 +649,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                         }
                     }
                     val columns = textLine.columns
+                    if (columns.isEmpty()) return
                     for (charIndex in columns.indices) {
                         val textColumn = columns[charIndex]
                         if (textColumn.isTouch(x)) {

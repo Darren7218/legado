@@ -49,6 +49,7 @@ import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.broadcastPendingIntent
 import io.legado.app.utils.defaultSharedPreferences
+import io.legado.app.utils.isForegroundServiceStartDenied
 import io.legado.app.utils.isJsonArray
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
@@ -170,6 +171,8 @@ class AudioPlayService : BaseService(),
     private var dsJob: Job? = null
     private var upNotificationJob: Coroutine<*>? = null
     private var upPlayProgressJob: Job? = null
+    @Volatile
+    private var isDestroyed = false
     private var introSkipEvaluated = false
     private var chapterCompletionHandled = false
     private var playbackGeneration = AudioPlay.currentPlaybackGeneration()
@@ -201,6 +204,7 @@ class AudioPlayService : BaseService(),
                 .submit()
                 .get()
         }.onSuccess {
+            if (isDestroyed) return@onSuccess
             if (it.width > 16 && it.height > 16) {
                 cover = it
                 upMediaMetadata()
@@ -272,6 +276,7 @@ class AudioPlayService : BaseService(),
     }
 
     override fun onDestroy() {
+        isDestroyed = true
         super.onDestroy()
         isPlaying = false
         AudioPlay.upReadTime()
@@ -288,8 +293,8 @@ class AudioPlayService : BaseService(),
         abandonFocus()
         playerListener?.let(exoPlayer::removeListener)
         playerListener = null
-        exoPlayer.release()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        exoPlayer.release()
         mediaSessionCompat.release()
         broadcastReceiver?.let { receiver ->
             kotlin.runCatching { unregisterReceiver(receiver) }
@@ -302,6 +307,7 @@ class AudioPlayService : BaseService(),
         if (notificationJob == null) {
             notificationManager.cancel(NotificationId.AudioPlayService)
         } else {
+            notificationJob.cancel()
             notificationJob.invokeOnCompletion {
                 notificationManager.cancel(NotificationId.AudioPlayService)
             }
@@ -442,6 +448,7 @@ class AudioPlayService : BaseService(),
             }
             var startProgress = false
             val resumed = AudioPlay.runIfPlaybackCurrent(generation) {
+                if (!requestFocus()) return@runIfPlaybackCurrent
                 if (useWakeLock) {
                     wakeLock.acquire()
                     wifiLock?.acquire()
@@ -968,10 +975,15 @@ class AudioPlayService : BaseService(),
     }
 
     private fun upAudioPlayNotification() {
+        if (isDestroyed) return
+        upNotificationJob?.cancel()
         upNotificationJob = execute {
             try {
+                if (isDestroyed) return@execute
                 val notification = createNotification()
-                notificationManager.notify(NotificationId.AudioPlayService, notification.build())
+                if (!isDestroyed) {
+                    notificationManager.notify(NotificationId.AudioPlayService, notification.build())
+                }
             } catch (e: Exception) {
                 AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)
             }
@@ -982,15 +994,16 @@ class AudioPlayService : BaseService(),
      * 更新通知
      */
     override fun startForegroundNotification() {
-        execute {
-            try {
-                val notification = createNotification()
-                startForeground(NotificationId.AudioPlayService, notification.build())
-            } catch (e: Exception) {
-                AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)
-                //创建通知出错不结束服务就会崩溃,服务必须绑定通知
-                stopSelf()
+        try {
+            val notification = createNotification()
+            startForeground(NotificationId.AudioPlayService, notification.build())
+        } catch (e: Exception) {
+            if (e.isForegroundServiceStartDenied()) {
+                throw e
             }
+            AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)
+            //创建通知出错不结束服务就会崩溃,服务必须绑定通知
+            stopSelf()
         }
     }
 
@@ -1009,8 +1022,7 @@ class AudioPlayService : BaseService(),
      * 放弃音频焦点
      */
     private fun abandonFocus() {
-        @Suppress("DEPRECATION")
-        audioManager.abandonAudioFocus(this)
+        MediaHelp.abandonFocus(mFocusRequest)
     }
 
 }

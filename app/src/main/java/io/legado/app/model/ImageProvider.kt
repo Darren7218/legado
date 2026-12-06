@@ -22,6 +22,8 @@ import io.legado.app.utils.FileUtils
 import io.legado.app.utils.SvgUtils
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
@@ -29,6 +31,13 @@ import java.io.FileOutputStream
 import kotlin.math.min
 
 object ImageProvider {
+
+    private val localImageLocks = Array(64) { Mutex() }
+
+    private fun localImageLockFor(path: String): Mutex {
+        val index = (path.hashCode() and Int.MAX_VALUE) % localImageLocks.size
+        return localImageLocks[index]
+    }
 
     private val errorBitmap: Bitmap by lazy {
         BitmapFactory.decodeResource(appCtx.resources, R.drawable.image_loading_error)
@@ -70,12 +79,8 @@ object ImageProvider {
                     removeCount++
                 }
             }
-            //错误图片不能释放,占位用,防止一直重复获取图片
-            if (oldValue != errorBitmap) {
-                oldValue.recycle()
-                //putDebug("ImageProvider: trigger bitmap recycle. URI: $filePath")
-                //putDebug("ImageProvider : cacheUsage ${size()}bytes / ${maxSize()}bytes")
-            }
+            // Do not synchronously recycle() evicted Bitmaps here: ContentTextView /
+            // ParagraphReadView / RenderNode may still hold a reference across frames.
         }
 
     }
@@ -147,20 +152,50 @@ object ImageProvider {
         return withContext(IO) {
             val vFile = BookHelp.getImage(book, src)
             if (!BookHelp.isImageExist(book, src)) {
-                val inputStream = when {
-                    book.isEpub -> EpubFile.getImage(book, src)
-                    book.isPdf -> PdfFile.getImage(book, src)
-                    book.isMobi -> MobiFile.getImage(book, src)
-                    else -> {
-                        BookHelp.saveImage(bookSource, book, src)
-                        null
+                if (book.isEpub || book.isPdf || book.isMobi) {
+                    localImageLockFor(vFile.absolutePath).withLock {
+                        if (!BookHelp.isImageExist(book, src)) {
+                            val inputStream = when {
+                                book.isEpub -> EpubFile.getImage(book, src)
+                                book.isPdf -> PdfFile.getImage(book, src)
+                                else -> MobiFile.getImage(book, src)
+                            }
+                            inputStream?.use { input ->
+                                val parent = vFile.parentFile
+                                if (parent != null && !parent.exists()) {
+                                    parent.mkdirs()
+                                }
+                                val tempFile = File(
+                                    parent,
+                                    "${vFile.name}.tmp.${System.nanoTime()}"
+                                )
+                                var committed = false
+                                try {
+                                    FileOutputStream(tempFile).use { output ->
+                                        input.copyTo(output)
+                                        output.flush()
+                                    }
+                                    if (tempFile.renameTo(vFile)) {
+                                        committed = true
+                                    } else {
+                                        val fallback = FileUtils.createFileIfNotExist(vFile.absolutePath)
+                                        tempFile.inputStream().use { srcIn ->
+                                            FileOutputStream(fallback).use { out ->
+                                                srcIn.copyTo(out)
+                                            }
+                                        }
+                                        committed = true
+                                    }
+                                } finally {
+                                    if (!committed || tempFile.exists()) {
+                                        tempFile.delete()
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-                inputStream?.use { input ->
-                    val newFile = FileUtils.createFileIfNotExist(vFile.absolutePath)
-                    FileOutputStream(newFile).use { output ->
-                        input.copyTo(output)
-                    }
+                } else {
+                    BookHelp.saveImage(bookSource, book, src)
                 }
             }
             return@withContext vFile
