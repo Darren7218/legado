@@ -411,8 +411,19 @@ class EpubFile(var book: Book) : AutoCloseable {
                     return
                 }
                 /*部分书籍DRM处理后，封面获取异常，待优化*/
-                it.coverImage?.inputStream?.use { input ->
-                    val cover = BitmapFactory.decodeStream(input)
+                it.coverImage?.data?.let { data ->
+                    val boundsOpts = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    BitmapFactory.decodeByteArray(data, 0, data.size, boundsOpts)
+                    var sampleSize = 1
+                    while (boundsOpts.outWidth / sampleSize > 1080 || boundsOpts.outHeight / sampleSize > 1080) {
+                        sampleSize *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                    }
+                    val cover = BitmapFactory.decodeByteArray(data, 0, data.size, decodeOpts)
                     if (cover == null) {
                         AppLog.putDebug("Epub: 封面解码失败. path: ${book.bookUrl}")
                         return
@@ -432,6 +443,8 @@ class EpubFile(var book: Book) : AutoCloseable {
                     }
                 } ?: AppLog.putDebug("Epub: 封面获取为空. path: ${book.bookUrl}")
             }
+        } catch (e: OutOfMemoryError) {
+            AppLog.put("加载书籍封面内存不足\n${e.localizedMessage}", e)
         } catch (e: Exception) {
             AppLog.put("加载书籍封面失败\n${e.localizedMessage}", e)
             e.printOnDebug()
@@ -477,7 +490,7 @@ class EpubFile(var book: Book) : AutoCloseable {
                 val size = spineReferences.size
                 while (i < size) {
                     val resource = spineReferences[i].resource
-                    var title = resource.title
+                    var title = resource.title.orEmpty()
                     if (TextUtils.isEmpty(title)) {
                         try {
                             val doc =
@@ -579,7 +592,7 @@ class EpubFile(var book: Book) : AutoCloseable {
             if (ref.resource != null) {
                 val chapter = BookChapter()
                 chapter.bookUrl = book.bookUrl
-                chapter.title = ref.title
+                chapter.title = ref.title.orEmpty()
                 chapter.url = ref.completeHref
                 chapter.startFragmentId = ref.fragmentId
                 chapter.isVolume = !ref.children.isNullOrEmpty()

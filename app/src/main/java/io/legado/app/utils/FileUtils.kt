@@ -285,7 +285,7 @@ object FileUtils {
      */
     fun listFiles(startDirPath: String, allowExtension: String?): Array<File>? {
         return if (allowExtension == null)
-            listFiles(startDirPath, allowExtension = null)
+            listFiles(startDirPath, allowExtensions = null)
         else
             listFiles(startDirPath, arrayOf(allowExtension))
     }
@@ -333,8 +333,7 @@ object FileUtils {
         // Before you delete a Directory or File: rename it!
         val to = File(file.absolutePath + System.currentTimeMillis())
 
-        file.renameTo(to)
-        return to.delete()
+        return if (file.renameTo(to)) to.delete() else file.delete()
     }
 
     /**
@@ -363,10 +362,8 @@ object FileUtils {
     fun copy(src: File, tar: File): Boolean {
         try {
             if (src.isFile) {
-                val inputStream = FileInputStream(src)
-                val outputStream = FileOutputStream(tar)
-                inputStream.use {
-                    outputStream.use {
+                FileInputStream(src).use { inputStream ->
+                    FileOutputStream(tar).use { outputStream ->
                         inputStream.copyTo(outputStream)
                         outputStream.flush()
                     }
@@ -712,24 +709,13 @@ object FileUtils {
     class SortBySize : Comparator<File> {
 
         override fun compare(f1: File?, f2: File?): Int {
-            return if (f1 == null || f2 == null) {
-                if (f1 == null) {
-                    -1
-                } else {
-                    1
-                }
-            } else {
-                if (f1.isDirectory && f2.isFile) {
-                    -1
-                } else if (f1.isFile && f2.isDirectory) {
-                    1
-                } else {
-                    if (f1.length() < f2.length()) {
-                        -1
-                    } else {
-                        1
-                    }
-                }
+            if (f1 === f2) return 0
+            if (f1 == null) return -1
+            if (f2 == null) return 1
+            return when {
+                f1.isDirectory && f2.isFile -> -1
+                f1.isFile && f2.isDirectory -> 1
+                else -> f1.length().compareTo(f2.length())
             }
         }
 
@@ -738,24 +724,13 @@ object FileUtils {
     class SortByTime : Comparator<File> {
 
         override fun compare(f1: File?, f2: File?): Int {
-            return if (f1 == null || f2 == null) {
-                if (f1 == null) {
-                    -1
-                } else {
-                    1
-                }
-            } else {
-                if (f1.isDirectory && f2.isFile) {
-                    -1
-                } else if (f1.isFile && f2.isDirectory) {
-                    1
-                } else {
-                    if (f1.lastModified() > f2.lastModified()) {
-                        -1
-                    } else {
-                        1
-                    }
-                }
+            if (f1 === f2) return 0
+            if (f1 == null) return -1
+            if (f2 == null) return 1
+            return when {
+                f1.isDirectory && f2.isFile -> -1
+                f1.isFile && f2.isDirectory -> 1
+                else -> f2.lastModified().compareTo(f1.lastModified())
             }
         }
 

@@ -131,7 +131,7 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
     }
 
     interface CallBack {
-        val cacheChapters: HashMap<String, HashSet<String>>
+        val cacheChapters: Map<String, Set<String>>
         fun export(position: Int)
         fun exportProgress(bookUrl: String): Int?
         fun exportMsg(bookUrl: String): String?

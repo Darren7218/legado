@@ -11,8 +11,8 @@ object DocumentUtils {
     }
 
     fun delete(root: DocumentFile, fileName: String, vararg subDirs: String) {
-        val parent: DocumentFile? = createFolderIfNotExist(root, *subDirs)
-        parent?.findFile(fileName)?.delete()
+        val parent: DocumentFile = getDirDocument(root, *subDirs) ?: return
+        parent.findFile(fileName)?.delete()
     }
 
     fun createFileIfNotExist(

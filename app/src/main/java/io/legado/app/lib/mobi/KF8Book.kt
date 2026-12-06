@@ -103,6 +103,7 @@ class KF8Book(
         val pos = parsePosURI(href) ?: return ""
         val nextPos = parsePosURI(nextHref) ?: return ""
         val index = getIndexByFID(pos.fid)
+        if (index !in sections.indices) return ""
         val nextIndex = getIndexByFID(nextPos.fid)
         val startFid = pos.fid
         val endFid = if (index == nextIndex) nextPos.fid else Int.MAX_VALUE
@@ -111,11 +112,14 @@ class KF8Book(
         val droppedFrags = section.frags.filter { it.index < startFid }
         var droppedFragsLength = droppedFrags.sumOf { it.length }
         val frags = section.frags.filter { it.index in startFid..endFid }
+        if (frags.isEmpty()) return ""
         val length = skel.length + frags.sumOf { it.length }
         val raw = getRaw(skel.offset, section.length)
         val lastFragDroppedLength =
-            if (index == nextIndex) frags.last().length - nextPos.offset else 0
-        val skeleton = ByteArray(length - pos.offset - lastFragDroppedLength)
+            if (index == nextIndex) (frags.last().length - nextPos.offset).coerceAtLeast(0) else 0
+        val targetSize = length - pos.offset - lastFragDroppedLength
+        if (targetSize < 0) return ""
+        val skeleton = ByteArray(targetSize)
         var leftBytes = skeleton.size
         raw.copyInto(skeleton, 0, 0, skel.length)
         leftBytes -= skel.length
@@ -140,7 +144,7 @@ class KF8Book(
             )
             leftBytes -= frag.length -
                     (if (isFirstFrag) pos.offset else 0) -
-                    (if (isLastFrag && index == nextIndex) nextPos.offset else 0)
+                    (if (isLastFrag) lastFragDroppedLength else 0)
             if (isFirstFrag) {
                 droppedFragsLength += pos.offset
             }

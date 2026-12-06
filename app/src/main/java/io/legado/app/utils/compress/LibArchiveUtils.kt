@@ -249,7 +249,12 @@ object LibArchiveUtils {
                 if (filter != null && !filter.invoke(entryName)) continue
                 val entryFile = prepareArchiveEntryFile(destDir, entryName, isDirectory = false)
 
-                ParcelFileDescriptor.open(entryFile, ParcelFileDescriptor.MODE_WRITE_ONLY).use {
+                ParcelFileDescriptor.open(
+                    entryFile,
+                    ParcelFileDescriptor.MODE_WRITE_ONLY or
+                        ParcelFileDescriptor.MODE_TRUNCATE or
+                        ParcelFileDescriptor.MODE_CREATE
+                ).use {
                     Archive.readDataIntoFd(archive, it.fd)
                     files.add(entryFile)
                 }
@@ -329,7 +334,7 @@ object LibArchiveUtils {
                     continue
                 }
 
-                if (filter != null && filter.invoke(fileName))
+                if (filter == null || filter.invoke(fileName))
                     fileNames.add(fileName)
 
 
@@ -351,8 +356,10 @@ object LibArchiveUtils {
         bytes ?: return null
         val cd = CharsetDetector()
         cd.setText(bytes)
-        val c = cd.detectAll().first().name
-        return String(bytes, Charset.forName(c))
+        val charset = cd.detectAll().firstOrNull()?.name
+            ?.let { runCatching { Charset.forName(it) }.getOrNull() }
+            ?: Charsets.UTF_8
+        return String(bytes, charset)
 
     }
 

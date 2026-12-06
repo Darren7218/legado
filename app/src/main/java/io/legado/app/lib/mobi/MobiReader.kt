@@ -66,19 +66,25 @@ class MobiReader {
         return MobiEntryHeaders(palmDocHeader, mobiHeader, exth, kF8Header)
     }
 
-    private fun readExth(buffer: ByteBuffer): Map<String, Any> {
+    internal fun readExth(buffer: ByteBuffer): Map<String, Any> {
         val magic = buffer.readString(0, 4)
         check(magic == "EXTH") { "Invalid EXTH header" }
         val count = buffer.readUInt32(8)
         var offset = 12
         val map = HashMap<String, Any>()
         for (i in 0..<count) {
+            if (offset < 0 || offset + 8 > buffer.limit()) break
             val type = buffer.readUInt32(offset)
             val length = buffer.readUInt32(offset + 4)
+            if (length < 8 || offset + length > buffer.limit()) break
             if (type in exthRecordTypeMap) {
                 val exthRecordType = exthRecordTypeMap[type]!!
                 val name = exthRecordType.name
                 val data: Any = if (exthRecordType.type == "uint") {
+                    if (length < 12) {
+                        offset += length
+                        continue
+                    }
                     buffer.readUInt32(offset + 8)
                 } else {
                     buffer.readString(offset + 8, length - 8)
@@ -89,7 +95,7 @@ class MobiReader {
                     }
                     @Suppress("UNCHECKED_CAST")
                     val array = map[name] as ArrayList<String>
-                    array.add(data as String)
+                    array.add(data.toString())
                 } else {
                     map[name] = data
                 }

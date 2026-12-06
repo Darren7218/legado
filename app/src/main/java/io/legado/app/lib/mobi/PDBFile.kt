@@ -17,17 +17,31 @@ class PDBFile(private val pfd: ParcelFileDescriptor) {
     val recordCount: Int
 
     init {
-        var buffer = ByteBuffer.allocate(79)
-        fc.read(buffer)
-        name = buffer.readString(0, 32)
-        type = buffer.readString(60, 4)
-        creator = buffer.readString(64, 4)
-        recordCount = buffer.readUInt16(76)
+        try {
+            var buffer = ByteBuffer.allocate(79)
+            readFully(buffer, 0L)
+            name = buffer.readString(0, 32)
+            type = buffer.readString(60, 4)
+            creator = buffer.readString(64, 4)
+            recordCount = buffer.readUInt16(76)
 
-        buffer = ByteBuffer.allocate(recordCount * 8)
-        fc.read(buffer, 78)
-        offsets = IntArray(recordCount) {
-            buffer.readUInt32(it * 8)
+            buffer = ByteBuffer.allocate(recordCount * 8)
+            readFully(buffer, 78L)
+            offsets = IntArray(recordCount) {
+                buffer.readUInt32(it * 8)
+            }
+        } catch (t: Throwable) {
+            kotlin.runCatching { close() }
+            throw t
+        }
+    }
+
+    private fun readFully(dst: ByteBuffer, startPosition: Long) {
+        var pos = startPosition
+        while (dst.hasRemaining()) {
+            val read = fc.read(dst, pos)
+            if (read <= 0) break
+            pos += read
         }
     }
 
@@ -36,14 +50,22 @@ class PDBFile(private val pfd: ParcelFileDescriptor) {
             throw IndexOutOfBoundsException("Record index out of bounds")
         }
         val len = offsets.getOrElse(index + 1) { fc.size().toInt() } - offsets[index]
+        if (len < 0 || len > MAX_PDB_RECORD_SIZE) {
+            throw IllegalStateException("Invalid PDB record length: $len")
+        }
         val buffer = ByteBuffer.allocate(len)
-        fc.read(buffer, offsets[index].toLong())
+        readFully(buffer, offsets[index].toLong())
+        buffer.flip()
         return buffer
     }
 
     fun close() {
         fc.close()
         pfd.close()
+    }
+
+    companion object {
+        private const val MAX_PDB_RECORD_SIZE = 64 * 1024 * 1024
     }
 
 }

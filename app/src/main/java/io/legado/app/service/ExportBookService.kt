@@ -243,11 +243,15 @@ class ExportBookService : BaseService() {
 
     private val groupKey = "${appCtx.packageName}.exportBook"
     private val waitExportBooks = ExportBookQueue<ExportConfig>()
+    private val exportWorkerLock = Any()
     private var exportJob: Job? = null
+    @Volatile
+    private var latestStartId = 0
     private var notificationContentText = appCtx.getString(R.string.service_starting)
 
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         when (intent?.action) {
             IntentAction.start -> kotlin.runCatching {
                 val bookUrl = intent.getStringExtra("bookUrl")?.takeIf { it.isNotBlank() }
@@ -325,17 +329,24 @@ class ExportBookService : BaseService() {
     }
 
     private fun export() {
-        if (exportJob?.isActive == true) {
-            return
-        }
-        exportJob = lifecycleScope.launch(IO) {
-            while (isActive) {
-                val (bookUrl, exportConfig) = waitExportBooks.pollFirst() ?: let {
-                    notificationContentText = "导出完成"
-                    upExportNotification(true)
-                    stopSelf()
-                    return@launch
-                }
+        synchronized(exportWorkerLock) {
+            if (exportJob?.isActive == true) {
+                return
+            }
+            exportJob = lifecycleScope.launch(IO) {
+                while (isActive) {
+                    val item = synchronized(exportWorkerLock) {
+                        waitExportBooks.pollFirst() ?: run {
+                            exportJob = null
+                            null
+                        }
+                    } ?: run {
+                        notificationContentText = "导出完成"
+                        upExportNotification(true)
+                        stopSelfResult(latestStartId)
+                        return@launch
+                    }
+                    val (bookUrl, exportConfig) = item
                 exportProgress[bookUrl] = 0
                 val book = appDb.bookDao.getBook(bookUrl)
                 try {
@@ -373,6 +384,7 @@ class ExportBookService : BaseService() {
                     postEvent(EventBus.EXPORT_BOOK, bookUrl)
                 }
             }
+        }
         }
     }
 
@@ -889,9 +901,9 @@ class ExportBookService : BaseService() {
 
     private fun setAssetsExternal(doc: FileDoc, book: Book, epubBook: EpubBook): String {
         var contentModel = ""
-        doc.list()!!.forEach { folder ->
+        doc.list().orEmpty().forEach { folder ->
             if (folder.isDir && folder.name == "Text") {
-                folder.list()!!.sortedWith { o1, o2 ->
+                folder.list().orEmpty().sortedWith { o1, o2 ->
                     o1.name.cnCompare(o2.name)
                 }.forEach loop@{ file ->
                     if (file.isDir) {
@@ -931,7 +943,7 @@ class ExportBookService : BaseService() {
                 }
             } else if (folder.isDir) {
                 //资源文件
-                folder.list()!!.forEach loop2@{
+                folder.list().orEmpty().forEach loop2@{
                     if (it.isDir) {
                         return@loop2
                     }
@@ -957,19 +969,19 @@ class ExportBookService : BaseService() {
     private fun setAssets(book: Book, epubBook: EpubBook): String {
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/fonts.css").readBytes(),
+                appCtx.assets.open("epub/fonts.css").use { it.readBytes() },
                 "Styles/fonts.css"
             )
         )
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/main.css").readBytes(),
+                appCtx.assets.open("epub/main.css").use { it.readBytes() },
                 "Styles/main.css"
             )
         )
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/logo.png").readBytes(),
+                appCtx.assets.open("epub/logo.png").use { it.readBytes() },
                 "Images/logo.png"
             )
         )
@@ -981,7 +993,7 @@ class ExportBookService : BaseService() {
                 book.getDisplayIntro(),
                 book.kind,
                 book.wordCount,
-                String(appCtx.assets.open("epub/cover.html").readBytes()),
+                appCtx.assets.open("epub/cover.html").use { String(it.readBytes()) },
                 "Text/cover.html"
             )
         )
@@ -993,11 +1005,11 @@ class ExportBookService : BaseService() {
                 book.getDisplayIntro(),
                 book.kind,
                 book.wordCount,
-                String(appCtx.assets.open("epub/intro.html").readBytes()),
+                appCtx.assets.open("epub/intro.html").use { String(it.readBytes()) },
                 "Text/intro.html"
             )
         )
-        return String(appCtx.assets.open("epub/chapter.html").readBytes())
+        return appCtx.assets.open("epub/chapter.html").use { String(it.readBytes()) }
     }
 
     private fun setCover(book: Book, epubBook: EpubBook) {
@@ -1154,9 +1166,9 @@ class ExportBookService : BaseService() {
      * @param scope 导出范围
      * @param size epub 文件包含最大章节数
      */
-    inner class CustomExporter(scopeStr: String, private val size: Int) {
+    inner class CustomExporter(private val scopeStr: String, private val size: Int) {
 
-        private var scope = parseScope(scopeStr)
+        private var scope: Set<Int> = emptySet()
 
         /**
          * 导出Epub
@@ -1167,12 +1179,18 @@ class ExportBookService : BaseService() {
             path: String,
             book: Book
         ) {
+            if (size <= 0) {
+                throw NoStackTraceException("每卷章节数必须大于0")
+            }
             exportProgress[book.bookUrl] = 0
             exportMsg.remove(book.bookUrl)
             postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
             val currentTimeMillis = System.currentTimeMillis()
             val count = appDb.bookChapterDao.getChapterCount(book.bookUrl)
-            scope = scope.filter { it < count }.toHashSet()
+            scope = parseCustomExportScope(scopeStr, count)
+            if (scope.isEmpty()) {
+                throw NoStackTraceException("导出范围无效或超出章节总数")
+            }
 
             val fileDoc = FileDoc.fromDir(path)
 
@@ -1237,10 +1255,12 @@ class ExportBookService : BaseService() {
             if (chapterList.isEmpty()) {
                 throw RuntimeException("书籍<${book.name}>(${epubBookIndex + 1})未找到章节信息")
             }
-            chapterList = chapterList.subList(
-                epubBookIndex * size,
-                min(scope.size, (epubBookIndex + 1) * size)
-            )
+            val fromIndex = epubBookIndex * size
+            val toIndex = min(chapterList.size, (epubBookIndex + 1) * size)
+            if (fromIndex >= toIndex) {
+                return
+            }
+            chapterList = chapterList.subList(fromIndex, toIndex)
             chapterList.forEachIndexed { index, chapter ->
                 currentCoroutineContext().ensureActive()
                 updateProgress(chapterList, index)
@@ -1348,43 +1368,50 @@ class ExportBookService : BaseService() {
          * @param size 每个epub文件包含多少章节
          */
         private fun paresNumOfEpub(total: Int, size: Int): Int {
-            val i = total % size
-            var result = total / size
-            if (i > 0) {
-                result++
-            }
-            return result
+            return computeEpubPartCount(total, size)
         }
 
-        /**
-         * 解析范围字符串
-         *
-         * @param scope 范围字符串
-         * @return 范围
-         *
-         * @since 2023/5/22
-         * @author Discut
-         */
-        private fun parseScope(scope: String): Set<Int> {
-            val split = scope.split(",")
-
-            val result = linkedSetOf<Int>()
-            for (s in split) {
-                val v = s.split("-")
-                if (v.size != 2) {
-                    result.add(s.toInt() - 1)
-                    continue
-                }
-                val left = v[0].toInt()
-                val right = v[1].toInt()
-                if (left > right) {
-                    AppLog.put("Error expression : $s; left > right")
-                    continue
-                }
-                for (i in left..right)
-                    result.add(i - 1)
-            }
-            return result
+        private fun parseScope(scope: String, maxCount: Int = Int.MAX_VALUE): Set<Int> {
+            return parseCustomExportScope(scope, maxCount)
         }
     }
+}
+
+internal fun computeEpubPartCount(total: Int, size: Int): Int {
+    if (size <= 0) {
+        throw NoStackTraceException("每卷章节数必须大于0")
+    }
+    if (total <= 0) return 0
+    return (total + size - 1) / size
+}
+
+internal fun parseCustomExportScope(scope: String, maxCount: Int): LinkedHashSet<Int> {
+    val result = linkedSetOf<Int>()
+    if (maxCount <= 0) return result
+    for (rawSegment in scope.split(",")) {
+        val segment = rawSegment.trim()
+        if (segment.isEmpty()) continue
+        val bounds = segment.split("-")
+        if (bounds.size != 2) {
+            val chapterNum = segment.toIntOrNull() ?: continue
+            if (chapterNum in 1..maxCount) {
+                result.add(chapterNum - 1)
+            }
+            continue
+        }
+        val rawLeft = bounds[0].trim().toIntOrNull() ?: continue
+        val rawRight = bounds[1].trim().toIntOrNull() ?: continue
+        if (rawLeft > rawRight) {
+            AppLog.put("Error expression : $segment; left > right")
+            continue
+        }
+        val left = rawLeft.coerceAtLeast(1)
+        val right = rawRight.coerceAtMost(maxCount)
+        if (left <= right) {
+            for (i in left..right) {
+                result.add(i - 1)
+            }
+        }
+    }
+    return result
 }

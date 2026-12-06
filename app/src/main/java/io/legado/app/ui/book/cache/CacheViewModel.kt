@@ -10,21 +10,21 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.utils.sendValue
 import kotlinx.coroutines.ensureActive
-import kotlin.collections.set
+import java.util.concurrent.ConcurrentHashMap
 
 
 class CacheViewModel(application: Application) : BaseViewModel(application) {
     val upAdapterLiveData = MutableLiveData<String>()
 
     private var loadChapterCoroutine: Coroutine<Unit>? = null
-    val cacheChapters = hashMapOf<String, HashSet<String>>()
+    val cacheChapters = ConcurrentHashMap<String, MutableSet<String>>()
 
     fun loadCacheFiles(books: List<Book>) {
         loadChapterCoroutine?.cancel()
         loadChapterCoroutine = execute {
             books.forEach { book ->
-                if (!book.isLocal && !cacheChapters.contains(book.bookUrl)) {
-                    val chapterCaches = hashSetOf<String>()
+                if (!book.isLocal && !cacheChapters.containsKey(book.bookUrl)) {
+                    val chapterCaches = ConcurrentHashMap.newKeySet<String>()
                     val cacheNames = BookHelp.getChapterFiles(book)
                     if (cacheNames.isNotEmpty()) {
                         appDb.bookChapterDao.getChapterList(book.bookUrl).also {

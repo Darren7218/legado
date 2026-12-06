@@ -32,7 +32,7 @@ import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.File
 import java.time.LocalDate
-import java.time.Period.between
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -379,14 +379,17 @@ fun Book.getExportFileName(
 }
 
 // 根据当前日期计算章节总数
-fun Book.simulatedTotalChapterNum(): Int {
+fun Book.simulatedTotalChapterNum(currentDate: LocalDate = LocalDate.now()): Int {
     return if (readSimulating()) {
-        val currentDate = LocalDate.now()
-        val daysPassed = between(config.startDate ?: currentDate, currentDate).days + 1
+        val startDate = config.startDate ?: currentDate
+        val daysPassed = ChronoUnit.DAYS.between(startDate, currentDate)
+            .coerceIn(0L, Int.MAX_VALUE.toLong() - 1L) + 1L
         // 计算当前应该解锁到哪一章
-        val chaptersToUnlock =
-            max(0, (config.startChapter ?: 0) + (daysPassed * config.dailyChapters))
-        min(totalChapterNum, chaptersToUnlock)
+        val startChapter = (config.startChapter ?: 0).toLong()
+        val daily = config.dailyChapters.toLong()
+        (startChapter + daysPassed * daily)
+            .coerceIn(0L, totalChapterNum.toLong())
+            .toInt()
     } else {
         totalChapterNum
     }

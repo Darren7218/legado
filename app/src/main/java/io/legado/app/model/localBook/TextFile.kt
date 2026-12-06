@@ -44,6 +44,7 @@ class TextFile(private var book: Book) {
             return textFile!!
         }
 
+        @Synchronized
         @Throws(FileNotFoundException::class)
         fun getChapterList(book: Book): ArrayList<BookChapter> {
             return getTextFile(book).getChapterList()
@@ -181,20 +182,23 @@ class TextFile(private var book: Book) {
             var length: Int
             var lastChapterWordCount = 0
             val buffer = ByteArray(bufferSize)
-            var bufferStart = 3
-            bis.read(buffer, 0, 3)
-            if (Utf8BomUtils.hasBom(buffer)) {
+            val head = readUpTo(bis, 3)
+            head.copyInto(buffer)
+            var bufferStart: Int
+            if (head.size == 3 && Utf8BomUtils.hasBom(buffer)) {
                 bufferStart = 0
                 curOffset = 3
+            } else {
+                bufferStart = head.size
             }
             //获取文件中的数据到buffer，直到没有数据为止
-            while (bis.read(
-                    buffer, bufferStart, bufferSize - bufferStart
-                ).also { length = it } > 0
-            ) {
-                var end = bufferStart + length
-                if (end == bufferSize) {
-                    for (i in bufferStart + length - 1 downTo 0) {
+            while (true) {
+                val bytesRead = bis.read(buffer, bufferStart, bufferSize - bufferStart)
+                val totalBytes = bufferStart + if (bytesRead > 0) bytesRead else 0
+                if (totalBytes <= 0) break
+                var end = totalBytes
+                if (bytesRead > 0 && end == bufferSize) {
+                    for (i in totalBytes - 1 downTo 0) {
                         if (buffer[i] == blank) {
                             end = i
                             break
@@ -203,11 +207,12 @@ class TextFile(private var book: Book) {
                 }
                 //将数据转换成String, 不能超过length
                 blockContent = String(buffer, 0, end, charset)
-                buffer.copyInto(buffer, 0, end, bufferStart + length)
-                bufferStart = bufferStart + length - end
+                buffer.copyInto(buffer, 0, end, totalBytes)
+                bufferStart = totalBytes - end
                 length = end
                 //当前Block下使过的String的指针
                 var seekPos = 0
+                var blockByteOffset = curOffset
                 //进行正则匹配
                 val matcher: Matcher = pattern.matcher(blockContent)
                 //如果存在相应章节
@@ -218,8 +223,9 @@ class TextFile(private var book: Book) {
                     val chapterContentLength = chapterContent.length
                     val chapterLength = chapterContent.toByteArray(charset).size.toLong()
                     val titleLength = matcher.group().toByteArray(charset).size.toLong()
+                    val chapterEndOffset = blockByteOffset + chapterLength
                     val lastStart = toc.lastOrNull()?.start ?: curOffset
-                    if (book.getSplitLongChapter() && curOffset + chapterLength - lastStart > maxLengthWithToc) {
+                    if (book.getSplitLongChapter() && chapterEndOffset - lastStart > maxLengthWithToc) {
                         //章节字数太多进行拆分
                         val lastTitle = toc.lastOrNull()?.let {
                             it.end = it.start
@@ -234,8 +240,12 @@ class TextFile(private var book: Book) {
                             toc,
                             lastTitle,
                             chapterContentLength
-                        ).takeIf { it.isNotEmpty() } ?: continue
-                        val (chapters, wordCount) = analyze(lastStart, curOffset + chapterLength)
+                        ).takeIf { it.isNotEmpty() } ?: run {
+                            seekPos += chapterContentLength + matcher.group().length
+                            blockByteOffset += chapterLength + titleLength
+                            continue
+                        }
+                        val (chapters, wordCount) = analyze(lastStart, chapterEndOffset)
                         lastTitle?.let {
                             chapters.forEachIndexed { index, bookChapter ->
                                 bookChapter.title = "$lastTitle(${index + 1})"
@@ -246,7 +256,7 @@ class TextFile(private var book: Book) {
                         //创建当前章节
                         val curChapter = BookChapter()
                         curChapter.title = title
-                        curChapter.start = curOffset + chapterLength
+                        curChapter.start = chapterEndOffset + titleLength
                         curChapter.end = curChapter.start
                         toc.add(curChapter)
                         lastChapterWordCount = 0
@@ -360,6 +370,7 @@ class TextFile(private var book: Book) {
                     }
                     //设置指针偏移
                     seekPos += chapterContentLength + matcher.group().length
+                    blockByteOffset += chapterLength + titleLength
                 }
                 val wordCount = blockContent.length - seekPos
                 bookWordCount += wordCount
@@ -371,6 +382,7 @@ class TextFile(private var book: Book) {
                     it.end = curOffset
                     it.wordCount = StringUtils.wordCountFormat(lastChapterWordCount)
                 }
+                if (bytesRead <= 0 && bufferStart == 0) break
             }
             toc.lastOrNull()?.let { chapter ->
                 //章节字数太多进行拆分
@@ -414,12 +426,15 @@ class TextFile(private var book: Book) {
             var length = 0
             var lastChapterWordCount = 0
             val buffer = ByteArray(bufferSize)
-            var bufferStart = 3
+            var bufferStart: Int
             if (fileStart == 0L) {
-                bis.read(buffer, 0, 3)
-                if (Utf8BomUtils.hasBom(buffer)) {
+                val head = readUpTo(bis, 3)
+                head.copyInto(buffer)
+                if (head.size == 3 && Utf8BomUtils.hasBom(buffer)) {
                     bufferStart = 0
                     curOffset = 3
+                } else {
+                    bufferStart = head.size
                 }
             } else {
                 skipFully(bis, fileStart)

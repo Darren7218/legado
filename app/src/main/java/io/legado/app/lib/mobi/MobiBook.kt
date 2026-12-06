@@ -90,7 +90,7 @@ abstract class MobiBook(
     }
 
     fun getTextRecord(index: Int): ByteArray {
-        if (index < 0 && index >= palmdoc.numTextRecords) {
+        if (index < 0 || index >= palmdoc.numTextRecords) {
             throw IndexOutOfBoundsException("Text record index out of bounds")
         }
         var content = getRecord(index + 1).array()
@@ -103,7 +103,7 @@ abstract class MobiBook(
 
             private var index = -1
             private var bis: ByteArrayInputStream = emptyByteArrayInputStream
-            private var available = textRecordOffsets.last()
+            private var available = textRecordOffsets.lastOrNull() ?: 0
             private var pos = 0
 
             override fun read(): Int {
@@ -127,9 +127,9 @@ abstract class MobiBook(
             }
 
             override fun skip(n: Long): Long {
-                if (n == 0L) return 0L
+                if (n <= 0L || available <= 0) return 0L
 
-                val n1 = min(available, n.toInt())
+                val n1 = min(available.toLong(), n).toInt()
 
                 if (n1 < bis.available()) {
                     bis.skip(n1.toLong())
@@ -143,10 +143,13 @@ abstract class MobiBook(
                 val bIndex = textRecordOffsets.binarySearch(pos + n1)
                 index = abs(bIndex + 1)
 
-                bis = getTextRecord(index).inputStream()
-
-                val offset = textRecordOffsets.getOrNull(index - 1) ?: 0
-                bis.skip((pos + n1 - offset).toLong())
+                if (index >= palmdoc.numTextRecords) {
+                    bis = emptyByteArrayInputStream
+                } else {
+                    bis = getTextRecord(index).inputStream()
+                    val offset = textRecordOffsets.getOrNull(index - 1) ?: 0
+                    bis.skip((pos + n1 - offset).toLong())
+                }
 
                 available -= n1
                 pos += n1

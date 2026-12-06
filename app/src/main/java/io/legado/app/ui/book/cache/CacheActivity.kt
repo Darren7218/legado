@@ -455,7 +455,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             alertBinding.apply {
                 if (cbAllExport.isChecked) {
                     startExport(path, position)
-                    alertDialog.hide()
+                    alertDialog.dismiss()
                     return@apply
                 }
                 val epubScope = etInputScope.text.toString()
@@ -475,7 +475,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                         putExtra("epubScope", epubScope)
                     }
                 }
-                alertDialog.hide()
+                alertDialog.dismiss()
             }
 
         }
@@ -578,7 +578,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         }
     }
 
-    override val cacheChapters: HashMap<String, HashSet<String>>
+    override val cacheChapters: Map<String, Set<String>>
         get() = viewModel.cacheChapters
 
     override fun exportProgress(bookUrl: String): Int? {

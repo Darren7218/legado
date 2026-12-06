@@ -90,17 +90,28 @@ data class FileDoc(
                 val doc = if (isDir) {
                     DocumentFile.fromTreeUri(appCtx, uri)!!
                 } else if (uri.host == "downloads") {
-                    val query = DownloadManager.Query()
-                    query.setFilterById(uri.lastPathSegment!!.toLong())
-                    downloadManager.query(query).use {
-                        if (it.moveToFirst()) {
-                            val lUriColum = it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                            val lUri = it.getString(lUriColum)
-                            DocumentFile.fromSingleUri(appCtx, Uri.parse(lUri))!!
-                        } else {
-                            DocumentFile.fromSingleUri(appCtx, uri)!!
+                    val downloadId = uri.lastPathSegment?.toLongOrNull()
+                    var resolvedDoc: DocumentFile? = null
+                    if (downloadId != null) {
+                        val query = DownloadManager.Query().setFilterById(downloadId)
+                        downloadManager.query(query)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val lUriColumn =
+                                    cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                                val lUri =
+                                    if (lUriColumn >= 0) cursor.getString(lUriColumn) else null
+                                val parsed = lUri?.let(Uri::parse)
+                                val localPath = parsed?.path
+                                if (parsed?.scheme == "file" && !localPath.isNullOrEmpty()) {
+                                    return fromFile(File(localPath))
+                                }
+                                if (parsed != null) {
+                                    resolvedDoc = DocumentFile.fromSingleUri(appCtx, parsed)
+                                }
+                            }
                         }
                     }
+                    resolvedDoc ?: DocumentFile.fromSingleUri(appCtx, uri)!!
                 } else {
                     DocumentFile.fromSingleUri(appCtx, uri)!!
                 }
@@ -171,21 +182,23 @@ fun FileDoc.list(filter: FileDocFilter? = null): ArrayList<FileDoc>? {
                 )
                 cursor?.let {
                     val ici = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    if (ici < 0) return docList
                     val nci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     val sci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                     val mci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                     val dci = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                     if (cursor.moveToFirst()) {
                         do {
+                            val docId = cursor.getString(ici) ?: continue
                             val item = FileDoc(
-                                name = cursor.getString(nci),
-                                isDir = cursor.getString(mci) ==
+                                name = if (nci >= 0) cursor.getString(nci) ?: "" else "",
+                                isDir = mci >= 0 && cursor.getString(mci) ==
                                         DocumentsContract.Document.MIME_TYPE_DIR,
-                                size = cursor.getLong(sci),
-                                lastModified = cursor.getLong(dci),
+                                size = if (sci >= 0) cursor.getLong(sci) else 0L,
+                                lastModified = if (dci >= 0) cursor.getLong(dci) else 0L,
                                 uri = DocumentsContract.buildDocumentUriUsingTree(
                                     uri,
-                                    cursor.getString(ici)
+                                    docId
                                 )
                             )
                             if (filter == null || filter.invoke(item)) {

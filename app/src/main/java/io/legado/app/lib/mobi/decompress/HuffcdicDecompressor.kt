@@ -11,39 +11,48 @@ import java.nio.ByteBuffer
 import kotlin.math.min
 
 @Suppress("SpellCheckingInspection")
-class HuffcdicDecompressor(
-    mobiBook: MobiBook,
-    mobiHeader: MobiHeader,
+class HuffcdicDecompressor private constructor(
+    private val magic: String,
+    private val offset1: Int,
+    private val offset2: Int,
+    private val table1: IntArray,
+    private val mincodeTable: LongArray,
+    private val maxcodeTable: LongArray,
+    private val dictionary: ArrayList<CDICEntry>
 ) : Decompressor {
 
-    private val magic: String
-    private val offset1: Int
-    private val offset2: Int
-    private val table1: IntArray
-    private val mincodeTable = LongArray(33)
-    private val maxcodeTable = LongArray(33)
-    private val dictionary = arrayListOf<CDICEntry>()
+    constructor(
+        mobiBook: MobiBook,
+        mobiHeader: MobiHeader,
+    ) : this(
+        huff = mobiBook.getRecord(mobiHeader.huffcdic),
+        cdicRecords = (1..<mobiHeader.numHuffcdic).map { i ->
+            mobiBook.getRecord(mobiHeader.huffcdic + i)
+        }
+    )
 
-    init {
-        val huff = mobiBook.getRecord(mobiHeader.huffcdic)
-        magic = huff.readString(0, 4)
-        if (magic != "HUFF") error("Invalid HUFF record")
-        offset1 = huff.readUInt32(8)
-        offset2 = huff.readUInt32(12)
-
-        table1 = huff.readIntArray(offset1, 256)
-
+    internal constructor(
+        huff: ByteBuffer,
+        cdicRecords: List<ByteBuffer>,
+    ) : this(
+        magic = huff.readString(0, 4).also { if (it != "HUFF") error("Invalid HUFF record") },
+        offset1 = huff.readUInt32(8),
+        offset2 = huff.readUInt32(12),
+        table1 = huff.readIntArray(huff.readUInt32(8), 256),
+        mincodeTable = LongArray(33),
+        maxcodeTable = LongArray(33),
+        dictionary = arrayListOf()
+    ) {
         huff.position(offset2)
 
         for (i in 1..32) {
-            val mincode = huff.readUInt32().toLong()
-            val maxcode = huff.readUInt32().toLong()
+            val mincode = huff.readUInt32().toLong() and 0xFFFFFFFFL
+            val maxcode = huff.readUInt32().toLong() and 0xFFFFFFFFL
             mincodeTable[i] = mincode shl (32 - i)
-            maxcodeTable[i] = ((maxcode + 1) shl (32 - i)) - 1
+            maxcodeTable[i] = ((maxcode + 1L) shl (32 - i)) - 1L
         }
 
-        for (i in 1..<mobiHeader.numHuffcdic) {
-            val record = mobiBook.getRecord(mobiHeader.huffcdic + i)
+        for (record in cdicRecords) {
             val magic = record.readString(0, 4)
             if (magic != "CDIC") error("Invalid CDIC record")
             val length = record.readUInt32(4)
@@ -64,12 +73,19 @@ class HuffcdicDecompressor(
                 buffer.get(data)
                 dictionary.add(CDICEntry(data, decompressed))
             }
-
         }
-
     }
 
     override fun decompress(data: ByteArray): ByteArray {
+        return decompressInternal(data, 0, HashSet())
+    }
+
+    private fun decompressInternal(
+        data: ByteArray,
+        depth: Int,
+        visiting: HashSet<Int>
+    ): ByteArray {
+        if (depth > 32) error("CDIC decompression depth exceeded")
         val bos = ByteArrayOutputStream()
 
         val buffer = ByteBuffer.wrap(data)
@@ -86,17 +102,19 @@ class HuffcdicDecompressor(
                 bitcount += 32
             }
 
-            val code = (x shr bitcount) and ((1L shl 32) - 1)
-            val t1 = table1[(code shr 24).toInt()]
+            val code = (x shr bitcount) and 0xFFFFFFFFL
+            val t1 = table1[(code ushr 24).toInt()]
             var codelen = t1 and 0x1f
-            var maxcode = (((t1.toLong() shr 8) + 1) shl ((32L - codelen).toInt())) - 1
+            var maxcode = ((((t1.toLong() and 0xFFFFFFFFL) ushr 8) + 1L) shl (32 - codelen)) - 1L
 
             if (t1 and 0x80 == 0) {
-                while (code < mincodeTable[codelen]) {
+                if (codelen <= 0) codelen = 1
+                while (codelen < 32 && code < mincodeTable[codelen]) {
                     codelen++
                 }
                 maxcode = maxcodeTable[codelen]
             }
+            if (codelen <= 0 || codelen > 32) error("Invalid HUFF codelen: $codelen")
 
             bitcount -= codelen
             bitsleft -= codelen
@@ -105,11 +123,21 @@ class HuffcdicDecompressor(
                 break
             }
 
-            val index = (maxcode - code) shr ((32 - codelen))
-            val entry = dictionary[index.toInt()]
+            val dictIndex = ((maxcode - code) ushr (32 - codelen)).toInt()
+            if (dictIndex !in dictionary.indices) {
+                error("Invalid CDIC dictionary index: $dictIndex")
+            }
+            val entry = dictionary[dictIndex]
             if (!entry.decompressed) {
-                entry.data = decompress(entry.data)
-                entry.decompressed = true
+                if (!visiting.add(dictIndex)) {
+                    error("Cyclic CDIC reference at $dictIndex")
+                }
+                try {
+                    entry.data = decompressInternal(entry.data, depth + 1, visiting)
+                    entry.decompressed = true
+                } finally {
+                    visiting.remove(dictIndex)
+                }
             }
 
             bos.write(entry.data)
