@@ -157,14 +157,13 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
     }
 
     fun saveToFile(
-        adapter: BookSourceAdapter,
+        selection: List<BookSourcePart>,
         searchKey: String?,
         sortAscending: Boolean,
         sort: BookSourceSort,
         success: (file: File, name: String) -> Unit
     ) {
         execute {
-            val selection = adapter.selection
             val selectionSize = selection.size
             // Export exactly what is visible and selected, including status/detail filters.
             val sources = selection.toBookSource()

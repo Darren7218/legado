@@ -6,6 +6,7 @@ import io.legado.app.constant.BookType
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.rule.ExploreKind
+import io.legado.app.exception.NoStackTraceException
 import io.legado.app.ui.main.explore.ExploreAdapter.Companion.exploreInfoMapList
 import io.legado.app.utils.ACache
 import io.legado.app.utils.GSON
@@ -14,6 +15,7 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.isJsonArray
 import io.legado.app.utils.printOnDebug
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,7 +26,15 @@ import java.util.concurrent.ConcurrentHashMap
  * 采用md5作为key可以在分类修改后自动重新计算,不需要手动刷新
  */
 
-private val mutexMap by lazy { hashMapOf<String, Mutex>() }
+internal fun parseExploreJsBody(exploreUrl: String): String {
+    val closeIndex = exploreUrl.lastIndexOf("<")
+    if (closeIndex < 4) {
+        throw NoStackTraceException("Invalid <js> exploreUrl")
+    }
+    return exploreUrl.substring(4, closeIndex)
+}
+
+private val mutexMap by lazy { ConcurrentHashMap<String, Mutex>() }
 private val exploreKindsMap by lazy { ConcurrentHashMap<String, List<ExploreKind>>() }
 private val aCache by lazy { ACache.get("explore") }
 
@@ -47,10 +57,11 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
     if (exploreUrl.isNullOrBlank()) {
         return emptyList()
     }
-    val mutex = mutexMap[bookSourceUrl] ?: Mutex().apply { mutexMap[bookSourceUrl] = this }
+    val mutex = mutexMap.computeIfAbsent(bookSourceUrl) { Mutex() }
     mutex.withLock {
         exploreKindsMap[exploreKindsKey]?.let { return it }
         val kinds = arrayListOf<ExploreKind>()
+        var succeeded = false
         withContext(Dispatchers.IO) {
             kotlin.runCatching {
                 val ruleStr = when {
@@ -69,12 +80,13 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                         }
                     }
                     exploreUrl.startsWith("<js>", true) -> {
+                        val body = parseExploreJsBody(exploreUrl)
                         aCache.getAsString(exploreKindsKey)?.takeIf { it.isNotBlank() } ?: run {
                             val exploreInfoMap = exploreInfoMapList[bookSourceUrl] ?: InfoMap(bookSourceUrl).also {
                                 exploreInfoMapList.put(bookSourceUrl, it)
                             }
                             runScriptWithContext {
-                                evalJS(exploreUrl.substring(4, exploreUrl.lastIndexOf("<"))) {
+                                evalJS(body) {
                                     put("infoMap", exploreInfoMap)
                                 }.toString().trim()
                             }.also {
@@ -94,12 +106,16 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                         kinds.add(ExploreKind(kindCfg.first(), kindCfg.getOrNull(1)))
                     }
                 }
+                succeeded = true
             }.onFailure {
+                if (it is CancellationException) throw it
                 kinds.add(ExploreKind("ERROR:${it.localizedMessage}", it.stackTraceToString()))
                 it.printOnDebug()
             }
         }
-        exploreKindsMap[exploreKindsKey] = kinds
+        if (succeeded) {
+            exploreKindsMap[exploreKindsKey] = kinds
+        }
         return kinds
     }
 }

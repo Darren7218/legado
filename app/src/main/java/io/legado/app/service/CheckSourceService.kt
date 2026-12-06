@@ -92,6 +92,7 @@ class CheckSourceService : BaseService() {
     private var originSize = 0
     private var finishCount = 0
 
+    private val notificationLock = Any()
     private val notificationBuilder by lazy {
         NotificationCompat.Builder(this, AppConst.channelIdReadAloud)
             .setSmallIcon(R.drawable.ic_network_check)
@@ -166,14 +167,16 @@ class CheckSourceService : BaseService() {
             return
         }
         checkSessionId = sessionId
-        notificationBuilder.clearActions()
-        notificationBuilder.addAction(
-            R.drawable.ic_stop_black_24dp,
-            getString(R.string.cancel),
-            servicePendingIntent<CheckSourceService>(IntentAction.stop, sessionId.hashCode()) {
-                putExtra(CheckSource.EXTRA_SESSION_ID, sessionId)
-            }
-        )
+        synchronized(notificationLock) {
+            notificationBuilder.clearActions()
+            notificationBuilder.addAction(
+                R.drawable.ic_stop_black_24dp,
+                getString(R.string.cancel),
+                servicePendingIntent<CheckSourceService>(IntentAction.stop, sessionId.hashCode()) {
+                    putExtra(CheckSource.EXTRA_SESSION_ID, sessionId)
+                }
+            )
+        }
         val job = lifecycleScope.launch(searchCoroutine) {
             flow {
                 for (selected in selectedSources) {
@@ -436,24 +439,30 @@ class CheckSourceService : BaseService() {
     }
 
     private fun upNotification() {
-        notificationBuilder.setContentText(notificationMsg)
-        notificationBuilder.setProgress(originSize, finishCount, false)
+        val notification = synchronized(notificationLock) {
+            notificationBuilder.setContentText(notificationMsg)
+            notificationBuilder.setProgress(originSize, finishCount, false)
+            notificationBuilder.build()
+        }
         checkSessionId?.let {
             postEvent(EventBus.CHECK_SOURCE, it to notificationMsg)
         }
-        notificationManager.notify(NotificationId.CheckSourceService, notificationBuilder.build())
+        notificationManager.notify(NotificationId.CheckSourceService, notification)
     }
 
     /**
      * 更新通知
      */
     override fun startForegroundNotification() {
-        notificationBuilder.setContentText(notificationMsg)
-        notificationBuilder.setProgress(originSize, finishCount, false)
+        val notification = synchronized(notificationLock) {
+            notificationBuilder.setContentText(notificationMsg)
+            notificationBuilder.setProgress(originSize, finishCount, false)
+            notificationBuilder.build()
+        }
         checkSessionId?.let {
             postEvent(EventBus.CHECK_SOURCE, it to notificationMsg)
         }
-        startForeground(NotificationId.CheckSourceService, notificationBuilder.build())
+        startForeground(NotificationId.CheckSourceService, notification)
     }
 
 }

@@ -117,13 +117,14 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     private var relativeFilterWarningShown = false
     private var screenKey: String = ""
     private var bookSourceParts = arrayListOf<BookSourcePart>()
-    val totalSourceCount: Int
-        get() = bookSourceParts.size
+    @Volatile
+    var totalSourceCount: Int = 0
+        private set
     private val searchBooks = Collections.synchronizedList(arrayListOf<SearchBook>())
     private val tocMap = ConcurrentHashMap<String, List<BookChapter>>()
     private val _changeSourceProgress = MutableStateFlow(0 to "")
     val changeSourceProgress = _changeSourceProgress.asStateFlow()
-    private var tocMapChapterCount = 0
+    private val tocMapChapterCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val contentProcessor by lazy {
         ContentProcessor.get(oldBook!!)
     }
@@ -247,13 +248,21 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
     }
 
+    fun refreshAsync() {
+        execute {
+            refresh()
+        }
+    }
+
     fun refresh(): Boolean {
         getDbSearchBooks().let {
-            searchBooks.clear()
-            searchBooks.addAll(it)
+            synchronized(searchBooks) {
+                searchBooks.clear()
+                searchBooks.addAll(it)
+            }
             searchCallback?.upAdapter()
         }
-        return searchBooks.isEmpty().also { isEmpty ->
+        return synchronized(searchBooks) { searchBooks.isEmpty() }.also { isEmpty ->
             if (!isEmpty && AppConfig.changeSourceLoadWordCount) {
                 refreshResultMeasurements()
             }
@@ -280,7 +289,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 bookSourceParts.clear()
                 tocMap.clear()
                 bookMap.clear()
-                tocMapChapterCount = 0
+                tocMapChapterCount.set(0)
                 _changeSourceProgress.value = 0 to ""
                 val searchGroup = AppConfig.searchGroup
                 if (searchGroup.isBlank()) {
@@ -294,6 +303,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                         bookSourceParts.addAll(sources)
                     }
                 }
+                totalSourceCount = bookSourceParts.size
                 operationState.startTaskIfCurrent(operation) {
                     initSearchPool()
                     search(operation)
@@ -312,8 +322,14 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 bookSourceParts.clear()
                 tocMap.clear()
                 bookMap.clear()
-                tocMapChapterCount = 0
-                bookSourceParts.add(appDb.bookSourceDao.getBookSourcePart(origin)!!)
+                tocMapChapterCount.set(0)
+                val sourcePart = appDb.bookSourceDao.getBookSourcePart(origin)
+                if (sourcePart == null) {
+                    totalSourceCount = 0
+                    return@withLock
+                }
+                bookSourceParts.add(sourcePart)
+                totalSourceCount = bookSourceParts.size
                 searchBooks.removeIf { it.origin == origin }
                 operationState.startTaskIfCurrent(operation) {
                     initSearchPool()
@@ -400,8 +416,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         for (chapter in chapters) {
             chapter.internString()
         }
-        if (tocMapChapterCount < 30000) {
-            tocMapChapterCount += chapters.size
+        if (tocMapChapterCount.get() < 30000) {
+            tocMapChapterCount.addAndGet(chapters.size)
             tocMap[book.primaryStr()] = chapters
         }
         bookMap[book.primaryStr()] = book

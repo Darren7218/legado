@@ -16,9 +16,27 @@ import io.legado.app.help.http.api.CookieManagerInterface
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.removeCookie
 import io.legado.app.utils.splitNotBlank
+import java.util.concurrent.ConcurrentHashMap
 
 @Keep
 object CookieStore : CookieManagerInterface {
+
+    internal val cachedCookieDomains = ConcurrentHashMap.newKeySet<String>()
+    private val domainLocks = ConcurrentHashMap<String, Any>()
+
+    internal inline fun <T> withDomainLock(domain: String, block: () -> T): T {
+        return synchronized(domainLocks.computeIfAbsent(domain) { Any() }, block)
+    }
+
+    internal fun clearMemoryCookies() {
+        val iterator = cachedCookieDomains.iterator()
+        while (iterator.hasNext()) {
+            val domain = iterator.next()
+            CacheManager.deleteMemory("${domain}_cookie")
+            CacheManager.deleteMemory("${domain}_session_cookie")
+            iterator.remove()
+        }
+    }
 
     /**
      *保存cookie到数据库，会自动识别url的二级域名
@@ -35,6 +53,7 @@ object CookieStore : CookieManagerInterface {
         val domain = NetworkUtils.getSubDomain(url)
         val cookieValue = cookie ?: ""
         appDb.cookieDao.insert(Cookie(domain, cookieValue))
+        cachedCookieDomains.add(domain)
         CacheManager.putMemory("${domain}_cookie", cookieValue)
     }
 
@@ -58,10 +77,13 @@ object CookieStore : CookieManagerInterface {
         if (TextUtils.isEmpty(url) || TextUtils.isEmpty(cookie)) {
             return
         }
-        setCookie(url, mergeCookie(url, cookie))
-        val updatedKeys = cookieToMap(cookie).keys
-        if (updatedKeys.isNotEmpty()) {
-            CookieManager.removeSessionCookieKeys(NetworkUtils.getSubDomain(url), updatedKeys)
+        val domain = NetworkUtils.getSubDomain(url)
+        withDomainLock(domain) {
+            setCookie(url, mergeCookie(url, cookie))
+            val updatedKeys = cookieToMap(cookie).keys
+            if (updatedKeys.isNotEmpty()) {
+                CookieManager.removeSessionCookieKeys(domain, updatedKeys)
+            }
         }
     }
 
@@ -160,9 +182,12 @@ object CookieStore : CookieManagerInterface {
 
     override fun removeCookie(url: String) {
         val domain = NetworkUtils.getSubDomain(url)
-        appDb.cookieDao.delete(domain)
-        CacheManager.deleteMemory("${domain}_cookie")
-        CacheManager.deleteMemory("${domain}_session_cookie")
+        withDomainLock(domain) {
+            appDb.cookieDao.delete(domain)
+            CacheManager.deleteMemory("${domain}_cookie")
+            CacheManager.deleteMemory("${domain}_session_cookie")
+            cachedCookieDomains.remove(domain)
+        }
         android.webkit.CookieManager.getInstance().removeCookie(url)
     }
 
@@ -200,6 +225,7 @@ object CookieStore : CookieManagerInterface {
 
     fun clear() {
         appDb.cookieDao.deleteOkHttp()
+        clearMemoryCookies()
     }
 
 }

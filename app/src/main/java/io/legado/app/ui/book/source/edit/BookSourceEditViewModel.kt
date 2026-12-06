@@ -109,20 +109,27 @@ class BookSourceEditViewModel(application: Application) : BaseViewModel(applicat
         }
     }
 
-    suspend fun importSource(text: String): BookSource {
+    suspend fun importSource(text: String, depth: Int = 0): BookSource {
         return when {
             text.isAbsUrl() -> {
+                if (depth >= 1) {
+                    throw NoStackTraceException("不支持多层跳转导入")
+                }
                 val text1 = okHttpClient.newCallStrResponse { url(text) }.body
-                importSource(text1!!)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw NoStackTraceException("内容为空")
+                importSource(text1, depth + 1)
             }
 
             text.isJsonArray() -> {
                 if (text.contains("ruleSearchUrl") || text.contains("ruleFindUrl")) {
                     val items: List<Map<String, Any>> = jsonPath.parse(text).read("$")
-                    val jsonItem = jsonPath.parse(items[0])
+                    val first = items.firstOrNull() ?: throw NoStackTraceException("格式不对")
+                    val jsonItem = jsonPath.parse(first)
                     ImportOldData.fromOldBookSource(jsonItem)
                 } else {
-                    GSON.fromJsonArray<BookSource>(text).getOrThrow()[0]
+                    GSON.fromJsonArray<BookSource>(text).getOrThrow().firstOrNull()
+                        ?: throw NoStackTraceException("格式不对")
                 }
             }
 

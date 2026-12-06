@@ -18,6 +18,7 @@ import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.CoroutineScope
 import java.text.SimpleDateFormat
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 enum class CheckSourceStatus {
     PASSED,
@@ -45,7 +46,14 @@ object Debug {
     private var debugSource: String? = null
     private val tasks: CompositeCoroutine = CompositeCoroutine()
     private var debugSessionId = 0L
-    val debugMessageMap = HashMap<String, String>()
+    val debugMessageMap = ConcurrentHashMap<String, String>()
+
+    @Synchronized
+    fun clearDebugMessagesIfIdle() {
+        if (!isChecking) {
+            debugMessageMap.clear()
+        }
+    }
     private val debugTimeMap = HashMap<String, Long>()
     private var nextCheckSessionId = 0L
     private var activeCheckSessionId: Long? = null

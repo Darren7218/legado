@@ -28,7 +28,23 @@ internal fun decompressResponse(response: Response): Response {
     val source = try {
         when (response.header("Content-Encoding")?.lowercase()) {
             "gzip" -> GZIPInputStream(body.byteStream()).source().buffer()
-            "deflate" -> InflaterInputStream(body.byteStream(), Inflater(true)).source().buffer()
+            "deflate" -> {
+                val inflater = Inflater(true)
+                try {
+                    object : InflaterInputStream(body.byteStream(), inflater) {
+                        override fun close() {
+                            try {
+                                super.close()
+                            } finally {
+                                inflater.end()
+                            }
+                        }
+                    }.source().buffer()
+                } catch (t: Throwable) {
+                    inflater.end()
+                    throw t
+                }
+            }
             "br" -> BrotliInputStream(body.byteStream()).source().buffer()
             else -> return response
         }

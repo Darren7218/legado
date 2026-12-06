@@ -452,7 +452,7 @@ class BackstageWebView(
             completed = true
             val pageUrl = view.url
             val targetUrl = url ?: resultUrl
-            Coroutine.async(executeContext = IO) {
+            Coroutine.async {
                 syncCookiesNow(pageUrl)
                 StrResponse(targetUrl, resultUrl)
             }.onSuccess {

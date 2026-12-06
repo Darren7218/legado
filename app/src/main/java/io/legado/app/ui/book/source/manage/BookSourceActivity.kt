@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 private const val BOOK_SOURCE_GROUP_QUERY_PREFIX = "group:"
 
@@ -127,7 +128,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     private val checkStatuses = listOf("", BookSourceCheckState.NEEDS_CHECK,
         BookSourceCheckState.PASSED, BookSourceCheckState.FAILED,
         BookSourceCheckState.UNCHECKABLE)
-    private val hostMap = hashMapOf<String, String>()
+    private val hostMap = ConcurrentHashMap<String, String>()
     private val qrResult = registerForActivityResult(QrCodeResult()) {
         it ?: return@registerForActivityResult
         showDialogFragment(ImportBookSourceDialog(it))
@@ -426,7 +427,6 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
                 val state = if (showCheckStatus) checkStatuses[checkStatusFilter] else ""
                 sources.filter { state.isEmpty() || it.checkStatus == state }
             }.map { data ->
-                hostMap.clear()
                 if (groupSourcesByDomain) {
                     data.sortedWith(
                         compareBy<BookSourcePart> { getSourceHost(it.bookSourceUrl) == "#" }
@@ -571,30 +571,36 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             R.id.menu_bottom_sel -> viewModel.bottomSource(*adapter.selection.toTypedArray())
             R.id.menu_add_group -> selectionAddToGroups()
             R.id.menu_remove_group -> selectionRemoveFromGroups()
-            R.id.menu_export_selection -> viewModel.saveToFile(
-                adapter,
-                searchView.query?.toString(),
-                sortAscending,
-                sort
-            ) { file, name ->
-                exportDir.launch {
-                    mode = HandleFileContract.EXPORT
-                    val isJs = file.name.endsWith(".js")
-                    fileData = HandleFileContract.FileData(
-                        name,
-                        file,
-                        if (isJs) "text/javascript" else "application/json"
-                    )
+            R.id.menu_export_selection -> {
+                val selection = adapter.selection
+                viewModel.saveToFile(
+                    selection,
+                    searchView.query?.toString(),
+                    sortAscending,
+                    sort
+                ) { file, name ->
+                    exportDir.launch {
+                        mode = HandleFileContract.EXPORT
+                        val isJs = file.name.endsWith(".js")
+                        fileData = HandleFileContract.FileData(
+                            name,
+                            file,
+                            if (isJs) "text/javascript" else "application/json"
+                        )
+                    }
                 }
             }
 
-            R.id.menu_share_source -> viewModel.saveToFile(
-                adapter,
-                searchView.query?.toString(),
-                sortAscending,
-                sort
-            ) { file, _ ->
-                share(file, if (file.name.endsWith(".js")) "text/javascript" else "text/*")
+            R.id.menu_share_source -> {
+                val selection = adapter.selection
+                viewModel.saveToFile(
+                    selection,
+                    searchView.query?.toString(),
+                    sortAscending,
+                    sort
+                ) { file, _ ->
+                    share(file, if (file.name.endsWith(".js")) "text/javascript" else "text/*")
+                }
             }
 
             R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
@@ -804,7 +810,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     }
 
     override fun getSourceHost(origin: String): String {
-        return hostMap.getOrPut(origin) {
+        return hostMap.computeIfAbsent(origin) {
             NetworkUtils.getSubDomainOrNull(origin) ?: "#"
         }
     }
@@ -878,9 +884,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
 
     override fun onDestroy() {
         super.onDestroy()
-        if (!Debug.isChecking) {
-            Debug.debugMessageMap.clear()
-        }
+        Debug.clearDebugMessagesIfIdle()
     }
 
 }

@@ -17,6 +17,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.model.BookCover
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.mapParallelSafe
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -31,12 +32,12 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.util.Collections
 import java.util.concurrent.Executors
 import kotlin.math.min
 
 class ChangeCoverViewModel(application: Application) : BaseViewModel(application) {
     private val threadCount = AppConfig.threadCount
+    private val searchStateLock = Any()
     private var searchPool: ExecutorCoroutineDispatcher? = null
     private var searchSuccess: ((SearchBook) -> Unit)? = null
     private var upAdapter: (() -> Unit)? = null
@@ -44,6 +45,7 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
     private val defaultCover by lazy {
         listOf(
             SearchBook(
+                bookUrl = "default_cover://local",
                 originName = "默认封面",
                 name = name,
                 author = author,
@@ -55,31 +57,45 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
     val searchStateData = MutableLiveData<Int>()
     var name: String = ""
     var author: String = ""
-    val searchBooks: MutableList<SearchBook> = Collections.synchronizedList(arrayListOf())
+    val searchBooks: MutableList<SearchBook> = arrayListOf()
     val dataFlow = callbackFlow {
 
         searchSuccess = { searchBook ->
-            if (!searchBooks.contains(searchBook)) {
-                searchBooks.add(searchBook)
-                trySend(defaultCover + searchBooks.sortedBy { it.originOrder })
+            val snapshot = synchronized(searchBooks) {
+                if (!searchBooks.contains(searchBook)) {
+                    searchBooks.add(searchBook)
+                    defaultCover + searchBooks.sortedBy { it.originOrder }
+                } else {
+                    null
+                }
+            }
+            if (snapshot != null) {
+                trySend(snapshot)
             }
         }
 
         upAdapter = {
-            trySend(defaultCover + searchBooks.sortedBy { it.originOrder })
+            val snapshot = synchronized(searchBooks) {
+                defaultCover + searchBooks.sortedBy { it.originOrder }
+            }
+            trySend(snapshot)
         }
 
-        appDb.searchBookDao.getEnableHasCover(name, author).let {
-            searchBooks.addAll(it)
+        val initialBooks = appDb.searchBookDao.getEnableHasCover(name, author)
+        val initialSize = synchronized(searchBooks) {
+            searchBooks.addAll(initialBooks)
             trySend(defaultCover + searchBooks.toList())
+            searchBooks.size
         }
 
-        if (searchBooks.size <= 1) {
+        if (initialSize <= 1) {
             startSearch()
         }
 
         awaitClose {
-            searchBooks.clear()
+            synchronized(searchBooks) {
+                searchBooks.clear()
+            }
             searchSuccess = null
             upAdapter = null
         }
@@ -97,36 +113,44 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun initSearchPool() {
+        searchPool?.close()
         searchPool = Executors
             .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
     }
 
     private fun startSearch() {
         execute {
-            stopSearch()
-            if(searchStateData.value == 2) {
+            val enabledParts = if (searchStateData.value == 2) null else appDb.bookSourceDao.allEnabledPart
+            synchronized(searchStateLock) {
+                stopSearch()
+                if (searchStateData.value == 2) {
+                    upAdapter?.invoke()
+                    initSearchPool()
+                    search()
+                    return@execute
+                }
+                synchronized(searchBooks) {
+                    searchBooks.clear()
+                }
                 upAdapter?.invoke()
+                bookSourceParts.clear()
+                bookSourceParts.addAll(enabledParts.orEmpty())
                 initSearchPool()
-                search()
-                return@execute
+                searchWithBookCover()
             }
-            searchBooks.clear()
-            upAdapter?.invoke()
-            bookSourceParts.clear()
-            bookSourceParts.addAll(appDb.bookSourceDao.allEnabledPart)
-            initSearchPool()
-            searchWithBookCover()
         }
     }
 
     private fun searchWithBookCover() {
-        viewModelScope.launch(IO) {
+        val pool = searchPool ?: return
+        task = viewModelScope.launch(pool) {
             searchStateData.postValue(1)
             try {
                 val tempBook = Book(name = name, author = author)
                 val coverUrl = BookCover.searchCover(tempBook)
                 if (!coverUrl.isNullOrEmpty()) {
                     val searchBook = SearchBook(
+                        bookUrl = "book_cover_rule://$coverUrl",
                         originName = "封面规则",
                         name = name,
                         author = author,
@@ -136,35 +160,43 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
                     searchSuccess?.invoke(searchBook)
                     searchStateData.postValue(2)
                 } else {
-                    search()
+                    runSourceSearch()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 AppLog.put("封面规则搜索出错\n${e.localizedMessage}", e)
-                search()
+                runSourceSearch()
             }
         }
     }
 
     private fun search() {
-        task = viewModelScope.launch(searchPool!!) {
-            flow {
-                for (bs in bookSourceParts) {
-                    bs.getBookSource()?.let {
-                        emit(it)
-                    }
-                }
-            }.onStart {
-                searchStateData.postValue(1)
-            }.mapParallelSafe(threadCount) {
-                withTimeout(60000L) {
-                    search(it)
-                }
-            }.onCompletion {
-                searchStateData.postValue(0)
-            }.catch {
-                AppLog.put("封面换源搜索出错\n${it.localizedMessage}", it)
-            }.collect()
+        val pool = searchPool ?: return
+        task = viewModelScope.launch(pool) {
+            runSourceSearch()
         }
+    }
+
+    private suspend fun runSourceSearch() {
+        val sourcesSnapshot = synchronized(searchStateLock) { bookSourceParts.toList() }
+        flow {
+            for (bs in sourcesSnapshot) {
+                bs.getBookSource()?.let {
+                    emit(it)
+                }
+            }
+        }.onStart {
+            searchStateData.postValue(1)
+        }.mapParallelSafe(threadCount) {
+            withTimeout(60000L) {
+                search(it)
+            }
+        }.onCompletion {
+            searchStateData.postValue(0)
+        }.catch {
+            AppLog.put("封面换源搜索出错\n${it.localizedMessage}", it)
+        }.collect()
     }
 
     private suspend fun search(source: BookSource) {
@@ -172,33 +204,40 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
             return
         }
         val searchBook = WebBook.searchBookAwait(
-            source, name,
-            shouldBreak = { it > 0 }).firstOrNull() ?: return
-        if (searchBook.name == name && searchBook.author == author
-            && !searchBook.coverUrl.isNullOrEmpty()
-        ) {
+            source,
+            name,
+            filter = { fName, fAuthor, _ -> fName == name && fAuthor == author },
+            shouldBreak = { it > 0 }
+        ).firstOrNull() ?: return
+        if (!searchBook.coverUrl.isNullOrEmpty()) {
             appDb.searchBookDao.insert(searchBook)
             searchSuccess?.invoke(searchBook)
         }
     }
 
     fun startOrStopSearch() {
-        if (task == null || !task!!.isActive) {
-            startSearch()
-        } else {
-            searchStateData.postValue(0)
-            stopSearch()
+        synchronized(searchStateLock) {
+            if (task == null || task?.isActive != true) {
+                startSearch()
+            } else {
+                searchStateData.postValue(0)
+                stopSearch()
+            }
         }
     }
 
     private fun stopSearch() {
-        task?.cancel()
-        searchPool?.close()
+        synchronized(searchStateLock) {
+            task?.cancel()
+            task = null
+            searchPool?.close()
+            searchPool = null
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
-        searchPool?.close()
+        stopSearch()
     }
 
 }

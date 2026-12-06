@@ -81,24 +81,32 @@ object CookieManager {
     }
 
     private fun updateSessionCookie(domain: String, cookies: String) {
-        val sessionCookie = getSessionCookie(domain)
-        if (sessionCookie.isNullOrEmpty()) {
-            CacheManager.putMemory("${domain}_session_cookie", cookies)
-            return
-        }
+        if (cookies.isBlank()) return
+        CookieStore.withDomainLock(domain) {
+            val sessionCookie = getSessionCookie(domain)
+            if (sessionCookie.isNullOrEmpty()) {
+                CookieStore.cachedCookieDomains.add(domain)
+                CacheManager.putMemory("${domain}_session_cookie", cookies)
+                return
+            }
 
-        val ck = mergeCookies(sessionCookie, cookies) ?: return
-        CacheManager.putMemory("${domain}_session_cookie", ck)
+            val ck = mergeCookies(sessionCookie, cookies) ?: return
+            CookieStore.cachedCookieDomains.add(domain)
+            CacheManager.putMemory("${domain}_session_cookie", ck)
+        }
     }
 
     internal fun removeSessionCookieKeys(domain: String, keys: Collection<String>) {
         if (keys.isEmpty()) return
-        val sessionCookie = getSessionCookie(domain) ?: return
-        val remaining = pruneCookieKeys(sessionCookie, keys.toSet())
-        if (remaining.isNullOrEmpty()) {
-            CacheManager.deleteMemory("${domain}_session_cookie")
-        } else if (remaining != sessionCookie) {
-            CacheManager.putMemory("${domain}_session_cookie", remaining)
+        CookieStore.withDomainLock(domain) {
+            val sessionCookie = getSessionCookie(domain) ?: return
+            val remaining = pruneCookieKeys(sessionCookie, keys.toSet())
+            if (remaining.isNullOrEmpty()) {
+                CacheManager.deleteMemory("${domain}_session_cookie")
+            } else if (remaining != sessionCookie) {
+                CookieStore.cachedCookieDomains.add(domain)
+                CacheManager.putMemory("${domain}_session_cookie", remaining)
+            }
         }
     }
 
@@ -132,23 +140,25 @@ object CookieManager {
      */
     fun removeCookie(url: String, key: String) {
         val domain = NetworkUtils.getSubDomain(url)
-
-        getSessionCookieMap(domain)?.let {
-            if (it.remove(key) != null) {
-                val remainingSession = CookieStore.mapToCookie(it)
-                if (remainingSession.isNullOrEmpty()) {
-                    CacheManager.deleteMemory("${domain}_session_cookie")
-                } else {
-                    CacheManager.putMemory("${domain}_session_cookie", remainingSession)
+        CookieStore.withDomainLock(domain) {
+            getSessionCookieMap(domain)?.let {
+                if (it.remove(key) != null) {
+                    val remainingSession = CookieStore.mapToCookie(it)
+                    if (remainingSession.isNullOrEmpty()) {
+                        CacheManager.deleteMemory("${domain}_session_cookie")
+                    } else {
+                        CookieStore.cachedCookieDomains.add(domain)
+                        CacheManager.putMemory("${domain}_session_cookie", remainingSession)
+                    }
                 }
             }
-        }
 
-        val cookie = getCookieNoSession(url)
-        if (cookie.isNotEmpty()) {
-            val cookieMap = CookieStore.cookieToMap(cookie)
-            if (cookieMap.remove(key) != null) {
-                CookieStore.setCookie(url, CookieStore.mapToCookie(cookieMap).orEmpty())
+            val cookie = getCookieNoSession(url)
+            if (cookie.isNotEmpty()) {
+                val cookieMap = CookieStore.cookieToMap(cookie)
+                if (cookieMap.remove(key) != null) {
+                    CookieStore.setCookie(url, CookieStore.mapToCookie(cookieMap).orEmpty())
+                }
             }
         }
     }

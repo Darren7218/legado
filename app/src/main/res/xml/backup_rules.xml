@@ -6,4 +6,13 @@
     <exclude
         domain="sharedpref"
         path="js_source_api_credentials.xml.bak" />
+    <exclude
+        domain="database"
+        path="legado.db" />
+    <exclude
+        domain="database"
+        path="legado.db-wal" />
+    <exclude
+        domain="database"
+        path="legado.db-shm" />
 </full-backup-content>

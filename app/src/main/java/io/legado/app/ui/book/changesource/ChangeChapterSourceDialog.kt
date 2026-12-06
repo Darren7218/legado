@@ -487,7 +487,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             R.id.menu_check_author -> {
                 AppConfig.changeSourceCheckAuthor = !item.isChecked
                 item.isChecked = !item.isChecked
-                viewModel.refresh()
+                viewModel.refreshAsync()
             }
 
             R.id.menu_load_info -> {

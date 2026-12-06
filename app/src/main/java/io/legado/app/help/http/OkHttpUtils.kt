@@ -112,7 +112,7 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
         }
 
         override fun onResponse(call: Call, response: Response) {
-            block.resume(response)
+            block.resume(response) { _, value, _ -> value.close() }
         }
     })
 

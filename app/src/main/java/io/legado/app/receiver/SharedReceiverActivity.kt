@@ -35,7 +35,7 @@ class SharedReceiverActivity : AppCompatActivity() {
                     dispose(it)
                 }
             }
-            intent.getStringExtra("action") == "readAloud" -> {
+            intent.getStringExtra("action") == "readAloud" && callingPackage == packageName -> {
                 MediaButtonReceiver.readAloud(appCtx, false)
             }
         }
