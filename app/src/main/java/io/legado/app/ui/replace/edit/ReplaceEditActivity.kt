@@ -170,6 +170,7 @@ class ReplaceEditActivity :
     override fun onDestroy() {
         previewJob?.cancel()
         super.onDestroy()
+        softKeyboardTool.detachFromWindow()
         softKeyboardTool.dismiss()
     }
 

@@ -168,11 +168,16 @@ class HandleFileActivity :
                         }
                     }
 
-                    111 -> getFileData()?.let {
-                        viewModel.upload(it.first, it.second, it.third) { url ->
-                            val uri = url.toUri()
-                            setResult(RESULT_OK, Intent().setData(uri))
+                    111 -> {
+                        val fileData = getFileData()
+                        if (fileData == null) {
                             finish()
+                        } else {
+                            viewModel.upload(fileData.first, fileData.second, fileData.third) { url ->
+                                val uri = url.toUri()
+                                setResult(RESULT_OK, Intent().setData(uri))
+                                finish()
+                            }
                         }
                     }
 
@@ -205,6 +210,7 @@ class HandleFileActivity :
         val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
             editView.hint = getString(R.string.enter_directory_path)
         }
+        var submitted = false
 
         alert(getString(R.string.manual_input)) {
             customView { alertBinding.root }
@@ -220,13 +226,16 @@ class HandleFileActivity :
                     isExternalStorage(file) &&
                     file.checkWrite()
                 ) {
+                    submitted = true
                     onResult(Intent().setData(Uri.fromFile(file)))
                 } else {
                     toastOnUi(getString(R.string.invalid_directory))
                 }
             }
             onDismiss {
-                finish()
+                if (!submitted) {
+                    finish()
+                }
             }
             cancelButton()
         }
@@ -384,11 +393,14 @@ class HandleFileActivity :
             return
         }
         if (mode == HandleFileContract.EXPORT) {
-            getFileData()?.let { fileData ->
-                viewModel.saveToLocal(uri, fileData.first, fileData.second) { savedUri ->
-                    setResult(RESULT_OK, Intent().setData(savedUri))
-                    finish()
-                }
+            val fileData = getFileData()
+            if (fileData == null) {
+                finish()
+                return
+            }
+            viewModel.saveToLocal(uri, fileData.first, fileData.second) { savedUri ->
+                setResult(RESULT_OK, Intent().setData(savedUri))
+                finish()
             }
         } else {
             data.putExtra("value", intent.getStringExtra("value"))

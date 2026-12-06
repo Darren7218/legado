@@ -96,10 +96,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import io.legado.app.ui.rss.read.safeDecodeDownloadFileName
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.lang.ref.WeakReference
-import java.net.URLDecoder
 import java.util.ArrayDeque
 import java.util.Date
 import java.util.concurrent.TimeUnit
@@ -790,8 +790,8 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
             return@setOnLongClickListener false
         }
         currentWebView.setDownloadListener { url, _, contentDisposition, _, _ ->
-            var fileName = URLUtil.guessFileName(url, contentDisposition, null)
-            fileName = URLDecoder.decode(fileName, "UTF-8")
+            val guessed = URLUtil.guessFileName(url, contentDisposition, null)
+            val fileName = safeDecodeDownloadFileName(guessed)
             currentWebView.longSnackbar(fileName, getString(R.string.action_download)) {
                 Download.start(requireContext(), url, fileName)
             }
@@ -1051,18 +1051,18 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         @JavascriptInterface
         fun lockOrientation(orientation: String) {
             val fra = dialogRef.get() ?: return
-            val ctx = fra.requireActivity()
-            if (fra.isFullScreen && fra.dialog?.isShowing == true) {
-                fra.lifecycleScope.launch(Dispatchers.Main) {
-                    ctx.requestedOrientation = when (orientation) {
-                        "portrait", "portrait-primary" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        "portrait-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-                        "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE //横屏且受重力控制正反
-                        "landscape-primary" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE //正向横屏
-                        "landscape-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE //反向横屏
-                        "any", "unspecified" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
-                        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
+            fra.lifecycleScope.launch(Dispatchers.Main) {
+                if (!fra.isAdded || !fra.isFullScreen || fra.dialog?.isShowing != true) {
+                    return@launch
+                }
+                fra.activity?.requestedOrientation = when (orientation) {
+                    "portrait", "portrait-primary" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    "portrait-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+                    "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE //横屏且受重力控制正反
+                    "landscape-primary" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE //正向横屏
+                    "landscape-secondary" -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE //反向横屏
+                    "any", "unspecified" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                    else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
             }
         }
@@ -1070,9 +1070,9 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         @JavascriptInterface
         fun onCloseRequested() {
             val fra = dialogRef.get() ?: return
-            if (fra.dialog?.isShowing == true) {
-                fra.lifecycleScope.launch(Dispatchers.Main) {
-                    fra.dismiss()
+            fra.lifecycleScope.launch(Dispatchers.Main) {
+                if (fra.isAdded && fra.dialog?.isShowing == true) {
+                    fra.dismissAllowingStateLoss()
                 }
             }
         }

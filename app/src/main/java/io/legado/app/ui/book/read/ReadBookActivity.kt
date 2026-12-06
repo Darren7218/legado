@@ -1052,8 +1052,9 @@ class ReadBookActivity : BaseReadBookActivity(),
     private fun showChapterChangeSource(batchMode: Boolean = false) {
         lifecycleScope.launch {
             val book = ReadBook.book ?: return@launch
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-                ?: return@launch
+            val chapter = withContext(IO) {
+                appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+            } ?: return@launch
             binding.readMenu.runMenuOut()
             showDialogFragment(
                 ChangeChapterSourceDialog(
@@ -2338,56 +2339,61 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun payAction() {
         val book = ReadBook.book ?: return
         if (book.isLocal) return
-        val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-        if (chapter == null) {
-            toastOnUi("no chapter")
-            return
-        }
-        alert(R.string.chapter_pay) {
-            setMessage(chapter.title)
-            yesButton {
-                Coroutine.async(lifecycleScope) {
-                    val source =
-                        ReadBook.bookSource ?: throw NoStackTraceException("no book source")
-                    val payAction = source.getContentRule().payAction
-                    if (payAction.isNullOrBlank()) {
-                        throw NoStackTraceException("no pay action")
-                    }
-                    val java = SourceLoginJsExtensions(this@ReadBookActivity, source, BookType.text)
-                    runScriptWithContext {
-                        source.evalJS(payAction) {
-                            put("java", java)
-                            put("book", book)
-                            put("chapter", chapter)
-                            put("title", chapter.title)
-                            put("baseUrl", chapter.url)
-                            put("result", null)
-                            put("src", null)
-                        }.toString()
-                    }
-                }.onSuccess(IO) {
-                    if (it.isAbsUrl()) {
-                        startActivity<WebViewActivity> {
-                            val bookSource = ReadBook.bookSource
-                            putExtra("title", getString(R.string.chapter_pay))
-                            putExtra("url", it)
-                            putExtra("sourceOrigin", bookSource?.bookSourceUrl)
-                            putExtra("sourceName", bookSource?.bookSourceName)
-                            putExtra("sourceType", bookSource?.getSourceType())
-                        }
-                    } else if (it.isTrue()) {
-                        //购买成功后刷新目录
-                        ReadBook.book?.let {
-                            ReadBook.curTextChapter = null
-                            BookHelp.delContent(book, chapter)
-                            loadChapterList(book)
-                        }
-                    }
-                }.onError {
-                    AppLog.put("执行购买操作出错\n${it.localizedMessage}", it, true)
-                }
+        lifecycleScope.launch {
+            val chapter = withContext(IO) {
+                appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
             }
-            noButton()
+            if (isFinishing || isDestroyed) return@launch
+            if (chapter == null) {
+                toastOnUi("no chapter")
+                return@launch
+            }
+            alert(R.string.chapter_pay) {
+                setMessage(chapter.title)
+                yesButton {
+                    Coroutine.async(lifecycleScope) {
+                        val source =
+                            ReadBook.bookSource ?: throw NoStackTraceException("no book source")
+                        val payAction = source.getContentRule().payAction
+                        if (payAction.isNullOrBlank()) {
+                            throw NoStackTraceException("no pay action")
+                        }
+                        val java = SourceLoginJsExtensions(this@ReadBookActivity, source, BookType.text)
+                        runScriptWithContext {
+                            source.evalJS(payAction) {
+                                put("java", java)
+                                put("book", book)
+                                put("chapter", chapter)
+                                put("title", chapter.title)
+                                put("baseUrl", chapter.url)
+                                put("result", null)
+                                put("src", null)
+                            }.toString()
+                        }
+                    }.onSuccess(IO) {
+                        if (it.isAbsUrl()) {
+                            startActivity<WebViewActivity> {
+                                val bookSource = ReadBook.bookSource
+                                putExtra("title", getString(R.string.chapter_pay))
+                                putExtra("url", it)
+                                putExtra("sourceOrigin", bookSource?.bookSourceUrl)
+                                putExtra("sourceName", bookSource?.bookSourceName)
+                                putExtra("sourceType", bookSource?.getSourceType())
+                            }
+                        } else if (it.isTrue()) {
+                            //购买成功后刷新目录
+                            ReadBook.book?.let {
+                                ReadBook.curTextChapter = null
+                                BookHelp.delContent(book, chapter)
+                                loadChapterList(book)
+                            }
+                        }
+                    }.onError {
+                        AppLog.put("执行购买操作出错\n${it.localizedMessage}", it, true)
+                    }
+                }
+                noButton()
+            }
         }
     }
 

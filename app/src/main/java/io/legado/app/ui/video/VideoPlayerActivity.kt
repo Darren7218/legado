@@ -662,7 +662,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 VideoPlay.rssStar?.let { showDialogFragment(RssFavoritesDialog(it)) }
             }
             R.id.menu_float_window -> startFloatingWindow()
-            R.id.menu_config_settings -> showDialogFragment(SettingsDialog(this))
+            R.id.menu_config_settings -> showDialogFragment<SettingsDialog>()
             R.id.menu_login -> VideoPlay.source?.let {s ->
                when (s) {
                     is BookSource -> {

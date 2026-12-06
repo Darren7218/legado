@@ -150,6 +150,7 @@ class RssSourceEditActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        softKeyboardTool.detachFromWindow()
         softKeyboardTool.dismiss()
     }
 

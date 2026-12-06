@@ -578,6 +578,8 @@ class CodeEditActivity :
             destroy()
         }
         safeEditor = null
+        softKeyboardTool.detachFromWindow()
+        softKeyboardTool.dismiss()
         super.onDestroy()
     }
 

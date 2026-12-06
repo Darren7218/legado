@@ -131,18 +131,20 @@ class RssFavoritesActivity : BaseActivity<ActivityRssFavoritesBinding>() {
     }
 
     private fun deleteGroup() {
-        if (groupList.isEmpty()) {
+        val item = binding.viewPager.currentItem
+        if (item !in groupList.indices) {
             return
         }
+        val group = groupList[item]
         alert(R.string.draw) {
-            val item = binding.viewPager.currentItem
-            val group = groupList[item]
             setMessage(
                 getString(R.string.sure_del) + "\n<" + group + ">" + getString(R.string.group)
             )
             noButton()
             yesButton {
-                appDb.rssStarDao.deleteByGroup(group)
+                lifecycleScope.launch(IO) {
+                    appDb.rssStarDao.deleteByGroup(group)
+                }
             }
         }
     }
@@ -155,7 +157,9 @@ class RssFavoritesActivity : BaseActivity<ActivityRssFavoritesBinding>() {
             )
             noButton()
             yesButton {
-                appDb.rssStarDao.deleteAll()
+                lifecycleScope.launch(IO) {
+                    appDb.rssStarDao.deleteAll()
+                }
             }
         }
     }

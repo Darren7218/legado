@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
@@ -23,10 +24,20 @@ import io.legado.app.ui.rss.read.ReadRss
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class ReadRecordDialog(private val origin: String? = null) : BaseDialogFragment(R.layout.dialog_recycler_view),
+class ReadRecordDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
     Toolbar.OnMenuItemClickListener {
 
+    constructor(origin: String?) : this() {
+        arguments = Bundle().apply {
+            putString("origin", origin)
+        }
+    }
+
+    private val origin: String? get() = arguments?.getString("origin")
     private val viewModel by viewModels<RssSortViewModel>()
     private val binding by viewBinding(DialogRecyclerViewBinding::bind)
     private val adapter by lazy {
@@ -50,24 +61,32 @@ class ReadRecordDialog(private val origin: String? = null) : BaseDialogFragment(
             recyclerView.layoutManager = LinearLayoutManager(requireContext())
             recyclerView.adapter = adapter
         }
-        adapter.setItems(viewModel.getRecords(origin))
         adapter.setOnRecordClickListener(object : OnRecordClickListener {
             override fun onRecordClick(record: RssReadRecord?) {
-                record?.let { ReadRss.readRss(activity as AppCompatActivity, it)}
+                val hostActivity = activity as? AppCompatActivity ?: return
+                record?.let { ReadRss.readRss(hostActivity, it) }
             }
         })
+        viewLifecycleOwner.lifecycleScope.launch {
+            val records = withContext(IO) { viewModel.getRecords(origin) }
+            if (!isAdded || getView() == null) return@launch
+            adapter.setItems(records)
+        }
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
             R.id.menu_clear -> {
-                alert(R.string.draw) {
-                    val countRead = viewModel.countRecords(origin)
-                    setMessage(getString(R.string.sure_del) + "\n" + countRead + " " + getString(R.string.read_record))
-                    noButton()
-                    yesButton {
-                        viewModel.deleteAllRecord(origin)
-                        adapter.clearItems()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val countRead = withContext(IO) { viewModel.countRecords(origin) }
+                    if (!isAdded || getView() == null) return@launch
+                    alert(R.string.draw) {
+                        setMessage(getString(R.string.sure_del) + "\n" + countRead + " " + getString(R.string.read_record))
+                        noButton()
+                        yesButton {
+                            viewModel.deleteAllRecord(origin)
+                            adapter.clearItems()
+                        }
                     }
                 }
             }

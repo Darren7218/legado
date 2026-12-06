@@ -428,8 +428,8 @@ class ReadRssActivity :
             return@setOnLongClickListener false
         }
         currentWebView.setDownloadListener { url, _, contentDisposition, _, _ ->
-            var fileName = URLUtil.guessFileName(url, contentDisposition, null)
-            fileName = URLDecoder.decode(fileName, "UTF-8")
+            val guessed = URLUtil.guessFileName(url, contentDisposition, null)
+            val fileName = safeDecodeDownloadFileName(guessed)
             currentWebView.longSnackbar(fileName, getString(R.string.action_download)) {
                 Download.start(this, url, fileName)
             }
@@ -1008,4 +1008,8 @@ class ReadRssActivity :
         private val webCookieManager by lazy { android.webkit.CookieManager.getInstance() }
     }
 
+}
+
+internal fun safeDecodeDownloadFileName(fileName: String): String {
+    return runCatching { URLDecoder.decode(fileName, "UTF-8") }.getOrDefault(fileName)
 }

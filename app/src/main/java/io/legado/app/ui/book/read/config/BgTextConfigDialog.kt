@@ -79,7 +79,9 @@ import io.legado.app.help.http.addHeaders
 import io.legado.app.help.http.newCallResponse
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.setSelectionSafely
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
@@ -252,7 +254,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
     }
 
     @SuppressLint("InflateParams")
-    private fun initEvent() = with(ReadBookConfig.durConfig) {
+    private fun initEvent() {
         binding.ivEdit.setOnClickListener {
             alert(R.string.style_name) {
                 val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
@@ -281,12 +283,12 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             }
         }
         binding.swDarkStatusIcon.setOnCheckedChangeListener { _, isChecked ->
-            setCurStatusIconDark(isChecked)
+            ReadBookConfig.durConfig.setCurStatusIconDark(isChecked)
             (activity as? ReadBookActivity)?.upSystemUiVisibility()
         }
         binding.tvTextColor.setOnClickListener {
             ColorPickerDialog.newBuilder()
-                .setColor(curTextColor())
+                .setColor(ReadBookConfig.durConfig.curTextColor())
                 .setShowAlphaSlider(false)
                 .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
                 .setDialogId(TEXT_COLOR)
@@ -305,7 +307,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
         }
         binding.tvTextAccentColor.setOnClickListener {
             ColorPickerDialog.newBuilder()
-                .setColor(curTextAccentColor())
+                .setColor(ReadBookConfig.durConfig.curTextAccentColor())
                 .setShowAlphaSlider(false)
                 .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
                 .setDialogId(TEXT_ACCENT_COLOR)
@@ -360,8 +362,9 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             true
         }
         binding.tvBgColor.setOnClickListener {
+            val durConfig = ReadBookConfig.durConfig
             val bgColor =
-                if (curBgType() == 0) curBgStr().toColorInt()
+                if (durConfig.curBgType() == 0) durConfig.curBgStr().toColorInt()
                 else "#015A86".toColorInt()
             ColorPickerDialog.newBuilder()
                 .setColor(bgColor)
@@ -706,6 +709,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             ReadBookConfig.import(byteArray)
         }.onSuccess {
             ReadBookConfig.durConfig = it
+            initData()
             postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
             toastOnUi("导入成功")
         }.onError {
@@ -719,30 +723,34 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             lifecycleScope.launch {
                 kotlin.runCatching {
                     appCtx.toastOnUi("下载图片中...")
-                    val analyzeUrl = AnalyzeUrl(uri.toString())
-                    val url = analyzeUrl.urlNoQuery
-                    var file = requireContext().externalFiles
-                    val res = okHttpClient.newCallResponse(0) {
-                        addHeaders(analyzeUrl.headerMap)
-                        url(url)
-                    }
-                    val contentType = res.header("Content-Type") ?: "image/jpeg"
-                    val imageType = when {
-                        contentType.contains("png", ignoreCase = true) -> "png"
-                        contentType.contains("gif", ignoreCase = true) -> "gif"
-                        contentType.contains("webp", ignoreCase = true) -> "webp"
-                        else -> "jpg"
-                    }
-                    val suffix = if (url.contains(".9.png", true)) {
-                        ".9.png"
-                    } else {
-                        ".$imageType"
-                    }
-                    val fileName = MD5Utils.md5Encode(url) + suffix
-                    file = FileUtils.createFileIfNotExist(file, "bg", fileName)
-                    res.body.byteStream().use { inputStream ->
-                        FileOutputStream(file).use { outputStream ->
-                            inputStream.copyTo(outputStream)
+                    val fileName = withContext(IO) {
+                        val analyzeUrl = AnalyzeUrl(uri.toString())
+                        val url = analyzeUrl.urlNoQuery
+                        var file = appCtx.externalFiles
+                        okHttpClient.newCallResponse(0) {
+                            addHeaders(analyzeUrl.headerMap)
+                            url(url)
+                        }.use { res ->
+                            val contentType = res.header("Content-Type") ?: "image/jpeg"
+                            val imageType = when {
+                                contentType.contains("png", ignoreCase = true) -> "png"
+                                contentType.contains("gif", ignoreCase = true) -> "gif"
+                                contentType.contains("webp", ignoreCase = true) -> "webp"
+                                else -> "jpg"
+                            }
+                            val suffix = if (url.contains(".9.png", true)) {
+                                ".9.png"
+                            } else {
+                                ".$imageType"
+                            }
+                            val name = MD5Utils.md5Encode(url) + suffix
+                            file = FileUtils.createFileIfNotExist(file, "bg", name)
+                            res.body.byteStream().use { inputStream ->
+                                FileOutputStream(file).use { outputStream ->
+                                    inputStream.copyTo(outputStream)
+                                }
+                            }
+                            name
                         }
                     }
                     ReadBookConfig.durConfig.setCurBg(2, fileName)

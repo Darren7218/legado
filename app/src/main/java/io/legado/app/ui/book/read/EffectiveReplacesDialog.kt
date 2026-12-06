@@ -8,6 +8,7 @@ import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
@@ -18,12 +19,16 @@ import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.databinding.DialogRecyclerViewBinding
 import io.legado.app.databinding.Item1lineTextAndCloseBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.replace.edit.ReplaceEditActivity
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 起效的替换规则
@@ -66,13 +71,22 @@ class EffectiveReplacesDialog() : BaseDialogFragment(R.layout.dialog_recycler_vi
             recyclerView.layoutManager = LinearLayoutManager(requireContext())
             recyclerView.adapter = adapter
         }
-        val effectiveReplaceRules = if (sourceReplacement) {
-            appDb.replaceRuleDao.findByIds(*arguments!!.getLongArray("sourceRuleIds")!!)
-        } else ReadBook.curTextChapter?.effectiveReplaceRules ?: emptyList()
-        if (!sourceReplacement && AppConfig.chineseConverterType > 0) {
-            adapter.setItems(effectiveReplaceRules + chineseConvert)
+        if (sourceReplacement) {
+            val ids = arguments?.getLongArray("sourceRuleIds") ?: LongArray(0)
+            viewLifecycleOwner.lifecycleScope.launch {
+                val effectiveReplaceRules = withContext(IO) {
+                    appDb.replaceRuleDao.findByIds(*ids)
+                }
+                if (!isAdded || getView() == null) return@launch
+                adapter.setItems(effectiveReplaceRules)
+            }
         } else {
-            adapter.setItems(effectiveReplaceRules)
+            val effectiveReplaceRules = ReadBook.curTextChapter?.effectiveReplaceRules ?: emptyList()
+            if (AppConfig.chineseConverterType > 0) {
+                adapter.setItems(effectiveReplaceRules + chineseConvert)
+            } else {
+                adapter.setItems(effectiveReplaceRules)
+            }
         }
     }
 
@@ -126,7 +140,9 @@ class EffectiveReplacesDialog() : BaseDialogFragment(R.layout.dialog_recycler_vi
                         return@let
                     }
                     item.isEnabled = false
-                    appDb.replaceRuleDao.enable(item.id, false)
+                    Coroutine.async {
+                        appDb.replaceRuleDao.enable(item.id, false)
+                    }
                 }
             }
         }

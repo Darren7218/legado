@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import splitties.systemservices.layoutInflater
 import splitties.systemservices.windowManager
+import java.lang.ref.WeakReference
 
 /**
  * 键盘帮助浮窗
@@ -56,6 +57,14 @@ class KeyboardToolPop(
     private val binding = PopupKeyboardToolBinding.inflate(LayoutInflater.from(context))
     private val adapter = Adapter(context)
     private var mIsSoftKeyBoardShowing = false
+    private var attachedDecorView: WeakReference<View>? = null
+    private val attachStateListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+
+        override fun onViewDetachedFromWindow(v: View) {
+            detachFromWindow()
+        }
+    }
     var initialPadding = 0
 
     init {
@@ -71,7 +80,11 @@ class KeyboardToolPop(
     }
 
     fun attachToWindow(window: Window) {
-        window.decorView.viewTreeObserver.addOnGlobalLayoutListener(this)
+        detachFromWindow()
+        val decorView = window.decorView
+        attachedDecorView = WeakReference(decorView)
+        decorView.viewTreeObserver.addOnGlobalLayoutListener(this)
+        decorView.addOnAttachStateChangeListener(attachStateListener)
         contentView.activity?.observeEvent<Int>(PreferKey.showBoardLine) { rows ->
             updateRowCount(rows)
         }
@@ -79,6 +92,16 @@ class KeyboardToolPop(
             View.MeasureSpec.UNSPECIFIED,
             View.MeasureSpec.UNSPECIFIED,
         )
+    }
+
+    fun detachFromWindow() {
+        val decorView = attachedDecorView?.get()
+        attachedDecorView = null
+        decorView?.removeOnAttachStateChangeListener(attachStateListener)
+        val observer = decorView?.viewTreeObserver
+        if (observer != null && observer.isAlive) {
+            observer.removeOnGlobalLayoutListener(this)
+        }
     }
 
     private fun updateRowCount(rows: Int) {
@@ -94,6 +117,13 @@ class KeyboardToolPop(
     }
 
     override fun onGlobalLayout() {
+        val hostActivity = rootView.activity
+        if (!rootView.isAttachedToWindow ||
+            hostActivity?.isFinishing == true ||
+            hostActivity?.isDestroyed == true
+        ) {
+            return
+        }
         val keyboardHeight = resolveKeyboardHeight()
         val preShowing = mIsSoftKeyBoardShowing
         if (keyboardHeight > 0) {

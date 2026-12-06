@@ -194,10 +194,14 @@ class BookInfoActivity :
             return@registerForActivityResult
         }
         book?.let { book ->
-            viewModel.bookSource = appDb.bookSourceDao.getBookSource(book.origin)?.also { source ->
-                viewModel.hasCustomBtn = source.customButton
+            lifecycleScope.launch {
+                val source = withContext(IO) { appDb.bookSourceDao.getBookSource(book.origin) }
+                if (isFinishing || isDestroyed) return@launch
+                viewModel.bookSource = source?.also {
+                    viewModel.hasCustomBtn = it.customButton
+                }
+                viewModel.refreshBook(book)
             }
-            viewModel.refreshBook(book)
         }
     }
     private var chapterChanged = false
@@ -229,9 +233,12 @@ class BookInfoActivity :
 
     private var pooledWebView: PooledWebView? = null
 
-    private val imgAvailableWidth by lazy {
+    private fun resolveImgAvailableWidth(): Int {
         val textView = introTextView
-        textView.width - textView.paddingLeft - textView.paddingRight - 8.dpToPx()  //8是为了文字对齐额外的右边距
+        val measured = textView.width - textView.paddingLeft - textView.paddingRight - 8.dpToPx()
+        if (measured > 0) return measured
+        return (resources.displayMetrics.widthPixels - textView.paddingLeft - textView.paddingRight - 8.dpToPx())
+            .coerceAtLeast(1)
     }
     private var initGetter = false
     private val glideImageGetter by lazy {
@@ -240,7 +247,7 @@ class BookInfoActivity :
             this,
             introTextView,
             lifecycle,
-            imgAvailableWidth,
+            resolveImgAvailableWidth(),
             viewModel.bookSource?.bookSourceUrl
         )
     }
@@ -760,22 +767,22 @@ class BookInfoActivity :
                     tvIntro.setTextClassifier(TextClassifier.NO_OP)
                 }
                 val context = this@BookInfoActivity
-                val markwon: Markwon
-                val markdown = withContext(IO) {
-                    markwon = Markwon.builder(context)
-                        .usePlugin(
-                            GlideImagesPlugin.create(
-                                Glide.with(context)
-                                    .applyDefaultRequestOptions(
-                                        RequestOptions()
-                                            .override(imgAvailableWidth)
-                                            .encodeQuality(88)
-                                    )
-                            )
+                val width = resolveImgAvailableWidth()
+                val markwon = Markwon.builder(context)
+                    .usePlugin(
+                        GlideImagesPlugin.create(
+                            Glide.with(context)
+                                .applyDefaultRequestOptions(
+                                    RequestOptions()
+                                        .override(width)
+                                        .encodeQuality(88)
+                                )
                         )
-                        .usePlugin(HtmlPlugin.create())
-                        .usePlugin(TablePlugin.create(context))
-                        .build()
+                    )
+                    .usePlugin(HtmlPlugin.create())
+                    .usePlugin(TablePlugin.create(context))
+                    .build()
+                val markdown = withContext(IO) {
                     markwon.toMarkdown(mark)
                 }
                 if (renderGeneration != introRenderGeneration) return@launch
@@ -1071,12 +1078,16 @@ class BookInfoActivity :
         tvOrigin.setOnClickListener {
             viewModel.getBook()?.let { book ->
                 if (book.isLocal) return@let
-                if (!appDb.bookSourceDao.has(book.origin)) {
-                    toastOnUi(R.string.error_no_source)
-                    return@let
-                }
-                editSourceResult.launch {
-                    putExtra("sourceUrl", book.origin)
+                lifecycleScope.launch {
+                    val hasSource = withContext(IO) { appDb.bookSourceDao.has(book.origin) }
+                    if (isFinishing || isDestroyed) return@launch
+                    if (!hasSource) {
+                        toastOnUi(R.string.error_no_source)
+                        return@launch
+                    }
+                    editSourceResult.launch {
+                        putExtra("sourceUrl", book.origin)
+                    }
                 }
             }
         }

@@ -458,6 +458,7 @@ class BookSourceEditActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        softKeyboardTool.detachFromWindow()
         softKeyboardTool.dismiss()
     }
 

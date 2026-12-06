@@ -48,6 +48,8 @@ import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
@@ -284,7 +286,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
             }
             it.isChecked = isChecked
         }
-        adapter.notifyItemRangeChanged(adapter.getHeaderCount(), adapter.itemCount)
+        adapter.notifyItemRangeChanged(adapter.getHeaderCount(), adapter.getActualItemCount())
     }
 
     inner class Adapter(context: Context) :
@@ -338,7 +340,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                     false
                 }
                 ivEdit.setOnClickListener {
-                    val id = getItemByLayoutPosition(holder.layoutPosition)!!.id
+                    val id = getItemByLayoutPosition(holder.layoutPosition)?.id ?: return@setOnClickListener
                     showDialogFragment(HttpTtsEditDialog(id))
                 }
                 ivMenuDelete.setOnClickListener {
@@ -347,8 +349,10 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                             setMessage(getString(R.string.sure_del) + "\n" + httpTTS.name)
                             noButton()
                             yesButton {
-                                httpTTS.clearSharedGlobalState()
-                                appDb.httpTTSDao.delete(httpTTS)
+                                viewLifecycleOwner.lifecycleScope.launch(IO) {
+                                    httpTTS.clearSharedGlobalState()
+                                    appDb.httpTTSDao.delete(httpTTS)
+                                }
                             }
                         }
                     }

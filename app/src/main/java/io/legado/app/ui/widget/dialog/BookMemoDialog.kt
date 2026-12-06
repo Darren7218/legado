@@ -195,8 +195,10 @@ class BookMemoDialog : BaseDialogFragment(R.layout.dialog_book_memo) {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("editing", editing)
-        outState.putString("draft", binding.memoEditor.text.toString())
-        outState.putInt("scroll", binding.memoScroll.scrollY)
+        if (view != null) {
+            outState.putString("draft", binding.memoEditor.text.toString())
+            outState.putInt("scroll", binding.memoScroll.scrollY)
+        }
         super.onSaveInstanceState(outState)
     }
 }

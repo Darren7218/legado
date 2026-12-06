@@ -72,14 +72,14 @@ class FastScroller : LinearLayout {
             if (isEnabled) {
                 when (newState) {
                     RecyclerView.SCROLL_STATE_DRAGGING -> {
-                        handler.removeCallbacks(mScrollbarHider)
+                        removeCallbacks(mScrollbarHider)
                         cancelAnimation(mScrollbarAnimator)
                         if (!isViewVisible(mScrollbar)) {
                             showScrollbar()
                         }
                     }
                     RecyclerView.SCROLL_STATE_IDLE -> if (mFadeScrollbar && !mHandleView.isSelected) {
-                        handler.postDelayed(mScrollbarHider, sScrollbarHideDelay.toLong())
+                        postDelayed(mScrollbarHider, sScrollbarHideDelay.toLong())
                     }
                 }
             }
@@ -181,10 +181,20 @@ class FastScroller : LinearLayout {
     }
 
     fun detachRecyclerView() {
+        removeCallbacks(mScrollbarHider)
+        cancelAnimation(mScrollbarAnimator)
+        cancelAnimation(mBubbleAnimator)
         if (mRecyclerView != null) {
             mRecyclerView!!.removeOnScrollListener(mScrollListener)
             mRecyclerView = null
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(mScrollbarHider)
+        cancelAnimation(mScrollbarAnimator)
+        cancelAnimation(mBubbleAnimator)
+        super.onDetachedFromWindow()
     }
 
     /**
@@ -301,7 +311,7 @@ class FastScroller : LinearLayout {
                 }
                 requestDisallowInterceptTouchEvent(true)
                 setHandleSelected(true)
-                handler.removeCallbacks(mScrollbarHider)
+                removeCallbacks(mScrollbarHider)
                 cancelAnimation(mScrollbarAnimator)
                 cancelAnimation(mBubbleAnimator)
                 if (mShowBubble && mSectionIndexer != null) {
@@ -325,7 +335,7 @@ class FastScroller : LinearLayout {
                 requestDisallowInterceptTouchEvent(false)
                 setHandleSelected(false)
                 if (mFadeScrollbar) {
-                    handler.postDelayed(mScrollbarHider, sScrollbarHideDelay.toLong())
+                    postDelayed(mScrollbarHider, sScrollbarHideDelay.toLong())
                 }
                 hideBubble()
                 if (mFastScrollStateChangeListener != null) {
@@ -345,16 +355,18 @@ class FastScroller : LinearLayout {
     private fun setRecyclerViewPosition(y: Float) {
         mRecyclerView?.adapter?.let { adapter ->
             val itemCount = adapter.itemCount
+            if (itemCount <= 0 || mViewHeight <= 0) return
             val proportion: Float = when {
                 mHandleView.y == 0f -> 0f
                 mHandleView.y + mHandleHeight >= mViewHeight - sTrackSnapRange -> 1f
                 else -> y / mViewHeight.toFloat()
             }
-            var scrolledItemCount = (proportion * itemCount).roundToInt()
-            if (isLayoutReversed(mRecyclerView?.layoutManager)) {
-                scrolledItemCount = itemCount - scrolledItemCount
-            }
-            val targetPos = getValueInRange(0, itemCount - 1, scrolledItemCount)
+            val targetPos = computeFastScrollerTargetPosition(
+                itemCount = itemCount,
+                proportion = proportion,
+                reversed = isLayoutReversed(mRecyclerView?.layoutManager),
+            )
+            if (targetPos < 0) return
             mRecyclerView?.layoutManager?.scrollToPosition(targetPos)
             mSectionIndexer?.let { sectionIndexer ->
                 if (mShowBubble) {
@@ -546,4 +558,18 @@ class FastScroller : LinearLayout {
         private const val sTrackSnapRange = 5
     }
 
+}
+
+internal fun computeFastScrollerTargetPosition(
+    itemCount: Int,
+    proportion: Float,
+    reversed: Boolean,
+): Int {
+    if (itemCount <= 0) return -1
+    val safeProportion = if (proportion.isNaN()) 0f else proportion.coerceIn(0f, 1f)
+    var scrolledItemCount = (safeProportion * itemCount).roundToInt()
+    if (reversed) {
+        scrolledItemCount = itemCount - scrolledItemCount
+    }
+    return scrolledItemCount.coerceIn(0, itemCount - 1)
 }

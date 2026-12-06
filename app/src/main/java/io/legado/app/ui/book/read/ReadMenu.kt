@@ -62,8 +62,12 @@ import io.legado.app.utils.visible
 import splitties.views.onClick
 import splitties.views.onLongClick
 import androidx.core.graphics.toColorInt
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.constant.BookType
 import io.legado.app.utils.buildMainHandler
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 阅读界面菜单
@@ -450,10 +454,14 @@ class ReadMenu @JvmOverloads constructor(
         tvChapterUrl.setOnLongClickListener(chapterViewLongClickListener)
         tvCustomBtn.setOnClickListener {
             val book = ReadBook.book ?: return@setOnClickListener
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-            activity?.let { activity ->
+            val hostActivity = activity ?: return@setOnClickListener
+            hostActivity.lifecycleScope.launch {
+                val chapter = withContext(IO) {
+                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                }
+                if (hostActivity.isFinishing || hostActivity.isDestroyed) return@launch
                 SourceCallBack.callBackBtn(
-                    activity,
+                    hostActivity,
                     SourceCallBack.CLICK_CUSTOM_BUTTON,
                     ReadBook.bookSource,
                     book,
@@ -464,10 +472,14 @@ class ReadMenu @JvmOverloads constructor(
         }
         tvCustomBtn.setOnLongClickListener {
             val book = ReadBook.book ?: return@setOnLongClickListener true
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
-            activity?.let { activity ->
+            val hostActivity = activity ?: return@setOnLongClickListener true
+            hostActivity.lifecycleScope.launch {
+                val chapter = withContext(IO) {
+                    appDb.bookChapterDao.getChapter(book.bookUrl, ReadBook.durChapterIndex)
+                }
+                if (hostActivity.isFinishing || hostActivity.isDestroyed) return@launch
                 SourceCallBack.callBackBtn(
-                    activity,
+                    hostActivity,
                     SourceCallBack.LONG_CLICK_CUSTOM_BUTTON,
                     ReadBook.bookSource,
                     book,

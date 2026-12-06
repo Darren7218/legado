@@ -72,6 +72,7 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
             putString("content", if (tocEnabled) content else IntentData.put(content))
             putString("mode", mode.name)
             putLong("time", time)
+            putBoolean("autoClose", autoClose)
             putBoolean("showToc", tocEnabled)
         }
         isCancelable = false
@@ -109,6 +110,7 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
         selectedSection = savedInstanceState?.getInt(STATE_SELECTED_SECTION) ?: 0
         restoredScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y) ?: 0
         arguments?.let {
+            autoClose = it.getBoolean("autoClose", false)
             val title = it.getString("title")
             binding.toolBar.title = title
             val showToc = it.getBoolean("showToc")
@@ -130,20 +132,18 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
                         setupSearch(savedInstanceState)
                     }
                     viewLifecycleOwner.lifecycleScope.launch {
-                        markwon = withContext(IO) {
-                            val context = requireContext()
-                            val builder = Markwon.builder(context)
-                                .usePlugin(GlideImagesPlugin.create(Glide.with(context)))
-                                .usePlugin(HtmlPlugin.create())
-                            if (showToc) {
-                                builder
-                                    .usePlugin(TablePlugin.create(HelpMarkwonTheme.tableTheme(context)))
-                                    .usePlugin(HelpMarkwonTheme.plugin(context))
-                            } else {
-                                builder.usePlugin(TablePlugin.create(context))
-                            }
-                            builder.build()
+                        val context = requireContext()
+                        val builder = Markwon.builder(context)
+                            .usePlugin(GlideImagesPlugin.create(Glide.with(context)))
+                            .usePlugin(HtmlPlugin.create())
+                        if (showToc) {
+                            builder
+                                .usePlugin(TablePlugin.create(HelpMarkwonTheme.tableTheme(context)))
+                                .usePlugin(HelpMarkwonTheme.plugin(context))
+                        } else {
+                            builder.usePlugin(TablePlugin.create(context))
                         }
+                        markwon = builder.build()
                         renderMarkdown(currentMarkdown(), restoredScrollY)
                     }
                 }
@@ -391,10 +391,14 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
     override fun onSaveInstanceState(outState: Bundle) {
         if (arguments?.getBoolean("showToc") == true) {
             outState.putInt(STATE_SELECTED_SECTION, selectedSection)
-            outState.putInt(STATE_SCROLL_Y, binding.textView.scrollY)
-            outState.putBoolean(STATE_SEARCH_VISIBLE, binding.searchBar.isVisible)
+            if (view != null) {
+                outState.putInt(STATE_SCROLL_Y, binding.textView.scrollY)
+                outState.putBoolean(STATE_SEARCH_VISIBLE, binding.searchBar.isVisible)
+            }
             outState.putString(STATE_SEARCH_QUERY, searchQuery)
             outState.putInt(STATE_SEARCH_INDEX, searchIndex)
+        } else if (fullContent.isNotEmpty()) {
+            arguments?.putString("content", IntentData.put(fullContent))
         }
         super.onSaveInstanceState(outState)
     }

@@ -140,13 +140,15 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
             upTtsSpeechRate()
         }
         ivTtsSpeechReduce.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate - 1
-            AppConfig.ttsSpeechRate -= 1
+            val nextRate = (AppConfig.ttsSpeechRate - 1).coerceIn(0, seekTtsSpeechRate.max)
+            AppConfig.ttsSpeechRate = nextRate
+            seekTtsSpeechRate.progress = nextRate
             upTtsSpeechRate()
         }
         ivTtsSpeechAdd.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate + 1
-            AppConfig.ttsSpeechRate += 1
+            val nextRate = (AppConfig.ttsSpeechRate + 1).coerceIn(0, seekTtsSpeechRate.max)
+            AppConfig.ttsSpeechRate = nextRate
+            seekTtsSpeechRate.progress = nextRate
             upTtsSpeechRate()
         }
         ivTimer.setOnClickListener {

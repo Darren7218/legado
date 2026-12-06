@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.activityViewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
@@ -19,6 +20,9 @@ import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Selects replacement rules for the current book or a source import preview. */
 class ManualReplaceRulesDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
@@ -56,14 +60,20 @@ class ManualReplaceRulesDialog() : BaseDialogFragment(R.layout.dialog_recycler_v
         binding.toolBar.setTitle(R.string.manual_replace_rule)
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerView.adapter = adapter
-        candidates = if (sourceReplacement) appDb.replaceRuleDao.findEnabledBySourceScope()
-            else appDb.replaceRuleDao.findManualCandidates()
-        val selected = savedInstanceState?.getLongArray("selectedIds")?.toList()
-            ?: if (sourceReplacement) arguments?.getLongArray("selectedIds")?.toList().orEmpty()
-            else book!!.config.manualReplaceRuleIds
-        adapter.selectedIds.addAll(selected)
-        adapter.selectedIds.retainAll(candidates.mapTo(hashSetOf(), ReplaceRule::id))
-        adapter.setItems(candidates)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val loaded = withContext(IO) {
+                if (sourceReplacement) appDb.replaceRuleDao.findEnabledBySourceScope()
+                else appDb.replaceRuleDao.findManualCandidates()
+            }
+            if (!isAdded || getView() == null) return@launch
+            candidates = loaded
+            val selected = savedInstanceState?.getLongArray("selectedIds")?.toList()
+                ?: if (sourceReplacement) arguments?.getLongArray("selectedIds")?.toList().orEmpty()
+                else book!!.config.manualReplaceRuleIds
+            adapter.selectedIds.addAll(selected)
+            adapter.selectedIds.retainAll(candidates.mapTo(hashSetOf(), ReplaceRule::id))
+            adapter.setItems(candidates)
+        }
 
         binding.tvCancel.visible()
         binding.tvCancel.setOnClickListener { dismissAllowingStateLoss() }

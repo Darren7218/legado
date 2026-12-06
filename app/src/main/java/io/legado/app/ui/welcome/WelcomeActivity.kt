@@ -25,9 +25,11 @@ import io.legado.app.utils.startActivity
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
 import io.legado.app.utils.windowSize
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
@@ -42,8 +44,7 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
     override fun shouldCreateContentView(): Boolean {
         if (broughtToFront || getPrefInt(PreferKey.welcomeShowTime, 500) == 0) {
-            if (!broughtToFront) startMainActivity()
-            finish()
+            if (!broughtToFront) startMainActivity() else finish()
             return false
         }
         return true
@@ -127,11 +128,20 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     }
 
     private fun startMainActivity() {
-        startActivity<MainActivity>()
-        if (getPrefBoolean(PreferKey.defaultToRead) && appDb.bookDao.lastReadBook != null) {
-            startActivity<ReadBookActivity>()
+        if (!getPrefBoolean(PreferKey.defaultToRead)) {
+            startActivity<MainActivity>()
+            finish()
+            return
         }
-        finish()
+        startMainJob = lifecycleScope.launch {
+            val hasLastRead = withContext(IO) { appDb.bookDao.lastReadBook != null }
+            if (isFinishing || isDestroyed) return@launch
+            startActivity<MainActivity>()
+            if (hasLastRead) {
+                startActivity<ReadBookActivity>()
+            }
+            finish()
+        }
     }
 
 }

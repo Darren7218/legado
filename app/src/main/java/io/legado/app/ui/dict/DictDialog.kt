@@ -49,9 +49,12 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
     private val viewModel by viewModels<DictViewModel>()
     private val binding by viewBinding(DialogDictBinding::bind)
     private var word: String? = null
-    private val imgAvailableWidth by lazy {
+    private fun resolveImgAvailableWidth(): Int {
         val textView = binding.tvDict
-        textView.width - textView.paddingLeft - textView.paddingRight
+        val measured = textView.width - textView.paddingLeft - textView.paddingRight
+        if (measured > 0) return measured
+        return (resources.displayMetrics.widthPixels - textView.paddingLeft - textView.paddingRight)
+            .coerceAtLeast(1)
     }
     private var initGetter = false
     private val glideImageGetter by lazy {
@@ -60,7 +63,7 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
             requireContext(),
             binding.tvDict,
             this@DictDialog.lifecycle,
-            imgAvailableWidth
+            resolveImgAvailableWidth()
         )
     }
 
@@ -90,6 +93,7 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
                 val dictRule = tab.tag as DictRule
                 binding.rotateLoading.visible()
                 viewModel.dict(dictRule, word!!) {
+                    if (!isAdded || getView() == null) return@dict
                     binding.rotateLoading.inVisible()
                     val contentTrimS = it.trimStart()
                     if (contentTrimS.startsWith("<md>")) {
@@ -103,24 +107,26 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 binding.tvDict.setTextClassifier(TextClassifier.NO_OP)
                             }
-                            val markwon: Markwon
-                            val markdown = withContext(IO) {
-                                markwon = Markwon.builder(requireContext())
-                                    .usePlugin(
-                                        GlideImagesPlugin.create(
-                                            Glide.with(requireContext())
-                                                .applyDefaultRequestOptions(
-                                                    RequestOptions()
-                                                        .override(imgAvailableWidth)
-                                                        .encodeQuality(88)
-                                                )
-                                        )
+                            val ctx = context ?: return@launch
+                            val width = resolveImgAvailableWidth()
+                            val markwon = Markwon.builder(ctx)
+                                .usePlugin(
+                                    GlideImagesPlugin.create(
+                                        Glide.with(ctx)
+                                            .applyDefaultRequestOptions(
+                                                RequestOptions()
+                                                    .override(width)
+                                                    .encodeQuality(88)
+                                            )
                                     )
-                                    .usePlugin(HtmlPlugin.create())
-                                    .usePlugin(TablePlugin.create(requireContext()))
-                                    .build()
+                                )
+                                .usePlugin(HtmlPlugin.create())
+                                .usePlugin(TablePlugin.create(ctx))
+                                .build()
+                            val markdown = withContext(IO) {
                                 markwon.toMarkdown(mark)
                             }
+                            if (!isAdded || getView() == null) return@launch
                             binding.tvDict.setMarkdown(
                                 markwon,
                                 markdown,
@@ -151,6 +157,7 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
             }
         })
         viewModel.initData {
+            if (!isAdded || getView() == null) return@initData
             it.forEach { d  ->
                 binding.tabLayout.addTab(binding.tabLayout.newTab().apply {
                     text = d.name

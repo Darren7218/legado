@@ -8,6 +8,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.data.appDb
 import io.legado.app.help.LifecycleHelp
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.AudioPlay
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
@@ -113,11 +114,15 @@ class MediaButtonReceiver : BroadcastReceiver() {
                     if (ReadBook.book != null) {
                         ReadBook.readAloud()
                     } else {
-                        appDb.bookDao.lastReadBook?.let {
-                            ReadBook.resetData(it)
-                            ReadBook.clearTextChapter()
-                            ReadBook.loadContent(false) {
-                                ReadBook.readAloud()
+                        Coroutine.async {
+                            appDb.bookDao.lastReadBook
+                        }.onSuccess { book ->
+                            book?.let {
+                                ReadBook.resetData(it)
+                                ReadBook.clearTextChapter()
+                                ReadBook.loadContent(false) {
+                                    ReadBook.readAloud()
+                                }
                             }
                         }
                     }

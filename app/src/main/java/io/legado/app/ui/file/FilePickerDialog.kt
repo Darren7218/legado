@@ -70,6 +70,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
     private val binding by viewBinding(DialogFileChooserBinding::bind)
     private val viewModel by viewModels<FilePickerViewModel>()
     private val dirParent = ".."
+    private var hasResult = false
     private val pathAdapter by lazy { PathAdapter() }
     private val fileAdapter by lazy { FileAdapter() }
 
@@ -151,6 +152,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
     }
 
     private fun setResultData(path: String) {
+        hasResult = true
         val data = Intent().setData(Uri.fromFile(File(path)))
         (parentFragment as? CallBack)?.onResult(data)
         (activity as? CallBack)?.onResult(data)
@@ -158,7 +160,9 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        activity?.finish()
+        if (!hasResult) {
+            activity?.finish()
+        }
     }
 
     @SuppressLint("SetTextI18n")

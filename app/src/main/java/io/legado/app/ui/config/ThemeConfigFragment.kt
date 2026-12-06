@@ -54,7 +54,9 @@ import io.legado.app.utils.removePref
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
@@ -400,33 +402,37 @@ class ThemeConfigFragment : PreferenceFragment(),
             lifecycleScope.launch {
                 kotlin.runCatching {
                     appCtx.toastOnUi("下载背景图片中...")
-                    val analyzeUrl = AnalyzeUrl(uri.toString())
-                    val url = analyzeUrl.urlNoQuery
-                    var file = requireContext().externalFiles
-                    val res = okHttpClient.newCallResponse(0) {
-                        addHeaders(analyzeUrl.headerMap)
-                        url(url)
-                    }
-                    val contentType = res.header("Content-Type") ?: "image/jpeg"
-                    val imageType = when {
-                        contentType.contains("png", ignoreCase = true) -> "png"
-                        contentType.contains("gif", ignoreCase = true) -> "gif"
-                        contentType.contains("webp", ignoreCase = true) -> "webp"
-                        else -> "jpg"
-                    }
-                    val suffix = if (url.contains(".9.png", true)) {
-                        ".9.png"
-                    } else {
-                        ".$imageType"
-                    }
-                    val fileName = MD5Utils.md5Encode(url) + suffix
-                    file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
-                    res.body.byteStream().use { inputStream ->
-                        FileOutputStream(file).use { outputStream ->
-                            inputStream.copyTo(outputStream)
+                    val savedPath = withContext(IO) {
+                        val analyzeUrl = AnalyzeUrl(uri.toString())
+                        val url = analyzeUrl.urlNoQuery
+                        var file = appCtx.externalFiles
+                        okHttpClient.newCallResponse(0) {
+                            addHeaders(analyzeUrl.headerMap)
+                            url(url)
+                        }.use { res ->
+                            val contentType = res.header("Content-Type") ?: "image/jpeg"
+                            val imageType = when {
+                                contentType.contains("png", ignoreCase = true) -> "png"
+                                contentType.contains("gif", ignoreCase = true) -> "gif"
+                                contentType.contains("webp", ignoreCase = true) -> "webp"
+                                else -> "jpg"
+                            }
+                            val suffix = if (url.contains(".9.png", true)) {
+                                ".9.png"
+                            } else {
+                                ".$imageType"
+                            }
+                            val fileName = MD5Utils.md5Encode(url) + suffix
+                            file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
+                            res.body.byteStream().use { inputStream ->
+                                FileOutputStream(file).use { outputStream ->
+                                    inputStream.copyTo(outputStream)
+                                }
+                            }
                         }
+                        file.absolutePath
                     }
-                    putPrefString(preferenceKey, file.absolutePath)
+                    putPrefString(preferenceKey, savedPath)
                     if (isAdded && context != null) {
                         success()
                     }

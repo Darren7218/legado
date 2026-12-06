@@ -201,11 +201,6 @@ class BackupConfigFragment : PreferenceFragment(),
         return false
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
-    }
-
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
             PreferKey.autoBackup, PreferKey.autoBackupWebDav, PreferKey.autoBackupIntervalDays -> updateAutoBackupSummary()
@@ -600,24 +595,27 @@ class BackupConfigFragment : PreferenceFragment(),
             restoreJob?.cancel()
         }
         waitDialog.show()
-        Coroutine.async {
-            restoreJob = coroutineContext[Job]
-            showRestoreDialog(requireContext())
-        }.onError {
-            AppLog.put("恢复备份出错WebDavError\n${it.localizedMessage}", it)
-            if (context == null) {
-                return@onError
-            }
-            alert {
-                setTitle(R.string.restore)
-                setMessage("WebDavError\n${it.localizedMessage}\n将从本地备份恢复。")
-                okButton {
-                    restoreFromLocal()
+        restoreJob?.cancel()
+        restoreJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                showRestoreDialog(requireContext())
+            } catch (it: Throwable) {
+                ensureActive()
+                AppLog.put("恢复备份出错WebDavError\n${it.localizedMessage}", it)
+                if (!isAdded || view == null || context == null) {
+                    return@launch
                 }
-                cancelButton()
+                alert {
+                    setTitle(R.string.restore)
+                    setMessage("WebDavError\n${it.localizedMessage}\n将从本地备份恢复。")
+                    okButton {
+                        restoreFromLocal()
+                    }
+                    cancelButton()
+                }
+            } finally {
+                waitDialog.dismiss()
             }
-        }.onFinally {
-            waitDialog.dismiss()
         }
     }
 
@@ -629,11 +627,12 @@ class BackupConfigFragment : PreferenceFragment(),
         if (names.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             withContext(Main) {
+                if (!isAdded || view == null) return@withContext
                 context.selector(
                     title = context.getString(R.string.select_restore_file),
                     items = names
                 ) { _, index ->
-                    if (index in 0 until names.size) {
+                    if (index in 0 until names.size && view != null) {
                         listView.post {
                             restoreWebDav(names[index])
                         }
@@ -670,6 +669,9 @@ class BackupConfigFragment : PreferenceFragment(),
     }
 
     override fun onDestroyView() {
+        restoreJob?.cancel()
+        restoreJob = null
+        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(this)
         lanBackupJob?.cancel()
         lanBackupDialog?.dismiss()
         lanBackupSession?.close()

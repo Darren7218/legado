@@ -93,7 +93,9 @@ class RssSourceEditViewModel(application: Application) : BaseViewModel(applicati
 
     fun importSource(text: String, finally: (source: RssSource) -> Unit) {
         execute {
-            finally.invoke(parseSingleRssSourceJson(text))
+            parseSingleRssSourceJson(text)
+        }.onSuccess {
+            finally.invoke(it)
         }.onError {
             context.toastOnUi(it.stackTraceStr)
         }
