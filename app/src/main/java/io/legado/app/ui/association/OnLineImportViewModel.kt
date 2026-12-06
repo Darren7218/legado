@@ -43,6 +43,10 @@ class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
     }
 
     fun getReadConfig(url: String) {
+        if (!isSafeOnlineImportUrl(url)) {
+            errorLive.postValue("不支持或受限的导入链接")
+            return
+        }
         execute {
             okHttpClient.newCallResponseBody {
                 if (url.endsWith("#requestWithoutUA")) {
@@ -86,73 +90,78 @@ class OnLineImportViewModel(app: Application) : BaseAssociationViewModel(app) {
     }
 
     fun determineType(url: String) {
+        if (!isSafeOnlineImportUrl(url)) {
+            errorLive.postValue("不支持或受限的导入链接")
+            return
+        }
         execute {
-            val rs = okHttpClient.newCallResponseBody {
+            okHttpClient.newCallResponseBody {
                 if (url.endsWith("#requestWithoutUA")) {
                     url(url.substringBeforeLast("#requestWithoutUA"))
                     header(AppConst.UA_NAME, "null")
                 } else {
                     url(url)
                 }
-            }
-            val contentType = rs.contentType()
-            val mediaType = contentType?.let { "${it.type}/${it.subtype}".lowercase() }
-            when (mediaType?.toMediaTypeOrNull()) {
-                "application/zip".toMediaType(),
-                "application/octet-stream".toMediaType() -> {
-                    val contentLength = rs.contentLength()
-                    val maxBytes = 20L * 1024 * 1024
-                    if (contentLength > maxBytes) {
-                        throw NoStackTraceException("导入文件过大")
-                    }
-                    if (contentLength in 0..maxBytes) {
-                        rs.bytes()
-                    } else {
-                        rs.byteStream().use { input ->
-                            val buffer = ByteArray(8192)
-                            var totalRead = 0L
-                            val out = java.io.ByteArrayOutputStream()
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                totalRead += read
-                                if (totalRead > maxBytes) {
-                                    throw NoStackTraceException("导入文件过大")
-                                }
-                                out.write(buffer, 0, read)
-                            }
-                            out.toByteArray()
+            }.use { rs ->
+                val contentType = rs.contentType()
+                val mediaType = contentType?.let { "${it.type}/${it.subtype}".lowercase() }
+                when (mediaType?.toMediaTypeOrNull()) {
+                    "application/zip".toMediaType(),
+                    "application/octet-stream".toMediaType() -> {
+                        val contentLength = rs.contentLength()
+                        val maxBytes = 20L * 1024 * 1024
+                        if (contentLength > maxBytes) {
+                            throw NoStackTraceException("导入文件过大")
                         }
-                    }
-                }
-                else -> {
-                    val maxBytes = 20L * 1024 * 1024
-                    if (rs.contentLength() > maxBytes) {
-                        throw NoStackTraceException("导入文件过大")
-                    }
-                    val inputStream = rs.byteStream()
-                    val file = FileUtils.createFileIfNotExist(
-                        appCtx.externalCache,
-                        "download",
-                        "scheme_import_cache.json"
-                    )
-                    file.outputStream().use { out ->
-                        inputStream.use { input ->
-                            val buffer = ByteArray(8192)
-                            var totalRead = 0L
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                totalRead += read
-                                if (totalRead > maxBytes) {
-                                    throw NoStackTraceException("导入文件过大")
+                        if (contentLength in 0..maxBytes) {
+                            rs.bytes()
+                        } else {
+                            rs.byteStream().use { input ->
+                                val buffer = ByteArray(8192)
+                                var totalRead = 0L
+                                val out = java.io.ByteArrayOutputStream()
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    totalRead += read
+                                    if (totalRead > maxBytes) {
+                                        throw NoStackTraceException("导入文件过大")
+                                    }
+                                    out.write(buffer, 0, read)
                                 }
-                                out.write(buffer, 0, read)
+                                out.toByteArray()
                             }
                         }
                     }
-                    importJson(file.toUri())
-                    null
+                    else -> {
+                        val maxBytes = 20L * 1024 * 1024
+                        if (rs.contentLength() > maxBytes) {
+                            throw NoStackTraceException("导入文件过大")
+                        }
+                        val inputStream = rs.byteStream()
+                        val file = FileUtils.createFileIfNotExist(
+                            appCtx.externalCache,
+                            "download",
+                            "scheme_import_cache.json"
+                        )
+                        file.outputStream().use { out ->
+                            inputStream.use { input ->
+                                val buffer = ByteArray(8192)
+                                var totalRead = 0L
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    totalRead += read
+                                    if (totalRead > maxBytes) {
+                                        throw NoStackTraceException("导入文件过大")
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
+                            }
+                        }
+                        importJson(file.toUri())
+                        null
+                    }
                 }
             }
         }.onSuccess {

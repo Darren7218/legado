@@ -103,6 +103,9 @@ internal val lanTransferIgnoredPrefKeys = setOf(
     PreferKey.webDavAccount,
     PreferKey.webDavPassword,
     PreferKey.webDavDir,
+    PreferKey.jsSourceApiTokenRequired,
+    PreferKey.mcpService,
+    PreferKey.webService,
 )
 
 /**

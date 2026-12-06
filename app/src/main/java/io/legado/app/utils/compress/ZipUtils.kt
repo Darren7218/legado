@@ -240,9 +240,19 @@ object ZipUtils {
         dir: File,
         filter: ((String) -> Boolean)? = null
     ): List<File> {
+        val maxEntries = 10_000
+        val maxTotalBytes = 512L * 1024L * 1024L
         val files = arrayListOf<File>()
+        var entryCount = 0
+        var totalBytes = 0L
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var entry: ZipEntry?
         while (zipInputStream.nextEntry.also { entry = it } != null) {
+            entryCount++
+            if (entryCount > maxEntries) {
+                files.forEach { it.delete() }
+                throw SecurityException("压缩包文件数量超出安全上限")
+            }
             val entryName = entry!!.name
             if (entry.isDirectory) {
                 prepareArchiveEntryFile(dir, entryName, isDirectory = true)
@@ -250,9 +260,25 @@ object ZipUtils {
             }
             if (filter != null && !filter.invoke(entryName)) continue
             val entryFile = prepareArchiveEntryFile(dir, entryName, isDirectory = false)
-            FileOutputStream(entryFile).use {
-                zipInputStream.copyTo(it)
+            var wroteSuccessfully = false
+            try {
+                FileOutputStream(entryFile).use { out ->
+                    while (true) {
+                        val read = zipInputStream.read(buffer)
+                        if (read < 0) break
+                        totalBytes += read
+                        if (totalBytes > maxTotalBytes) {
+                            throw SecurityException("压缩包解压体积超出安全上限")
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                }
+                wroteSuccessfully = true
                 files.add(entryFile)
+            } finally {
+                if (!wroteSuccessfully) {
+                    entryFile.delete()
+                }
             }
         }
         return files

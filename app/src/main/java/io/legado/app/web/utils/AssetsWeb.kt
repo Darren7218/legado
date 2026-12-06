@@ -5,6 +5,7 @@ import android.text.TextUtils
 import fi.iki.elonen.NanoHTTPD
 import splitties.init.appCtx
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 
 
@@ -20,26 +21,47 @@ class AssetsWeb(rootPath: String) {
 
     @Throws(IOException::class)
     fun getResponse(path: String): NanoHTTPD.Response {
-        var path1 = path
-        path1 = (rootPath + path1).replace("/+".toRegex(), File.separator)
-        val inputStream = assetManager.open(path1)
-        return NanoHTTPD.newChunkedResponse(
-            NanoHTTPD.Response.Status.OK,
-            getMimeType(path1),
-            inputStream
-        )
+        val normalized = (rootPath + path).replace("/+".toRegex(), File.separator)
+        val inputStream = try {
+            assetManager.open(normalized)
+        } catch (_: FileNotFoundException) {
+            return NanoHTTPD.newFixedLengthResponse(
+                NanoHTTPD.Response.Status.NOT_FOUND,
+                "text/plain; charset=utf-8",
+                "Not Found"
+            )
+        }
+        return try {
+            NanoHTTPD.newChunkedResponse(
+                NanoHTTPD.Response.Status.OK,
+                getMimeType(normalized),
+                inputStream
+            )
+        } catch (t: Throwable) {
+            runCatching { inputStream.close() }
+            throw t
+        }
     }
 
-    private fun getMimeType(path: String): String {
-        val suffix = path.substring(path.lastIndexOf("."))
-        return when {
-            suffix.equals(".html", ignoreCase = true)
-                    || suffix.equals(".htm", ignoreCase = true) -> "text/html"
-            suffix.equals(".js", ignoreCase = true) -> "text/javascript"
-            suffix.equals(".css", ignoreCase = true) -> "text/css"
-            suffix.equals(".ico", ignoreCase = true) -> "image/x-icon"
-            suffix.equals(".jpg", ignoreCase = true) -> "image/jpg"
-            else -> "text/html"
+    internal fun getMimeType(path: String): String {
+        val ext = path.substringAfterLast('/', path)
+            .substringAfterLast('.', "")
+            .lowercase()
+        return when (ext) {
+            "html", "htm" -> "text/html"
+            "js", "mjs" -> "text/javascript"
+            "css" -> "text/css"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "gif" -> "image/gif"
+            "webp" -> "image/webp"
+            "ico" -> "image/x-icon"
+            "json", "map" -> "application/json"
+            "woff" -> "font/woff"
+            "woff2" -> "font/woff2"
+            "ttf" -> "font/ttf"
+            else -> "application/octet-stream"
         }
     }
 }

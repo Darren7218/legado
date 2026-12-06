@@ -12,6 +12,8 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.autoTask.ImportAutoTaskDialog
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import java.net.InetAddress
+import java.net.URI
 
 /**
  * 网络一键导入
@@ -161,4 +163,29 @@ class OnLineImportActivity :
         }
     }
 
+}
+
+internal fun isSafeOnlineImportUrl(rawUrl: String): Boolean {
+    val cleanUrl = rawUrl.trim().substringBeforeLast("#requestWithoutUA")
+    val uri = runCatching { URI(cleanUrl) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme != "http" && scheme != "https") return false
+    val host = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]")?.lowercase()
+        ?.takeIf { it.isNotEmpty() } ?: return false
+    if (host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0") {
+        return false
+    }
+    if (host.startsWith("127.") || host.startsWith("169.254.") ||
+        host == "::1" || host.startsWith("fe80:")
+    ) {
+        return false
+    }
+    val isIpLiteral = host.all { it.isDigit() || it == '.' } || host.contains(':')
+    if (isIpLiteral) {
+        val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+        if (addr.isLoopbackAddress || addr.isLinkLocalAddress || addr.isAnyLocalAddress) {
+            return false
+        }
+    }
+    return true
 }

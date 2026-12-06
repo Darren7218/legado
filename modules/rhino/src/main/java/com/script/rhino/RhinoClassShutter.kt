@@ -88,11 +88,24 @@ object RhinoClassShutter : ClassShutter {
             "cn.hutool.core.util.ReflectUtil",
             "cn.hutool.core.util.SerializeUtil",
             "cn.hutool.core.util.ClassUtil",
+            "cn.hutool.core.util.ObjectUtil",
+            "org.htmlunit.corejs.javascript.Context",
+            "org.htmlunit.corejs.javascript.ContextFactory",
+            "org.htmlunit.corejs.javascript.SecurityController",
+            "org.htmlunit.corejs.javascript.PolicySecurityController",
+            "org.htmlunit.corejs.javascript.ScriptRuntime",
             "org.htmlunit.corejs.javascript.DefiningClassLoader",
+            "org.htmlunit.corejs.javascript.ClassCache",
+            "org.htmlunit.corejs.javascript.NativeJavaTopPackage",
+            "org.htmlunit.corejs.javascript.optimizer",
+            "org.htmlunit.corejs.classfile",
             "io.legado.app.data.AppDatabase",
             "io.legado.app.data.AppDatabase_Impl",
             "io.legado.app.data.AppDatabaseKt",
             "io.legado.app.utils.ContextExtensionsKt",
+            "io.legado.app.utils.FileUtils",
+            "io.legado.app.help.config.AppConfig",
+            "io.legado.app.help.AppWebDav",
             "androidx.core.content.FileProvider",
             "splitties.init.AppCtxKt",
             "okio.JvmSystemFileSystem",
@@ -109,9 +122,14 @@ object RhinoClassShutter : ClassShutter {
             "cn.hutool.core.bean",
             "cn.hutool.core.lang.reflect",
             "dalvik.system",
+            "java.net.URLConnection",
+            "java.nio.channels",
             "java.nio.file",
             "java.lang.reflect",
             "java.lang.invoke",
+            "java.util.zip.ZipFile",
+            "java.util.jar",
+            "javax.xml",
             "io.legado.app.data.dao",
             "com.script",
             "org.mozilla",
@@ -171,7 +189,7 @@ object RhinoClassShutter : ClassShutter {
                 return false
             }
         }
-        return true
+        return visibleToScripts(clazz.name)
     }
 
     fun wrapJavaClass(scope: VarScope, javaClass: Class<*>): Scriptable {

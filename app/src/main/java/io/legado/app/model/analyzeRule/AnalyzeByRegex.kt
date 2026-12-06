@@ -1,17 +1,36 @@
 package io.legado.app.model.analyzeRule
 
 import androidx.annotation.Keep
+import java.util.LinkedHashMap
 import java.util.regex.Pattern
 
 @Keep
 object AnalyzeByRegex {
+
+    private const val PATTERN_CACHE_SIZE = 128
+    private val patternCache = object : LinkedHashMap<String, Pattern>(PATTERN_CACHE_SIZE + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pattern>?): Boolean {
+            return size > PATTERN_CACHE_SIZE
+        }
+    }
+
+    private fun compileCached(regex: String): Pattern {
+        synchronized(patternCache) {
+            patternCache[regex]?.let { return it }
+        }
+        val compiled = Pattern.compile(regex)
+        synchronized(patternCache) {
+            patternCache[regex] = compiled
+        }
+        return compiled
+    }
 
     fun getElement(res: String, regs: Array<String>, index: Int = 0): List<String>? {
         if (index !in regs.indices) {
             return null
         }
         var vIndex = index
-        val resM = Pattern.compile(regs[vIndex]).matcher(res)
+        val resM = compileCached(regs[vIndex]).matcher(res)
         if (!resM.find()) {
             return null
         }
@@ -37,7 +56,7 @@ object AnalyzeByRegex {
             return arrayListOf()
         }
         var vIndex = index
-        val resM = Pattern.compile(regs[vIndex]).matcher(res)
+        val resM = compileCached(regs[vIndex]).matcher(res)
         if (!resM.find()) {
             return arrayListOf()
         }

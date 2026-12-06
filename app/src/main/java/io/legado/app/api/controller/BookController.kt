@@ -27,10 +27,11 @@ import io.legado.app.utils.cnCompare
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.stackTraceStr
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import splitties.init.appCtx
 import java.io.File
+import java.net.InetAddress
+import java.net.URI
 import java.util.WeakHashMap
 import java.util.concurrent.TimeUnit
 
@@ -141,6 +142,9 @@ object BookController {
         }
         val src = parameters["path"]?.firstOrNull()
             ?: return returnData.setErrorMsg("图片链接为空")
+        if (!isSafeWebImageSrc(src)) {
+            return returnData.setErrorMsg("不支持的图片地址")
+        }
         val width = parameters["width"]?.firstOrNull()?.toIntOrNull()?.coerceIn(1, 4096) ?: 640
         val cachedContext = cachedImageContext
         val imageContext = cachedContext?.takeIf { it.bookUrl == bookUrl }
@@ -225,16 +229,8 @@ object BookController {
         }
         val book = appDb.bookDao.getBook(bookUrl)
             ?: return returnData.setErrorMsg("未找到")
-        val chapter = runBlocking {
-            var chapter = appDb.bookChapterDao.getChapter(bookUrl, index)
-            var wait = 0
-            while (chapter == null && wait < 30) {
-                delay(1000)
-                chapter = appDb.bookChapterDao.getChapter(bookUrl, index)
-                wait++
-            }
-            chapter
-        } ?: return returnData.setErrorMsg("未找到")
+        val chapter = appDb.bookChapterDao.getChapter(bookUrl, index)
+            ?: return returnData.setErrorMsg("未找到")
         var content: String? = BookHelp.getContent(book, chapter)
         if (content != null) {
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
@@ -366,4 +362,41 @@ object BookController {
         return returnData.setData(data)
     }
 
+}
+
+internal fun isSafeWebImageSrc(rawSrc: String): Boolean {
+    val trimmed = rawSrc.trim()
+    if (trimmed.isEmpty() || trimmed.startsWith("//")) return false
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase() ?: return true
+    if (scheme != "http" && scheme != "https") return false
+    val host = uri.host?.trim()?.removePrefix("[")?.removeSuffix("]")?.lowercase()
+        ?.takeIf { it.isNotEmpty() } ?: return false
+    if (host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0") {
+        return false
+    }
+    if (host.startsWith("127.") || host.startsWith("169.254.") ||
+        host.startsWith("10.") || host.startsWith("192.168.") ||
+        host == "::1" || host.startsWith("fe80:") ||
+        host.startsWith("fc") || host.startsWith("fd")
+    ) {
+        return false
+    }
+    val isIpLiteral = host.all { it.isDigit() || it == '.' } || host.contains(':')
+    if (isIpLiteral) {
+        val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+        if (addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+            addr.isAnyLocalAddress || addr.isSiteLocalAddress || addr.isMulticastAddress
+        ) {
+            return false
+        }
+        val bytes = addr.address
+        if (bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            // Block CGNAT 100.64.0.0/10
+            if (b0 == 100 && b1 in 64..127) return false
+        }
+    }
+    return true
 }

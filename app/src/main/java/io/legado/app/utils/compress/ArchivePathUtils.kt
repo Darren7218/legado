@@ -44,7 +44,6 @@ internal fun prepareArchiveEntryFile(
     entryFile = resolveArchiveEntryFile(destDir, entryName)
     if (!entryFile.exists() && entryFile.createNewFile()) {
         entryFile.setReadable(true)
-        entryFile.setExecutable(true)
     }
     return resolveArchiveEntryFile(destDir, entryName)
 }

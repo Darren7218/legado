@@ -32,6 +32,7 @@ import org.htmlunit.corejs.javascript.VarScope
 import org.htmlunit.corejs.javascript.WrapFactory
 import org.htmlunit.corejs.javascript.lc.type.TypeInfo
 import org.htmlunit.corejs.javascript.lc.type.TypeInfoFactory
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * This wrap factory is used for security reasons. JSR 223 script
@@ -48,7 +49,7 @@ import org.htmlunit.corejs.javascript.lc.type.TypeInfoFactory
  */
 object RhinoWrapFactory : WrapFactory() {
 
-    private val factories = hashMapOf<Class<*>, JavaObjectWrapFactory>()
+    private val factories = ConcurrentHashMap<Class<*>, JavaObjectWrapFactory>()
 
     override fun wrapAsJavaObject(
         cx: Context,
@@ -116,9 +117,7 @@ object RhinoWrapFactory : WrapFactory() {
     }
 
     fun register(clazz: Class<*>, factory: JavaObjectWrapFactory) {
-        if (!factories.contains(clazz)) {
-            factories.put(clazz, factory)
-        }
+        factories.putIfAbsent(clazz, factory)
     }
 
     private const val JSoupElementsClassName = "org.jsoup.select.Elements"

@@ -40,14 +40,24 @@ fun Element.textArray(): Array<String> {
 
 fun Element.findNS(tag: String, namespace: HashSet<String>): Elements {
     return select("*|$tag").filter { el ->
-        namespace.contains(el.tagName().substringBefore(":"))
+        val prefix = el.tagName().substringBefore(":", "")
+        namespace.contains(prefix)
     }.toElements()
 }
 
 fun Element.findNSPrefix(namespaceURI: String): HashSet<String> {
-    return select("[^xmlns:]").map { element ->
-        element.attributes().filter { it.value == namespaceURI }.map { it.key.substring(6) }
-    }.flatten().toHashSet()
+    val prefixes = hashSetOf<String>()
+    select("[^xmlns:]").forEach { element ->
+        element.attributes()
+            .filter { it.key.startsWith("xmlns:") && it.value == namespaceURI }
+            .forEach { prefixes.add(it.key.substring(6)) }
+    }
+    select("[xmlns]").forEach { element ->
+        if (element.attr("xmlns") == namespaceURI) {
+            prefixes.add("")
+        }
+    }
+    return prefixes
 }
 
 fun List<Element>.toElements() = Elements(this)

@@ -170,6 +170,8 @@ const proxyImage = (event: Event) => {
 const handleImgLoadError = (event: Event) => {
   const target = event.target
   if (target instanceof HTMLImageElement) {
+    if (target.dataset.proxyRetried === "1") return
+    target.dataset.proxyRetried = "1"
     const srcUrl = target.getAttribute("src")
     console.log(
       "[ChapterContent]: IMG Load Error, replace src:",

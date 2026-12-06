@@ -49,6 +49,7 @@ class McpService : BaseService() {
         var hostAddress = ""
 
         private const val ACTION_RESTART = "restartMcpService"
+        private val sharedServerDispatcher = IO.limitedParallelism(1)
 
         fun start(context: Context) {
             context.startForegroundServiceCompat(Intent(context, McpService::class.java))
@@ -89,19 +90,21 @@ class McpService : BaseService() {
         destroyed = false
         stopping = false
         networkChangedListener.onNetworkChanged = {
-            lifecycleScope.launch(serverDispatcher) {
+            lifecycleScope.launch(sharedServerDispatcher) {
+                val needRestart: Boolean
                 synchronized(this@McpService) {
-                    if (!destroyed && !stopping) {
-                        val addresses = NetworkUtils.getLocalIPAddress()
-                        if (isRun) {
-                            val addressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
-                            if (addressKeys != activeAddressKeys) {
-                                upMcpServer()
-                            }
-                        } else {
-                            updateAddresses(addresses)
-                        }
+                    if (destroyed || stopping) return@launch
+                    val addresses = NetworkUtils.getLocalIPAddress()
+                    if (isRun) {
+                        val addressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
+                        needRestart = addressKeys != activeAddressKeys
+                    } else {
+                        updateAddresses(addresses)
+                        needRestart = false
                     }
+                }
+                if (needRestart) {
+                    upMcpServer()
                 }
             }
         }
@@ -118,13 +121,13 @@ class McpService : BaseService() {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
                 stopping = false
-                lifecycleScope.launch(serverDispatcher) { upMcpServer() }
+                lifecycleScope.launch(sharedServerDispatcher) { upMcpServer() }
             }
             else -> {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
                 stopping = false
-                lifecycleScope.launch(serverDispatcher) { upMcpServer() }
+                lifecycleScope.launch(sharedServerDispatcher) { upMcpServer() }
             }
         }
         return startResult
@@ -144,7 +147,7 @@ class McpService : BaseService() {
         activeAddressKeys = emptyList()
         postEvent(EventBus.MCP_SERVICE, "")
         if (engineToStop != null) {
-            Coroutine.async {
+            Coroutine.async(context = sharedServerDispatcher) {
                 runCatching { engineToStop.stop(500, 1_000) }
             }
         }
@@ -162,7 +165,7 @@ class McpService : BaseService() {
         activeAddressKeys = emptyList()
         postEvent(EventBus.MCP_SERVICE, "")
         if (engineToStop != null) {
-            Coroutine.async(context = serverDispatcher) {
+            Coroutine.async(context = sharedServerDispatcher) {
                 runCatching { engineToStop.stop(500, 1_000) }
             }
         }
@@ -180,10 +183,11 @@ class McpService : BaseService() {
         }
     }
 
-    @Synchronized
     private fun upMcpServer() {
-        if (destroyed) return
-        if (stopping) return
+        synchronized(this) {
+            if (destroyed) return
+            if (stopping) return
+        }
         val token = AppConfig.jsSourceApiToken
         if (AppConfig.jsSourceApiTokenRequired && token.isNullOrBlank()) {
             stopWithError(getString(R.string.mcp_service_token_required))
@@ -191,6 +195,10 @@ class McpService : BaseService() {
         }
 
         stopEngine()
+        synchronized(this) {
+            if (destroyed) return
+            if (stopping) return
+        }
         val addresses = NetworkUtils.getLocalIPAddress()
         val port = getPort()
         val allowedHosts = McpAccess.allowedHosts(addresses)
@@ -210,10 +218,20 @@ class McpService : BaseService() {
                 }
             }
             nextEngine.start(wait = false)
-            engine = nextEngine
-            isRun = true
-            activeAddressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
-            updateAddresses(addresses, port)
+            var shouldStopJustStarted = false
+            synchronized(this) {
+                if (destroyed || stopping) {
+                    shouldStopJustStarted = true
+                } else {
+                    engine = nextEngine
+                    isRun = true
+                    activeAddressKeys = addresses.mapNotNull { it.hostAddress }.sorted()
+                    updateAddresses(addresses, port)
+                }
+            }
+            if (shouldStopJustStarted) {
+                runCatching { nextEngine.stop(500, 1_000) }
+            }
         } catch (error: Exception) {
             error.printOnDebug()
             stopWithError(error.localizedMessage ?: getString(R.string.mcp_service_start_failed))
@@ -221,8 +239,12 @@ class McpService : BaseService() {
     }
 
     private fun stopEngine() {
-        engine?.stop(500, 1_000)
-        engine = null
+        val current = synchronized(this) {
+            val e = engine
+            engine = null
+            e
+        }
+        current?.stop(500, 1_000)
     }
 
     private fun stopWithError(message: String) {

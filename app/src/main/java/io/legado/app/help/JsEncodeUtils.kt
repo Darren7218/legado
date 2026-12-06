@@ -217,13 +217,13 @@ interface JsEncodeUtils {
      */
     @Deprecated(
         "过于繁琐弃用,但是web需要调用",
-        ReplaceWith("createSymmetricCrypto(transformation, key, iv).decryptStr(data)")
+        ReplaceWith("createSymmetricCrypto(transformation, key, iv).encryptHex(data)")
     )
     @JavascriptInterface
     fun aesEncodeToString(
         data: String, key: String, transformation: String, iv: String
     ): String? {
-        return createSymmetricCrypto(transformation, key, iv).decryptStr(data)
+        return createSymmetricCrypto(transformation, key, iv).encryptHex(data)
     }
 
     /**
@@ -284,7 +284,11 @@ interface JsEncodeUtils {
         padding: String,
         iv: String
     ): String? {
-        return createSymmetricCrypto("AES/${mode}/${padding}", key, iv).encryptBase64(data)
+        return createSymmetricCrypto(
+            "AES/${mode}/${padding}",
+            Base64.decode(key, Base64.NO_WRAP),
+            Base64.decode(iv, Base64.NO_WRAP)
+        ).encryptBase64(data)
     }
 
     /////DES
@@ -383,7 +387,7 @@ interface JsEncodeUtils {
         return createSymmetricCrypto(
             "DESede/${mode}/${padding}",
             Base64.decode(key, Base64.NO_WRAP),
-            iv.encodeToByteArray()
+            Base64.decode(iv, Base64.NO_WRAP)
         ).decryptStr(data)
     }
 
@@ -439,7 +443,7 @@ interface JsEncodeUtils {
         return createSymmetricCrypto(
             "DESede/${mode}/${padding}",
             Base64.decode(key, Base64.NO_WRAP),
-            iv.encodeToByteArray()
+            Base64.decode(iv, Base64.NO_WRAP)
         ).encryptBase64(data)
     }
 

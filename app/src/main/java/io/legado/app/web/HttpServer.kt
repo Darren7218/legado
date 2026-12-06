@@ -11,7 +11,6 @@ import io.legado.app.api.controller.ReplaceRuleController
 import io.legado.app.api.controller.ReviewController
 import io.legado.app.api.controller.RssSourceController
 import io.legado.app.help.coroutine.Coroutine
-import io.legado.app.service.WebService
 import io.legado.app.utils.GSON
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.stackTraceStr
@@ -28,7 +27,6 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
     private val assetsWeb = AssetsWeb("web")
 
     override fun serve(session: IHTTPSession): Response {
-        WebService.serve()
         var returnData: ReturnData? = null
         var shouldCloseConnection = false
         val ct = ContentType(session.headers["content-type"]).tryUTF8()
@@ -51,12 +49,22 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                     )
                     response.addHeader("Access-Control-Allow-Methods", "GET, POST")
                     response.addHeader("Access-Control-Allow-Headers", "content-type, x-legado-token")
-                    response.addWebHeaders(session.headers["origin"], uri)
+                    response.addWebHeaders(session.headers["origin"], session.headers["host"], uri)
                     //response.addHeader("Access-Control-Max-Age", "3600");
                     return response
                 }
 
                 Method.POST -> {
+                    if (uri !in KNOWN_POST_ROUTES) {
+                        return newFixedLengthResponse(
+                            Response.Status.NOT_FOUND,
+                            "text/plain; charset=utf-8",
+                            "Not Found"
+                        ).apply {
+                            addWebHeaders(session.headers["origin"], session.headers["host"], uri)
+                            closeConnection(true)
+                        }
+                    }
                     val requestError = when {
                         uri == "/saveJsSource" -> {
                             BookSourceController.validateJsSourceRequest(session.headers)
@@ -67,7 +75,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                             ReturnData().setErrorMsg("Web 书源访问令牌未配置或不正确")
                         }
 
-                        else -> null
+                        else -> validatePostBodySize(uri, session.headers)
                     }
                     if (requestError != null) {
                         returnData = requestError
@@ -119,6 +127,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                         return legacyReviewPageResponse(
                             ReviewController.getLegacyReviewPage(parameters),
                             session.headers["origin"],
+                            session.headers["host"],
                         )
                     }
                     val requestError = if (
@@ -167,7 +176,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 if (uri.endsWith("/"))
                     uri += "index.html"
                 return assetsWeb.getResponse(uri).apply {
-                    addWebHeaders(session.headers["origin"], uri)
+                    addWebHeaders(session.headers["origin"], session.headers["host"], uri)
                 }
             }
 
@@ -211,7 +220,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 }
             }
             response.addHeader("Access-Control-Allow-Methods", "GET, POST")
-            response.addWebHeaders(session.headers["origin"], uri)
+            response.addWebHeaders(session.headers["origin"], session.headers["host"], uri)
             if (shouldCloseConnection) {
                 response.closeConnection(true)
             }
@@ -230,7 +239,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 "text/plain; charset=utf-8",
                 e.message ?: "Internal server error"
             ).apply {
-                addWebHeaders(session.headers["origin"], uri)
+                addWebHeaders(session.headers["origin"], session.headers["host"], uri)
                 closeConnection(true)
             }
         }
@@ -253,6 +262,29 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 "media-src http: https: data: blob:; font-src http: https: data:; " +
                 "connect-src 'none'; object-src 'none'; base-uri http: https:; " +
                 "form-action 'none'"
+        private const val MAX_POST_JSON_BYTES = 10L * 1024L * 1024L
+        private const val MAX_LOCAL_BOOK_UPLOAD_BYTES = 200L * 1024L * 1024L
+        private val KNOWN_POST_ROUTES = setOf(
+            "/saveBookSource",
+            "/startBookSourceCheck",
+            "/stopBookSourceCheck",
+            "/saveBookSources",
+            "/saveJsSource",
+            "/deleteBookSources",
+            "/saveBook",
+            "/deleteBook",
+            "/saveBookProgress",
+            "/addLocalBook",
+            "/saveReadConfig",
+            "/openLegacyReview",
+            "/runLegacyReview",
+            "/saveRssSource",
+            "/saveRssSources",
+            "/deleteRssSources",
+            "/saveReplaceRule",
+            "/deleteReplaceRule",
+            "/testReplaceRule",
+        )
         private val PROTECTED_SOURCE_WRITE_ROUTES = setOf(
             "/startBookSourceCheck",
             "/stopBookSourceCheck",
@@ -273,12 +305,28 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             "/getBookSourcesForManagement",
             "/getHttpLogs",
             "/getHttpLog",
+            "/image",
         )
+
+        private fun validatePostBodySize(uri: String, headers: Map<String, String>): ReturnData? {
+            val maxBytes = if (uri == "/addLocalBook") {
+                MAX_LOCAL_BOOK_UPLOAD_BYTES
+            } else {
+                MAX_POST_JSON_BYTES
+            }
+            val contentLength = headers["content-length"]?.toLongOrNull() ?: return null
+            if (contentLength < 0 || contentLength > maxBytes) {
+                return ReturnData().setErrorMsg("请求体过大")
+            }
+            return null
+        }
     }
 
-    private fun Response.addWebHeaders(origin: String?, uri: String) {
+    private fun Response.addWebHeaders(origin: String?, hostHeader: String?, uri: String) {
         addHeader("X-Content-Type-Options", "nosniff")
-        sanitizeCorsOrigin(origin)?.let { addHeader("Access-Control-Allow-Origin", it) }
+        resolveAllowedCorsOrigin(origin, hostHeader)?.let {
+            addHeader("Access-Control-Allow-Origin", it)
+        }
         if (
             uri in PROTECTED_HTTP_LOG_READ_ROUTES ||
             uri == "/getJsSourceApiTokenRequired"
@@ -294,6 +342,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
     private fun legacyReviewPageResponse(
         page: ReviewController.LegacyReviewWebPage?,
         origin: String?,
+        hostHeader: String?,
     ): Response {
         val protectedHtml = page?.html?.let {
             val meta = "<meta http-equiv=\"Content-Security-Policy\" " +
@@ -312,7 +361,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
         } else {
             newFixedLengthResponse(Response.Status.OK, "text/html; charset=utf-8", protectedHtml)
         }.apply {
-            addWebHeaders(origin, "/legacyReviewPage")
+            addWebHeaders(origin, hostHeader, "/legacyReviewPage")
             addHeader("Cache-Control", "no-store")
             addHeader("Referrer-Policy", "no-referrer")
             addHeader(
@@ -345,4 +394,15 @@ internal fun sanitizeCorsOrigin(origin: String?): String? {
         return null
     }
     return "${uri.scheme}://${uri.rawAuthority}"
+}
+
+internal fun resolveAllowedCorsOrigin(origin: String?, hostHeader: String?): String? {
+    val sanitized = sanitizeCorsOrigin(origin) ?: return null
+    val originUri = runCatching { URI(sanitized) }.getOrNull() ?: return null
+    val originHost = originUri.host?.trim()?.removePrefix("[")?.removeSuffix("]")?.lowercase()
+    if (originHost == "localhost" || originHost == "127.0.0.1" || originHost == "::1") {
+        return sanitized
+    }
+    val requestAuthority = hostHeader?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+    return if (originUri.rawAuthority.lowercase() == requestAuthority) sanitized else null
 }

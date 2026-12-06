@@ -8,6 +8,8 @@ import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.model.analyzeRule.AnalyzeRule
+import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setChapter
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.ui.rss.read.RssJsExtensions
 import io.legado.app.utils.GSON
@@ -47,6 +49,7 @@ class WebJsExtensions(
      */
     @JavascriptInterface
     fun request(funName: String, jsParam: Array<String?>, id: String) {
+        val safeId = sanitizeJsBridgeId(id) ?: return
         val activity = activityRef.get() ?: return
         Coroutine.async(activity.lifecycleScope) {
             val params = Array(6) { i -> jsParam.getOrNull(i) }
@@ -58,7 +61,9 @@ class WebJsExtensions(
             val p5 = params[5]
             when (funName) {
                 "run" -> {
-                    analyzeRule.setCoroutineContext(coroutineContext)
+                    AnalyzeRule(book, source = getSource())
+                        .setChapter(chapter)
+                        .setCoroutineContext(coroutineContext)
                         .evalJS(
                             p0 ?: throw NoStackTraceException("error null")
                         ).toString()
@@ -153,17 +158,21 @@ class WebJsExtensions(
                     importScript(p0 ?: throw NoStackTraceException("error path null"))
                 }
                 "getStringAwait" -> {
-                    analyzeRule.setCoroutineContext(coroutineContext)
+                    AnalyzeRule(book, source = getSource())
+                        .setChapter(chapter)
+                        .setCoroutineContext(coroutineContext)
                         .getString(p0, p1)
                 }
                 else -> throw NoStackTraceException("error funName")
             }
         }.onSuccess { data ->
-            CacheManager.putMemory(id, data)
-            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult('$id', true);", null)
+            CacheManager.putMemory(safeId, data)
+            val encodedId = GSON.toJson(safeId)
+            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult($encodedId, true);", null)
         }.onError {
-            CacheManager.putMemory(id, it.localizedMessage ?: "err")
-            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult('$id', false);", null)
+            CacheManager.putMemory(safeId, it.localizedMessage ?: "err")
+            val encodedId = GSON.toJson(safeId)
+            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult($encodedId, false);", null)
         }
     }
     @JavascriptInterface
@@ -426,4 +435,11 @@ class WebJsExtensions(
             })();""".trimIndent()
         }
     }
+}
+
+private val SAFE_JS_BRIDGE_ID_REGEX = Regex("^req_[A-Za-z0-9_.-]{1,120}$")
+
+internal fun sanitizeJsBridgeId(id: String?): String? {
+    val trimmed = id?.trim() ?: return null
+    return trimmed.takeIf { SAFE_JS_BRIDGE_ID_REGEX.matches(it) }
 }

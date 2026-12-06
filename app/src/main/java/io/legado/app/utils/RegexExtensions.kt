@@ -8,6 +8,7 @@ import io.legado.app.exception.RegexTimeoutException
 import io.legado.app.help.CrashHandler
 import io.legado.app.help.RegexJsExtensions
 import io.legado.app.help.coroutine.Coroutine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -54,7 +55,7 @@ fun CharSequence.replace(
                                     bindings["chapter"] = chapter
                                     bindings["book"] = book
                                     bindings["java"] = reJsExtensions
-                                    eval(replacement1, bindings)
+                                    eval(replacement1, bindings, coroutineContext)
                                 }.toString()
                                 val quotedResult = jsResult.quoteReplacementJs()
                                 matcher.appendReplacement(stringBuffer, quotedResult)
@@ -79,6 +80,7 @@ fun CharSequence.replace(
                         val timeoutMsg =
                             "替换超时,3秒后还未结束将重启应用\n规则名称:$name\n替换规则:$regex$content"
                         val exception = RegexTimeoutException(timeoutMsg)
+                        job.cancel(CancellationException(timeoutMsg, exception))
                         block.cancel(exception)
                         appCtx.longToastOnUi(timeoutMsg)
                         CrashHandler.saveCrashInfo2File(exception)

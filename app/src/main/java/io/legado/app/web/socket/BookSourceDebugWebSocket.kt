@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers.IO
 import splitties.init.appCtx
 
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * web端书源调试
@@ -23,13 +24,13 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
 
     private val notPrintState = arrayOf(10, 20, 30, 40)
 
-    @Volatile
-    private var requestReceived = false
+    private val sendDispatcher = IO.limitedParallelism(1)
+    private val requestReceived = AtomicBoolean(false)
 
     override fun onOpen() {
         launch(IO) {
             delay(AUTH_TIMEOUT_MILLIS)
-            if (!requestReceived && isOpen) {
+            if (!requestReceived.get() && isOpen) {
                 close(
                     NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
                     "认证超时",
@@ -42,7 +43,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     private fun startHeartbeat() {
         launch(IO) {
             kotlin.runCatching {
-                while (requestReceived && isOpen) {
+                while (requestReceived.get() && isOpen) {
                     delay(30_000)
                     if (isOpen) {
                         ping("ping".toByteArray())
@@ -75,7 +76,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     override fun onMessage(message: NanoWSD.WebSocketFrame) {
         launch(IO) {
             kotlin.runCatching {
-                if (requestReceived) return@launch
+                if (requestReceived.get()) return@launch
                 if (!message.textPayload.isJson()) {
                     close(
                         NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
@@ -109,7 +110,9 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                         )
                         return@launch
                     }
-                    requestReceived = true
+                    if (!requestReceived.compareAndSet(false, true)) {
+                        return@launch
+                    }
                     startHeartbeat()
                     Debug.startDebug(this, source, key)
                 } else {
@@ -140,6 +143,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     }
 
     override fun onException(exception: IOException) {
+        cancel()
         cancelOwnedDebug()
     }
 
@@ -147,7 +151,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
         if (state in notPrintState) {
             return
         }
-        runOnIO {
+        launch(sendDispatcher) {
             runCatching {
                 send(msg)
                 if (state == -1 || state == 1000) {

@@ -25,10 +25,18 @@ internal fun sameTitleLineMatcher(
     content: String,
     namePattern: String,
     titlePattern: String
-) = Pattern.compile(
-    "^(\\s|\\p{P}|$namePattern)*$titlePattern" +
-        "[\\t\\x0B\\f\\p{Zs}]*(?:(?:\\r\\n|\\r|\\n)\\s*|$)"
-).matcher(content)
+): java.util.regex.Matcher {
+    val unquotedName = namePattern.removePrefix("\\Q").removeSuffix("\\E")
+    val prefixRegex = if (unquotedName.isBlank() || unquotedName.all { it.isWhitespace() }) {
+        "[\\s\\p{P}]*"
+    } else {
+        "[\\s\\p{P}]*(?:$namePattern[\\s\\p{P}]*)*"
+    }
+    return Pattern.compile(
+        "^$prefixRegex$titlePattern" +
+            "[\\t\\x0B\\f\\p{Zs}]*(?:(?:\\r\\n|\\r|\\n)\\s*|$)"
+    ).matcher(content)
+}
 
 internal data class ProcessedBookParagraphs(
     val textList: List<String>,

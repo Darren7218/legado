@@ -44,7 +44,9 @@ class WebService : BaseService() {
     companion object {
         private const val TERMINAL_NOTIFICATION_DURATION = 4_500L
 
+        @Volatile
         var isRun = false
+        @Volatile
         var hostAddress = ""
 
         fun start(context: Context) {
@@ -143,7 +145,7 @@ class WebService : BaseService() {
                     hostAddress = unavailable
                     notificationList = listOf(unavailable)
                 }
-                startForegroundNotification()
+                updateNotification()
                 postEvent(EventBus.WEB_SERVICE, hostAddress)
             }
         }
@@ -151,6 +153,8 @@ class WebService : BaseService() {
 
     @SuppressLint("WakelockTimeout")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startResult = super.onStartCommand(intent, flags, startId)
+        if (startResult == START_NOT_STICKY) return startResult
         when (intent?.action) {
             IntentAction.stop -> stopServiceWithNotification()
             "copyHostAddress" -> sendToClip(hostAddress)
@@ -166,7 +170,7 @@ class WebService : BaseService() {
                 upWebServer()
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        return startResult
     }
 
     override fun onDestroy() {
@@ -272,6 +276,11 @@ class WebService : BaseService() {
     override fun startForegroundNotification() {
         val (builder, _) = createNotification(terminal = stopping)
         startForeground(NotificationId.WebService, builder.build())
+    }
+
+    private fun updateNotification() {
+        val (builder, _) = createNotification(terminal = stopping)
+        notificationManager.notify(NotificationId.WebService, builder.build())
     }
 
     private fun createNotification(terminal: Boolean = false): Pair<NotificationCompat.Builder, Boolean> {

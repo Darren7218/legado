@@ -582,7 +582,7 @@ class AnalyzeRule(
      */
     private fun splitSourceRuleCacheString(ruleStr: String?): List<SourceRule> {
         if (ruleStr.isNullOrEmpty()) return emptyList()
-        return stringRuleCache.getOrPut(ruleStr) {
+        return stringRuleCache.getOrPutLimit(ruleStr, 64) {
             splitSourceRule(ruleStr)
         }
     }

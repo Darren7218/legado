@@ -274,8 +274,8 @@ open class RssJsExtensions(
         }
         Pair(book, chapter)
     }
-    private val book: Book? get() = bookAndChapter.first
-    private val chapter: BookChapter? get() = bookAndChapter.second
+    protected val book: Book? get() = bookAndChapter.first
+    protected val chapter: BookChapter? get() = bookAndChapter.second
 
     val analyzeRule by lazy {
         AnalyzeRule(book, source = getSource()).setChapter(chapter)

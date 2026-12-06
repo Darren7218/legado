@@ -3,6 +3,7 @@ package io.legado.app.help.storage
 import android.content.Context
 import android.content.SharedPreferences
 import org.w3c.dom.Element
+import org.xml.sax.SAXParseException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -73,15 +74,22 @@ internal fun writePreferenceMapToXml(file: File, values: Map<String, Any?>) {
 
 internal fun readPreferenceMapFromXml(file: File): Map<String, Any?>? {
     if (!file.isFile) return null
-    val factory = DocumentBuilderFactory.newInstance().apply {
-        setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
-        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-        setFeature("http://xml.org/sax/features/external-general-entities", false)
-        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-        isXIncludeAware = false
-        isExpandEntityReferences = false
+    val rawXml = file.readText(Charsets.UTF_8)
+    if (UNSAFE_XML_DECL_REGEX.containsMatchIn(rawXml)) {
+        throw SAXParseException(
+            "DOCTYPE is disallowed when the feature \"http://apache.org/xml/features/disallow-doctype-decl\" is set to true.",
+            null,
+        )
     }
-    val document = factory.newDocumentBuilder().parse(file)
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+        runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+        runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        runCatching { isXIncludeAware = false }
+        runCatching { isExpandEntityReferences = false }
+    }
+    val document = factory.newDocumentBuilder().parse(rawXml.byteInputStream(Charsets.UTF_8))
     val root = document.documentElement ?: return null
     if (root.tagName != "map") return null
     val result = LinkedHashMap<String, Any?>()
@@ -146,14 +154,26 @@ private fun buildPreferenceXml(values: Map<String, Any?>): String = buildString 
 private fun escapeXmlAttr(value: String): String =
     escapeXmlText(value).replace("\"", "&quot;").replace("'", "&apos;")
 
+private val UNSAFE_XML_DECL_REGEX = Regex("<!(?:DOCTYPE|ENTITY)\\b", RegexOption.IGNORE_CASE)
+
+private fun isValidXml10CodePoint(cp: Int): Boolean {
+    return cp == 0x09 || cp == 0x0A || cp == 0x0D ||
+        (cp in 0x20..0xD7FF) ||
+        (cp in 0xE000..0xFFFD) ||
+        (cp in 0x10000..0x10FFFF)
+}
+
 private fun escapeXmlText(value: String): String = buildString(value.length) {
-    value.forEach { ch ->
-        when (ch) {
-            '&' -> append("&amp;")
-            '<' -> append("&lt;")
-            '>' -> append("&gt;")
-            else -> append(ch)
+    var i = 0
+    while (i < value.length) {
+        val cp = value.codePointAt(i)
+        when {
+            cp == '&'.code -> append("&amp;")
+            cp == '<'.code -> append("&lt;")
+            cp == '>'.code -> append("&gt;")
+            isValidXml10CodePoint(cp) -> appendCodePoint(cp)
         }
+        i += Character.charCount(cp)
     }
 }
 

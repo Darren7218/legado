@@ -103,10 +103,15 @@ object AppWebDav {
 
     @Throws(WebDavException::class)
     private suspend fun checkAuthorization(authorization: Authorization) {
-        if (!WebDav(rootWebDavUrl, authorization).check()) {
-            appCtx.removePref(PreferKey.webDavPassword)
-            appCtx.toastOnUi(R.string.webdav_application_authorization_error)
-            throw WebDavException(appCtx.getString(R.string.webdav_application_authorization_error))
+        when (WebDav(rootWebDavUrl, authorization).checkStatus()) {
+            WebDav.CheckStatus.OK -> Unit
+            WebDav.CheckStatus.UNAUTHORIZED -> {
+                appCtx.toastOnUi(R.string.webdav_application_authorization_error)
+                throw WebDavException(appCtx.getString(R.string.webdav_application_authorization_error))
+            }
+            WebDav.CheckStatus.NETWORK_ERROR -> {
+                throw WebDavException("WebDAV network unavailable")
+            }
         }
     }
 

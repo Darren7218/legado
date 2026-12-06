@@ -185,13 +185,11 @@ object Restore {
         }
         try {
             extractBackup(context, uri, restorePath)
-            if (lanTransfer) {
-                LanBackupTransfer.requireRestoreMediaSpace(
-                    context,
-                    File(restorePath),
-                    includeBackgrounds = !BackupConfig.ignoreReadConfig,
-                )
-            }
+            LanBackupTransfer.requireRestoreMediaSpace(
+                context,
+                File(restorePath),
+                includeBackgrounds = !BackupConfig.ignoreReadConfig,
+            )
             restoreUnpacked(restorePath, lanTransfer)
         } finally {
             FileUtils.delete(restorePath)
@@ -226,13 +224,9 @@ object Restore {
     }
 
     private suspend fun restoreUnpacked(path: String, lanTransfer: Boolean = false) {
-        if (lanTransfer) {
-            currentCoroutineContext().ensureActive()
-            withContext(NonCancellable) {
-                restore(path, lanTransfer = true)
-            }
-        } else {
-            restore(path)
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            restore(path, lanTransfer = lanTransfer)
         }
         LocalConfig.lastBackup = System.currentTimeMillis()
     }
@@ -521,12 +515,6 @@ object Restore {
                                 aes.decryptStr(value.toString())
                             }.getOrNull()?.let {
                                 edit.putString(key, it)
-                            } ?: let {
-                                if (appCtx.getPrefString(PreferKey.webDavPassword)
-                                        .isNullOrBlank()
-                                ) {
-                                    edit.putString(key, value.toString())
-                                }
                             }
                         }
 

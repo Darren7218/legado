@@ -100,13 +100,42 @@ internal fun readZipEntryBytes(zipBytes: ByteArray, entryPath: String): ByteArra
         var entry: ZipEntry? = zis.nextEntry
         while (entry != null) {
             if (entry.name == entryPath) {
-                return zis.readBytes()
+                val buffer = ByteArray(8192)
+                val out = ByteArrayOutputStream()
+                var total = 0L
+                while (true) {
+                    val read = zis.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_JS_FILE_BYTES) {
+                        throw NoStackTraceException("压缩包内文件过大")
+                    }
+                    out.write(buffer, 0, read)
+                }
+                return out.toByteArray()
             }
             zis.closeEntry()
             entry = zis.nextEntry
         }
     }
     return null
+}
+
+internal const val MAX_JS_FILE_BYTES = 32L * 1024 * 1024
+
+internal fun resolveJsExtensionsFile(cacheDir: File, path: String): File {
+    val cachePath = cacheDir.absolutePath
+    val aPath = if (path.startsWith(File.separator)) {
+        cachePath + path
+    } else {
+        cachePath + File.separator + path
+    }
+    val file = File(aPath)
+    val safeDir = cacheDir.canonicalFile
+    if (!file.isSameOrDescendantOf(safeDir)) {
+        throw SecurityException("非法路径")
+    }
+    return file
 }
 
 private val SAFE_DOWNLOAD_EXT_REGEX = Regex("^[A-Za-z0-9]{1,16}$")
@@ -826,24 +855,34 @@ interface JsExtensions : JsEncodeUtils {
      * @return File
      */
     fun getFile(path: String): File {
-        val cachePath = appCtx.externalCache.absolutePath
-        val aPath = if (path.startsWith(File.separator)) {
-            cachePath + path
-        } else {
-            cachePath + File.separator + path
+        return resolveJsExtensionsFile(appCtx.externalCache, path)
+    }
+
+    private fun File.readBytesBounded(): ByteArray {
+        if (length() > MAX_JS_FILE_BYTES) {
+            throw NoStackTraceException("文件过大")
         }
-        val file = File(aPath)
-        val safeDir = appCtx.externalCache.parentFile!!
-        if (!file.isSameOrDescendantOf(safeDir)) {
-            throw SecurityException("非法路径")
+        inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            val out = ByteArrayOutputStream()
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_JS_FILE_BYTES) {
+                    throw NoStackTraceException("文件过大")
+                }
+                out.write(buffer, 0, read)
+            }
+            return out.toByteArray()
         }
-        return file
     }
 
     fun readFile(path: String): ByteArray? {
         val file = getFile(path)
-        if (file.exists()) {
-            return file.readBytes()
+        if (file.isFile) {
+            return file.readBytesBounded()
         }
         return null
     }
@@ -851,9 +890,9 @@ interface JsExtensions : JsEncodeUtils {
     @JavascriptInterface
     fun readTxtFile(path: String): String {
         val file = getFile(path)
-        if (file.exists()) {
+        if (file.isFile) {
             val charsetName = EncodingDetect.getEncode(file)
-            return String(file.readBytes(), charset(charsetName))
+            return String(file.readBytesBounded(), charset(charsetName))
         }
         return ""
     }
@@ -861,8 +900,8 @@ interface JsExtensions : JsEncodeUtils {
     @JavascriptInterface
     fun readTxtFile(path: String, charsetName: String): String {
         val file = getFile(path)
-        if (file.exists()) {
-            return String(file.readBytes(), charset(charsetName))
+        if (file.isFile) {
+            return String(file.readBytesBounded(), charset(charsetName))
         }
         return ""
     }
@@ -873,6 +912,9 @@ interface JsExtensions : JsEncodeUtils {
     @JavascriptInterface
     fun deleteFile(path: String): Boolean {
         val file = getFile(path)
+        if (file.canonicalFile == appCtx.externalCache.canonicalFile) {
+            throw SecurityException("非法路径")
+        }
         return FileUtils.delete(file, true)
     }
 
@@ -929,16 +971,23 @@ interface JsExtensions : JsEncodeUtils {
     fun getTxtInFolder(path: String): String {
         if (path.isEmpty()) return ""
         val folder = getFile(path)
+        if (folder.canonicalFile == appCtx.externalCache.canonicalFile) {
+            throw SecurityException("非法路径")
+        }
         val contents = StringBuilder()
-        folder.listFiles().let {
-            if (it != null) {
-                for (f in it) {
-                    val charsetName = EncodingDetect.getEncode(f)
-                    contents.append(String(f.readBytes(), charset(charsetName)))
-                        .append("\n")
-                }
-                contents.deleteCharAt(contents.length - 1)
+        var totalBytes = 0L
+        folder.listFiles()?.filter { it.isFile }?.forEach { f ->
+            val bytes = f.readBytesBounded()
+            totalBytes += bytes.size
+            if (totalBytes > MAX_JS_FILE_BYTES) {
+                throw NoStackTraceException("文件夹文本总大小超限")
             }
+            val charsetName = EncodingDetect.getEncode(f)
+            contents.append(String(bytes, charset(charsetName)))
+                .append("\n")
+        }
+        if (contents.isNotEmpty()) {
+            contents.deleteCharAt(contents.length - 1)
         }
         FileUtils.delete(folder.absolutePath)
         return contents.toString()

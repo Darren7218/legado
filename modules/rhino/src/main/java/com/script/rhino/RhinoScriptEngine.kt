@@ -5,6 +5,7 @@ import com.script.CompiledScript
 import com.script.ScriptBindings
 import com.script.ScriptException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.htmlunit.corejs.javascript.Callable
 import org.htmlunit.corejs.javascript.ConsString
@@ -69,6 +70,7 @@ object RhinoScriptEngine {
     ): Any? {
         val cx = Context.enter() as RhinoContext
         val previousCoroutineContext = cx.coroutineContext
+        val previousAllowScriptRun = cx.allowScriptRun
         if (coroutineContext != null && coroutineContext[Job] != null) {
             cx.coroutineContext = coroutineContext
         }
@@ -89,7 +91,7 @@ object RhinoScriptEngine {
             throw ScriptException(var14)
         } finally {
             cx.coroutineContext = previousCoroutineContext
-            cx.allowScriptRun = false
+            cx.allowScriptRun = previousAllowScriptRun
             cx.recursiveCount--
             Context.exit()
         }
@@ -105,8 +107,14 @@ object RhinoScriptEngine {
     suspend fun evalSuspend(reader: Reader, scope: VarScope): Any? {
         val cx = Context.enter() as RhinoContext
         Context.exit()
+        val callerContext = currentCoroutineContext()
         var ret: Any?
         withContext(RhinoContextElement(cx)) {
+            val previousCoroutineContext = cx.coroutineContext
+            val previousAllowScriptRun = cx.allowScriptRun
+            if (callerContext[Job] != null) {
+                cx.coroutineContext = callerContext
+            }
             cx.allowScriptRun = true
             cx.recursiveCount++
             var source = ""
@@ -137,7 +145,8 @@ object RhinoScriptEngine {
             } catch (var14: IOException) {
                 throw ScriptException(var14)
             } finally {
-                cx.allowScriptRun = false
+                cx.coroutineContext = previousCoroutineContext
+                cx.allowScriptRun = previousAllowScriptRun
                 cx.recursiveCount--
             }
         }

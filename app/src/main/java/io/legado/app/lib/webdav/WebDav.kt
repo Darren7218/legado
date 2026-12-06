@@ -5,8 +5,8 @@ import android.net.Uri
 import cn.hutool.core.net.URLDecoder
 import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.http.OkHttpExceptionInterceptor
 import io.legado.app.help.http.newCallResponse
-import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.text
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.CustomUrl
@@ -19,9 +19,11 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -80,6 +82,30 @@ open class WebDav(
             </propfind>"""
 
         private const val DEFAULT_CONTENT_TYPE = "application/octet-stream"
+
+        private val strictWebDavBaseClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .callTimeout(0, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .connectionSpecs(
+                    listOf(
+                        ConnectionSpec.MODERN_TLS,
+                        ConnectionSpec.COMPATIBLE_TLS,
+                        ConnectionSpec.CLEARTEXT,
+                    )
+                )
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .addInterceptor(OkHttpExceptionInterceptor)
+                .build()
+        }
+    }
+
+    enum class CheckStatus {
+        OK, UNAUTHORIZED, NETWORK_ERROR
     }
 
 
@@ -97,7 +123,7 @@ open class WebDav(
             }
             chain.proceed(request)
         }
-        okHttpClient.newBuilder().run {
+        strictWebDavBaseClient.newBuilder().run {
             callTimeout(0, TimeUnit.SECONDS)
             interceptors().add(0, authInterceptor)
             addNetworkInterceptor(authInterceptor)
@@ -195,7 +221,7 @@ open class WebDav(
                 val displayName = element
                     .findNS("displayname", ns)
                     .firstOrNull()?.text()?.takeIf { it.isNotEmpty() }
-                    ?.let { URLDecoder.decodeForPath(it, Charsets.UTF_8) } ?: fileName
+                    ?: fileName
                 val contentType = element
                     .findNS("getcontenttype", ns)
                     .firstOrNull()?.text().orEmpty()
@@ -257,16 +283,29 @@ open class WebDav(
      */
     suspend fun check(): Boolean {
         val requestUrl = httpUrl ?: return false
+        return runCatching {
+            checkStatus() == CheckStatus.OK
+        }.getOrDefault(false)
+    }
+
+    suspend fun checkStatus(): CheckStatus {
+        val requestUrl = httpUrl ?: return CheckStatus.NETWORK_ERROR
         return kotlin.runCatching {
             webDavClient.newCallResponse {
                 url(requestUrl)
                 addHeader("Depth", "0")
                 val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
                 method("PROPFIND", requestBody)
-            }.use { it.code != 401 }
+            }.use { response ->
+                if (response.code == 401 || response.code == 403) {
+                    CheckStatus.UNAUTHORIZED
+                } else {
+                    CheckStatus.OK
+                }
+            }
         }.onFailure {
             currentCoroutineContext().ensureActive()
-        }.getOrDefault(false)
+        }.getOrDefault(CheckStatus.NETWORK_ERROR)
     }
 
     /**
