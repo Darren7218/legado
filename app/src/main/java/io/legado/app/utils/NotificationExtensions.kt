@@ -14,7 +14,7 @@ internal fun supportsPromotedNotifications(): Boolean =
     supportsPromotedNotifications(Build.VERSION.SDK_INT)
 
 internal fun isPromotableNotificationChannel(importance: Int): Boolean =
-    importance > NotificationManager.IMPORTANCE_MIN
+    importance > NotificationManagerCompat.IMPORTANCE_MIN
 
 internal fun shouldPromoteProgressNotification(
     enabled: Boolean,

@@ -159,49 +159,7 @@ class CodeEditViewModel(application: Application, private val savedState: SavedS
             formatRuleExpression(text, ::webFormatCode)?.let {
                 return@execute it
             }
-            var result = ""
-            var start = 0
-            val indexS = text.indexOf("<js>")
-            if (indexS >= 0) {
-                if (indexS > 0) {
-                    result += text.substring(start, indexS).trim()
-                }
-                val indexE = text.indexOf("</js>", indexS)
-                val jsCode = text.substring(indexS + 4, indexE)
-                result += "<js>\n"
-                result += webFormatCode(jsCode)
-                result += "\n</js>"
-                start = indexE + 5
-            }
-            val indexS2 = text.indexOf("@js:")
-            if (indexS2 >= 0) {
-                if (indexS2 > start) {
-                    result += text.substring(start, indexS2).trim()
-                }
-                val jsCode = text.substring(indexS2 + 4)
-                result += "@js:\n"
-                result += webFormatCode(jsCode)
-                start = text.length
-            } else {
-                val indexS2 = text.indexOf("@webjs:")
-                if (indexS2 >= 0) {
-                    if (indexS2 > start) {
-                        result += text.substring(start, indexS2).trim()
-                    }
-                    val jsCode = text.substring(indexS2 + 7)
-                    result += "@webjs:\n"
-                    result += webFormatCode(jsCode)
-                    start = text.length
-                }
-            }
-            if (start == 0) {
-                result += webFormatCode(text)
-                start = text.length
-            }
-            if (text.length > start) {
-                result += text.substring(start).trim()
-            }
-            result
+            formatJsScriptBlocks(text, ::webFormatCode)
         }.onSuccess { formatted ->
             if (formatted != null && formatted != source && editor.text.toString() == source) {
                 editor.text.replace(0, editor.text.length, formatted)
@@ -271,13 +229,63 @@ class CodeEditViewModel(application: Application, private val savedState: SavedS
 
 }
 
+internal suspend fun formatJsScriptBlocks(
+    text: String,
+    formatter: suspend (String) -> String?
+): String {
+    var result = ""
+    var start = 0
+    val indexS = text.indexOf("<js>")
+    if (indexS >= 0) {
+        val indexE = text.indexOf("</js>", indexS)
+        if (indexE >= indexS + 4) {
+            if (indexS > 0) {
+                result += text.substring(start, indexS).trim()
+            }
+            val jsCode = text.substring(indexS + 4, indexE)
+            result += "<js>\n"
+            result += formatter(jsCode) ?: jsCode
+            result += "\n</js>"
+            start = indexE + 5
+        }
+    }
+    val indexS2 = text.indexOf("@js:", startIndex = start)
+    if (indexS2 >= 0) {
+        if (indexS2 > start) {
+            result += text.substring(start, indexS2).trim()
+        }
+        val jsCode = text.substring(indexS2 + 4)
+        result += "@js:\n"
+        result += formatter(jsCode) ?: jsCode
+        start = text.length
+    } else {
+        val indexWebJs = text.indexOf("@webjs:", startIndex = start)
+        if (indexWebJs >= 0) {
+            if (indexWebJs > start) {
+                result += text.substring(start, indexWebJs).trim()
+            }
+            val jsCode = text.substring(indexWebJs + 7)
+            result += "@webjs:\n"
+            result += formatter(jsCode) ?: jsCode
+            start = text.length
+        }
+    }
+    if (start == 0) {
+        return formatter(text) ?: text
+    }
+    if (text.length > start) {
+        result += text.substring(start).trim()
+    }
+    return result
+}
+
 internal suspend fun formatRuleExpression(
     text: String,
     formatter: suspend (String) -> String?
 ): String? {
     val matcher = AppPattern.EXP_PATTERN.matcher(text.trim())
     if (!matcher.matches()) return null
-    val body = matcher.group(1).trim()
+    val body = matcher.group(1).orEmpty().trim()
     val formattedBody = if (body.isEmpty()) body else formatter(body) ?: body
     return "{{$formattedBody}}"
 }

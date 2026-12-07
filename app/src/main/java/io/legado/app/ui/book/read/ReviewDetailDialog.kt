@@ -129,6 +129,9 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
         override fun onPlaybackStateChanged(playbackState: Int) {
             val previousAudioUrl = currentAudioUrl
             when (playbackState) {
+                Player.STATE_IDLE -> {
+                    isAudioPreparing = false
+                }
                 Player.STATE_BUFFERING -> isAudioPreparing = true
                 Player.STATE_READY -> isAudioPreparing = false
                 Player.STATE_ENDED -> {

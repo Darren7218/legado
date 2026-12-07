@@ -1,7 +1,6 @@
 package io.legado.app.ui.code.config
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -21,9 +20,11 @@ import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 
-class SettingsDialog(private val context: Context, private val callBack: CallBack) :
+class SettingsDialog :
     BaseDialogFragment(R.layout.dialog_edit_settings) {
     private val binding by viewBinding(DialogEditSettingsBinding::bind)
+    private val callBack: CallBack?
+        get() = (parentFragment as? CallBack) ?: (activity as? CallBack)
     private val editNonPrintable = AppConfig.editNonPrintable
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -57,24 +58,25 @@ class SettingsDialog(private val context: Context, private val callBack: CallBac
                     .setValue(AppConfig.editFontScale)
                     .setCustomButton((R.string.btn_default_s)) {
                         putPrefInt(PreferKey.editFontScale, 16)
-                        callBack.upEdit(fontSize = 16)
+                        callBack?.upEdit(fontSize = 16)
                         tvFontSize.text = 16.toFontSizeStr()
                     }
                     .show {
                         putPrefInt(PreferKey.editFontScale, it)
-                        callBack.upEdit(fontSize = it)
+                        callBack?.upEdit(fontSize = it)
                         tvFontSize.text = it.toFontSizeStr()
                     }
             }
             cbAutoComplete.setOnCheckedChangeListener { _, isChecked ->
                 putPrefBoolean(PreferKey.editAutoComplete, isChecked)
-                callBack.upEdit(autoComplete = isChecked)
+                callBack?.upEdit(autoComplete = isChecked)
             }
         }
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
+        if (view == null) return
         binding.run {
             var editNonPrintable = 0
             if (FLAGDRAWWHITESPACELEADING.isChecked) {
@@ -97,13 +99,13 @@ class SettingsDialog(private val context: Context, private val callBack: CallBac
             }
             if (editNonPrintable != this@SettingsDialog.editNonPrintable) {
                 putPrefInt(PreferKey.editNonPrintable, editNonPrintable)
-                callBack.upEdit(editNonPrintable = editNonPrintable)
+                callBack?.upEdit(editNonPrintable = editNonPrintable)
             }
         }
     }
 
     private fun Int.toFontSizeStr(): String {
-        return context.getString(R.string.font_size, this)
+        return requireContext().getString(R.string.font_size, this)
     }
     interface CallBack {
         fun upEdit(fontSize: Int? = null, autoComplete: Boolean? = null, autoWarp: Boolean? = null, editNonPrintable: Int? = null)

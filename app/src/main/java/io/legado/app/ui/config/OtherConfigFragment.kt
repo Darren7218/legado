@@ -333,6 +333,8 @@ class OtherConfigFragment : PreferenceFragment(),
             promotedNotificationSettingsIntent().resolveActivity(context.packageManager) != null
     }
 
+    // Callers gate on supportsPromotedNotifications() (SDK_INT >= 36).
+    @SuppressLint("InlinedApi")
     private fun promotedNotificationSettingsIntent() =
         Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName)

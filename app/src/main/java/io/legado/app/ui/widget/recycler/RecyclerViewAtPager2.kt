@@ -52,9 +52,11 @@ class RecyclerViewAtPager2 : RecyclerView {
                     if (canHandleHorizontalSwipe?.invoke(direction) == true) {
                         capturedSwipeDirection = direction
                         parent.requestDisallowInterceptTouchEvent(true)
-                        MotionEvent.obtain(ev).let { cancelEvent ->
+                        val cancelEvent = MotionEvent.obtain(ev)
+                        try {
                             cancelEvent.action = MotionEvent.ACTION_CANCEL
                             super.dispatchTouchEvent(cancelEvent)
+                        } finally {
                             cancelEvent.recycle()
                         }
                         return true

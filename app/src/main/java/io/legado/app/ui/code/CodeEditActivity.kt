@@ -101,6 +101,10 @@ class CodeEditActivity :
     private var safeEditorReadTimeout: Runnable? = null
     private var editorReady = false
     private var textActions: CodeTextActions? = null
+    private var searchResultReceipt: io.github.rosemoe.sora.event.SubscriptionReceipt<PublishSearchResultEvent>? = null
+    private var searchSelectionReceipt: io.github.rosemoe.sora.event.SubscriptionReceipt<SelectionChangeEvent>? = null
+    private var findTextWatcher: android.text.TextWatcher? = null
+    private var replaceTextWatcher: android.text.TextWatcher? = null
 
     private enum class SafeEditorStatus {
         IDLE,
@@ -561,6 +565,7 @@ class CodeEditActivity :
     }
 
     override fun onDestroy() {
+        detachSearchListeners()
         textActions?.dismiss()
         editorSearcher.stopSearch()
         editor.release()
@@ -569,6 +574,7 @@ class CodeEditActivity :
         safeEditor?.apply {
             safeEditorLoadTimeout?.let(::removeCallbacks)
             safeEditorLoadTimeout = null
+            removeJavascriptInterface("EditorDraft")
             webViewClient = WebViewClient()
             stopLoading()
             loadUrl("about:blank")
@@ -794,12 +800,24 @@ class CodeEditActivity :
         )
     }
 
+    private fun detachSearchListeners() {
+        searchResultReceipt?.unsubscribe()
+        searchResultReceipt = null
+        searchSelectionReceipt?.unsubscribe()
+        searchSelectionReceipt = null
+        findTextWatcher?.let(binding.etFind::removeTextChangedListener)
+        findTextWatcher = null
+        replaceTextWatcher?.let(binding.etReplace::removeTextChangedListener)
+        replaceTextWatcher = null
+    }
+
     private fun search() {
         if (useSafeEditor) return
         if (binding.searchGroup.isVisible) {
             binding.btnCloseFind.performClick()
             return
         }
+        detachSearchListeners()
         binding.switchRegex.run {
             isChecked = isRegex
             setSearchOptions()
@@ -809,13 +827,13 @@ class CodeEditActivity :
                 searchTxt(binding.etFind.text.toString())
             }
         }
-        val receiptSearch =
+        searchResultReceipt =
             editor.subscribeEvent(PublishSearchResultEvent::class.java) { event, _ ->
                 if (event.editor == editor) {
                     updateSearchResults()
                 }
             }
-        val receiptChange = editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
+        searchSelectionReceipt = editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
             if (event.cause == SelectionChangeEvent.CAUSE_SEARCH) {
                 updateSearchResults()
             }
@@ -824,8 +842,7 @@ class CodeEditActivity :
         binding.btnCloseFind.setOnClickListener {
             binding.searchGroup.visibility = View.GONE
             editorSearcher.stopSearch()
-            receiptSearch.unsubscribe()
-            receiptChange.unsubscribe()
+            detachSearchListeners()
             editor.requestFocus()
             editor.invalidate()
         }
@@ -833,7 +850,7 @@ class CodeEditActivity :
         binding.etFind.run {
             requestFocus()
             setText(findText)
-            addTextChangedListener { text ->
+            findTextWatcher = addTextChangedListener { text ->
                 if (!text.isNullOrEmpty()) {
                     findText = text.toString()
                     searchTxt(findText)
@@ -842,11 +859,10 @@ class CodeEditActivity :
                     editor.invalidate()
                 }
             }
-
         }
         binding.etReplace.run {
             setText(replaceText)
-            addTextChangedListener { text ->
+            replaceTextWatcher = addTextChangedListener { text ->
                 if (!text.isNullOrEmpty()) {
                     replaceText = text.toString()
                 }
@@ -923,7 +939,7 @@ class CodeEditActivity :
             R.id.menu_curl_analyze_url -> showCurlAnalyzeUrlConverter()
             R.id.menu_change_theme -> if (!useSafeEditor) showDialogFragment(ChangeThemeDialog())
             R.id.menu_config_settings -> if (!useSafeEditor) {
-                showDialogFragment(SettingsDialog(this, this))
+                showDialogFragment<SettingsDialog>()
             }
             R.id.menu_auto_wrap -> {
                 if (useSafeEditor) return super.onCompatOptionsItemSelected(item)

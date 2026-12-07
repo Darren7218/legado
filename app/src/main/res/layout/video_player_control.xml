@@ -12,7 +12,7 @@
         android:id="@+id/exo_play_pause"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@drawable/exo_icon_play"
+        android:src="@drawable/ic_play_24dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:layout_marginEnd="16dp" />
 
@@ -29,7 +29,7 @@
         android:id="@+id/exo_fullscreen"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:src="@drawable/exo_icon_fullscreen_enter"
+        android:src="@drawable/ic_fullscreen"
         android:background="?android:attr/selectableItemBackgroundBorderless" />
 
 </LinearLayout>

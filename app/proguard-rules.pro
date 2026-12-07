@@ -69,6 +69,11 @@
 !cn.hutool.core.util.ReflectUtil,
 !cn.hutool.core.util.SerializeUtil,
 !cn.hutool.core.util.ClassUtil,
+!cn.hutool.core.util.ObjectUtil,
+!cn.hutool.core.util.JNDIUtil,
+!cn.hutool.core.util.ServiceLoaderUtil,
+!cn.hutool.core.util.XmlUtil,
+!cn.hutool.core.util.ModifierUtil,
 cn.hutool.core.codec.**,
 cn.hutool.core.util.**{*;}
 -keep class cn.hutool.crypto.**{*;}

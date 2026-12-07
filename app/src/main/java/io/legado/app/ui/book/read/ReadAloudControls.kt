@@ -229,10 +229,12 @@ class ReadAloudControls(
                 val slop = ViewConfiguration.get(context).scaledTouchSlop
                 if (!dragging && (abs(dx) > slop || abs(dy) > slop)) {
                     dragging = true
-                    MotionEvent.obtain(event).run {
-                        action = MotionEvent.ACTION_CANCEL
-                        view.onTouchEvent(this)
-                        recycle()
+                    val cancelEvent = MotionEvent.obtain(event)
+                    try {
+                        cancelEvent.action = MotionEvent.ACTION_CANCEL
+                        view.onTouchEvent(cancelEvent)
+                    } finally {
+                        cancelEvent.recycle()
                     }
                 }
                 if (dragging) {

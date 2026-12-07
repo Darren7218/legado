@@ -95,6 +95,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         pdfRenderer = null
     }
 
+    private fun obtainPdfRenderer(): PdfZoomRenderer {
+        return pdfRenderer ?: PdfZoomRenderer(this).also { pdfRenderer = it }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         isViewAttached = true
@@ -163,7 +167,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     if (pageFactory.hasNextPlus()) pages.add(relativePage(2) to relativeOffset(2))
                 }
                 if (!zoom.isInteracting) {
-                    val renderer = pdfRenderer ?: PdfZoomRenderer(this).also { pdfRenderer = it }
+                    val renderer = obtainPdfRenderer()
                     ReadBook.book?.let { renderer.draw(canvas, it, zoom, pages) }
                 }
             } else if (pdfRenderer != null) {
