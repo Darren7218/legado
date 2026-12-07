@@ -394,16 +394,16 @@ object BitmapUtils {
         width: Int,
         height: Int
     ): Bitmap? {
-        var inputStream = context.assets.open(fileNameInAssets)
-        return inputStream.use {
-            val op = BitmapFactory.Options()
+        val op = BitmapFactory.Options()
+        context.assets.open(fileNameInAssets).use { boundsStream ->
             // inJustDecodeBounds如果设置为true,仅仅返回图片实际的宽和高,宽和高是赋值给opts.outWidth,opts.outHeight;
             op.inJustDecodeBounds = true
-            BitmapFactory.decodeStream(inputStream, null, op) //获取尺寸信息
+            BitmapFactory.decodeStream(boundsStream, null, op) //获取尺寸信息
             op.inSampleSize = calculateInSampleSize(op, width, height)
-            inputStream = context.assets.open(fileNameInAssets)
+        }
+        return context.assets.open(fileNameInAssets).use { decodeStream ->
             op.inJustDecodeBounds = false
-            BitmapFactory.decodeStream(inputStream, null, op)
+            BitmapFactory.decodeStream(decodeStream, null, op)
         }
     }
 
@@ -513,16 +513,18 @@ fun Bitmap.stackBlur(radius: Int = 8): Bitmap {
 fun Bitmap.getMeanColor(): Int {
     val width: Int = this.width
     val height: Int = this.height
+    if (width <= 0 || height <= 0) {
+        return Color.BLACK
+    }
     var pixel: Int
     var pixelSumRed = 0
     var pixelSumBlue = 0
     var pixelSumGreen = 0
     for (i in 0..99) {
+        val x = (i * width / 100f).roundToInt().coerceIn(0, width - 1)
         for (j in 70..99) {
-            pixel = this.getPixel(
-                (i * width / 100.toFloat()).roundToInt(),
-                (j * height / 100.toFloat()).roundToInt()
-            )
+            val y = (j * height / 100f).roundToInt().coerceIn(0, height - 1)
+            pixel = this.getPixel(x, y)
             pixelSumRed += Color.red(pixel)
             pixelSumGreen += Color.green(pixel)
             pixelSumBlue += Color.blue(pixel)
@@ -532,9 +534,9 @@ fun Bitmap.getMeanColor(): Int {
     val averagePixelBlue = pixelSumBlue / 3000
     val averagePixelGreen = pixelSumGreen / 3000
     return Color.rgb(
-        averagePixelRed + 3,
-        averagePixelGreen + 3,
-        averagePixelBlue + 3
+        (averagePixelRed + 3).coerceIn(0, 255),
+        (averagePixelGreen + 3).coerceIn(0, 255),
+        (averagePixelBlue + 3).coerceIn(0, 255)
     )
 
 }

@@ -75,7 +75,9 @@ class EffectiveReplacesDialog() : BaseDialogFragment(R.layout.dialog_recycler_vi
             val ids = arguments?.getLongArray("sourceRuleIds") ?: LongArray(0)
             viewLifecycleOwner.lifecycleScope.launch {
                 val effectiveReplaceRules = withContext(IO) {
-                    appDb.replaceRuleDao.findByIds(*ids)
+                    ids.toList().chunked(900).flatMap {
+                        appDb.replaceRuleDao.findByIds(*it.toLongArray())
+                    }
                 }
                 if (!isAdded || getView() == null) return@launch
                 adapter.setItems(effectiveReplaceRules)

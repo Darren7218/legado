@@ -235,8 +235,7 @@ object AutoTaskProtocol {
         }
         coroutineContext.ensureActive()
         appDb.runInTransaction {
-            appDb.bookChapterDao.delByBook(book.bookUrl)
-            appDb.bookChapterDao.insert(*chapters.toTypedArray())
+            appDb.bookChapterDao.replaceByBook(book.bookUrl, chapters)
             book.update()
         }
         coroutineContext.ensureActive()

@@ -1,11 +1,13 @@
 package io.legado.app.service
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
+import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
@@ -322,18 +324,14 @@ class WebService : BaseService() {
     }
 
     @SuppressLint("ObsoleteSdkInt")
-    private fun upTile(active: Boolean) {
+    private fun upTile(@Suppress("UNUSED_PARAMETER") active: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             kotlin.runCatching {
-                startService<WebTileService> {
-                    action = if (active) {
-                        IntentAction.start
-                    } else {
-                        IntentAction.stop
-                    }
-                }
+                TileService.requestListeningState(
+                    this,
+                    ComponentName(this, WebTileService::class.java)
+                )
             }
-
         }
     }
 }

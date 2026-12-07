@@ -301,8 +301,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 LocalBook.getChapterList(book).let {
                     restoreProgressFromReadRecordIfNeeded(book, it)
                     book.update()
-                    appDb.bookChapterDao.delByBook(book.bookUrl)
-                    appDb.bookChapterDao.insert(*it.toTypedArray())
+                    appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
                     ReadBook.onChapterListUpdated(book)
                     bookData.postValue(book)
                     chapterListData.postValue(it)
@@ -334,8 +333,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                         if (oldBook.bookUrl != book.bookUrl) {
                             BookHelp.updateCacheFolder(oldBook, book)
                         }
-                        appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                        appDb.bookChapterDao.insert(*it.toTypedArray())
+                        appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
                         ReadBook.onChapterListUpdated(book)
                     } else {
                         restoreProgressFromReadRecordIfNeeded(book, it)

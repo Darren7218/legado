@@ -183,7 +183,7 @@ object AutoTask {
         if (ids.isEmpty()) return
         synchronized(this) {
             all()
-            appDb.autoTaskRuleDao.deleteByIds(ids)
+            ids.chunked(900).forEach { appDb.autoTaskRuleDao.deleteByIds(it) }
         }
         AutoTaskScheduler.refresh(context)
     }

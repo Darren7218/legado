@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
@@ -39,6 +40,9 @@ import io.legado.app.utils.setLayout
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.views.onClick
 
 /**
@@ -300,28 +304,31 @@ class ImportRssSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_view
     }
 
     private fun alertCustomGroup() {
-        alert(R.string.diy_edit_source_group) {
-            val alertBinding = DialogCustomGroupBinding.inflate(layoutInflater).apply {
-                val groups = appDb.rssSourceDao.allGroups()
-                textInputLayout.setHint(R.string.group_name)
-                editView.setFilterValues(groups.toList())
-                editView.dropDownHeight = 180.dpToPx()
-                editView.setText(viewModel.groupName)
-                swAddGroup.isChecked = viewModel.isAddGroup
-            }
-            customView {
-                alertBinding.root
-            }
-            okButton {
-                viewModel.isAddGroup = alertBinding.swAddGroup.isChecked
-                viewModel.groupName = alertBinding.editView.text?.toString()
-                if (AppConfig.importRememberGroup) {
-                    AppConfig.importLastGroup = viewModel.groupName
-                    AppConfig.importLastGroupAdd = viewModel.isAddGroup
+        viewLifecycleOwner.lifecycleScope.launch {
+            val groups = withContext(IO) { appDb.rssSourceDao.allGroups().toList() }
+            if (!isAdded || view == null) return@launch
+            alert(R.string.diy_edit_source_group) {
+                val alertBinding = DialogCustomGroupBinding.inflate(layoutInflater).apply {
+                    textInputLayout.setHint(R.string.group_name)
+                    editView.setFilterValues(groups)
+                    editView.dropDownHeight = 180.dpToPx()
+                    editView.setText(viewModel.groupName)
+                    swAddGroup.isChecked = viewModel.isAddGroup
                 }
-                updateGroupMenu()
+                customView {
+                    alertBinding.root
+                }
+                okButton {
+                    viewModel.isAddGroup = alertBinding.swAddGroup.isChecked
+                    viewModel.groupName = alertBinding.editView.text?.toString()
+                    if (AppConfig.importRememberGroup) {
+                        AppConfig.importLastGroup = viewModel.groupName
+                        AppConfig.importLastGroupAdd = viewModel.isAddGroup
+                    }
+                    updateGroupMenu()
+                }
+                cancelButton()
             }
-            cancelButton()
         }
     }
 

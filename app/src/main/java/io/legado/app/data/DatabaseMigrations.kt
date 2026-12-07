@@ -25,8 +25,33 @@ object DatabaseMigrations {
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_100_101, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_112_113,
-            migration_113_114,
+            migration_113_114, migration_114_115,
         )
+    }
+
+    internal val migration_114_115 = object : Migration(114, 115) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS `index_chapters_bookUrl`")
+            db.execSQL("DROP INDEX IF EXISTS `index_rssReadRecords_origin`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_searchBooks_time` ON `searchBooks` (`time`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssStars_group_starTime` ON `rssStars` (`group`, `starTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssStars_starTime` ON `rssStars` (`starTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssReadRecords_origin_readTime` ON `rssReadRecords` (`origin`, `readTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssReadRecords_readTime` ON `rssReadRecords` (`readTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_rssSources_enabled_customOrder` ON `rssSources` (`enabled`, `customOrder`)"
+            )
+        }
     }
 
     internal val migration_113_114 = object : Migration(113, 114) {

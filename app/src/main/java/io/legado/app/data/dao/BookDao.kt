@@ -27,6 +27,12 @@ import kotlinx.coroutines.flow.map
 @Dao
 interface BookDao {
 
+    data class BookCoverUrls(
+        val bookUrl: String,
+        val customCoverUrl: String?,
+        val persistedCoverUrl: String?,
+    )
+
     fun flowByGroup(groupId: Long): Flow<List<Book>> {
         return when (groupId) {
             BookGroup.IdRoot -> flowRoot()
@@ -135,9 +141,6 @@ interface BookDao {
 
     @Query("SELECT * FROM books WHERE name = :name and origin = :origin")
     fun getBookByOrigin(name: String, origin: String): Book?
-
-    @get:Query("select count(bookUrl) from books where (SELECT sum(groupId) FROM book_groups)")
-    val noGroupSize: Int
 
     @get:Query("SELECT * FROM books where type & ${BookType.local} = 0")
     val webBooks: List<Book>
@@ -275,16 +278,33 @@ interface BookDao {
     @Query("select persistedCoverUrl from books where bookUrl = :bookUrl")
     fun getPersistedCoverUrl(bookUrl: String): String?
 
+    @Query("select bookUrl, customCoverUrl, persistedCoverUrl from books where bookUrl in (:bookUrls)")
+    fun getCoverUrls(bookUrls: List<String>): List<BookCoverUrls>
+
     @Transaction
     fun updatePreservingCustomCoverUrl(vararg books: Book) {
-        books.forEach { book ->
+        if (books.isEmpty()) return
+        if (books.size == 1) {
+            val book = books[0]
             update(
                 book.copy(
                     customCoverUrl = getCustomCoverUrl(book.bookUrl),
                     persistedCoverUrl = getPersistedCoverUrl(book.bookUrl),
                 )
             )
+            return
         }
+        val coverByUrl = books.map { it.bookUrl }.distinct().chunked(900)
+            .flatMap { getCoverUrls(it) }
+            .associateBy { it.bookUrl }
+        val updated = books.map { book ->
+            val persisted = coverByUrl[book.bookUrl]
+            book.copy(
+                customCoverUrl = persisted?.customCoverUrl,
+                persistedCoverUrl = persisted?.persistedCoverUrl,
+            )
+        }
+        update(*updated.toTypedArray())
     }
 
     @Transaction

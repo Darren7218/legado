@@ -230,9 +230,20 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             R.id.menu_export_charset -> showCharsetConfig()
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             else -> if (item.groupId == R.id.menu_group) {
-                binding.titleBar.subtitle = item.title
-                groupId = appDb.bookGroupDao.getByName(item.title.toString())?.groupId ?: 0
-                initBookData()
+                val groupName = item.title.toString()
+                binding.titleBar.subtitle = groupName
+                val cachedGroup = groupList.firstOrNull { it.groupName == groupName }
+                if (cachedGroup != null) {
+                    groupId = cachedGroup.groupId
+                    initBookData()
+                } else {
+                    lifecycleScope.launch {
+                        groupId = withContext(IO) {
+                            appDb.bookGroupDao.getByName(groupName)?.groupId ?: 0
+                        }
+                        initBookData()
+                    }
+                }
             }
         }
         return super.onCompatOptionsItemSelected(item)

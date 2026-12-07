@@ -19,28 +19,43 @@ import android.graphics.drawable.Drawable
 import androidx.collection.LruCache
 import com.bumptech.glide.request.target.Target
 import io.legado.app.help.CacheManager
+import io.legado.app.help.coroutine.Coroutine
+import kotlinx.coroutines.Dispatchers.IO
+import java.util.Collections
 
 class RssArticlesAdapter3(context: Context, callBack: CallBack) :
     BaseRssArticlesAdapter<ItemRssArticle3Binding>(context, callBack) {
 
     companion object {
         private val imageAspectRatio = LruCache<String, Float>(399)
+        private val pendingAspectRatioLoads = Collections.synchronizedSet(hashSetOf<String>())
         private const val KEY_NAME = "img_ar_"
         private const val SAVE_TIME = 60 * 60 * 24 * 20 //20天
         private fun getImageAspectRatio(url: String): Float {
             imageAspectRatio[url]?.let {
                 return it
             }
-            CacheManager.getFloat(KEY_NAME + url)?.let {
-                imageAspectRatio.put(url, it)
-                return it
+            if (pendingAspectRatioLoads.add(url)) {
+                Coroutine.async(context = IO) {
+                    try {
+                        CacheManager.getFloat(KEY_NAME + url)?.let { ratio ->
+                            if (ratio > 0f) {
+                                imageAspectRatio.put(url, ratio)
+                            }
+                        }
+                    } finally {
+                        pendingAspectRatioLoads.remove(url)
+                    }
+                }
             }
             return 0f
         }
         private fun putImageAspectRatio(url: String, aspectRatio: Float) {
             if (aspectRatio <= 0f) return
             imageAspectRatio.put(url, aspectRatio)
-            CacheManager.put(KEY_NAME + url, aspectRatio, SAVE_TIME)
+            Coroutine.async(context = IO) {
+                CacheManager.put(KEY_NAME + url, aspectRatio, SAVE_TIME)
+            }
         }
     }
 

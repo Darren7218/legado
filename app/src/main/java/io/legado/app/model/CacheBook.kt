@@ -18,6 +18,7 @@ import io.legado.app.help.coroutine.CompositeCoroutine
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.CacheBookService
+import io.legado.app.service.normalizeServiceThreadCount
 import io.legado.app.utils.onEachParallel
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.startService
@@ -151,7 +152,7 @@ object CacheBook {
             }
         }.onStart {
             postEvent(EventBus.UP_DOWNLOAD_STATE, "")
-        }.onEachParallel(AppConfig.threadCount) {
+        }.onEachParallel(normalizeServiceThreadCount(AppConfig.threadCount)) {
             coroutineScope {
                 it.download(this, context)
             }

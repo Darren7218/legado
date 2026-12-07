@@ -24,6 +24,7 @@ import io.legado.app.utils.openFileUri
 import io.legado.app.utils.progressPercent
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import splitties.systemservices.downloadManager
 import splitties.systemservices.notificationManager
+import java.util.concurrent.ConcurrentHashMap
 
 internal fun isActiveDownloadStatus(statusCode: Int): Boolean =
     statusCode == DownloadManager.STATUS_PENDING ||
@@ -63,13 +65,15 @@ class DownloadService : BaseService() {
     }
 
     private val groupKey = "${appCtx.packageName}.download"
-    private val downloads = hashMapOf<Long, DownloadInfo>()
-    private val terminalJobs = hashMapOf<Long, Job>()
+    private val downloads = ConcurrentHashMap<Long, DownloadInfo>()
+    private val terminalJobs = ConcurrentHashMap<Long, Job>()
     private var nextNotificationId = NotificationId.Download
     private var upStateJob: Job? = null
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            queryState()
+            lifecycleScope.launch(Dispatchers.IO) {
+                queryState()
+            }
         }
     }
 
@@ -93,10 +97,11 @@ class DownloadService : BaseService() {
             ) {
                 notificationManager.cancel(downloadInfo.notificationId)
                 updateResultNotification(downloadInfo)
-            } else if (downloadInfo.isPromoted) {
+            } else {
                 notificationManager.cancel(downloadInfo.notificationId)
             }
         }
+        downloads.clear()
         kotlin.runCatching {
             unregisterReceiver(downloadReceiver)
         }
@@ -180,9 +185,12 @@ class DownloadService : BaseService() {
                     allocateNotificationId(url, fileName, preferredNotificationId),
                     isAppUpdate
                 )
-            queryState()
             if (upStateJob == null) {
                 checkDownloadState()
+            } else {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    queryState()
+                }
             }
         }.onFailure {
             it.printStackTrace()
@@ -269,7 +277,7 @@ class DownloadService : BaseService() {
 
     private fun checkDownloadState() {
         upStateJob?.cancel()
-        upStateJob = lifecycleScope.launch {
+        upStateJob = lifecycleScope.launch(Dispatchers.IO) {
             while (isActive) {
                 queryState()
                 delay(1000)
@@ -466,7 +474,10 @@ class DownloadService : BaseService() {
                 putBoolean(EXTRA_RESULT_NOTIFICATION, result)
             })
             .setDeleteIntent(
-                servicePendingIntent<DownloadService>(IntentAction.stop, downloadInfo.id.toInt()) {
+                servicePendingIntent<DownloadService>(
+                    IntentAction.stop,
+                    (downloadInfo.id.toInt() shl 1) or 1
+                ) {
                     putExtra("downloadId", downloadInfo.id)
                     putExtra("notificationId", downloadInfo.notificationId)
                     putExtra(EXTRA_RESULT_NOTIFICATION, result)
@@ -494,7 +505,10 @@ class DownloadService : BaseService() {
             notificationBuilder.addAction(
                 R.drawable.ic_stop_black_24dp,
                 getString(R.string.cancel),
-                servicePendingIntent<DownloadService>(IntentAction.stop, downloadInfo.id.toInt()) {
+                servicePendingIntent<DownloadService>(
+                    IntentAction.stop,
+                    downloadInfo.id.toInt() shl 1
+                ) {
                     putExtra("downloadId", downloadInfo.id)
                     putExtra("notificationId", downloadInfo.notificationId)
                 }

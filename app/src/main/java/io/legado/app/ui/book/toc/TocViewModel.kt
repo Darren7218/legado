@@ -47,8 +47,7 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         execute {
             book.update()
             LocalBook.getChapterList(book).let {
-                appDb.bookChapterDao.delByBook(book.bookUrl)
-                appDb.bookChapterDao.insert(*it.toTypedArray())
+                appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
                 book.update()
                 ReadBook.onChapterListUpdated(book)
                 bookData.postValue(book)

@@ -3337,11 +3337,21 @@ class ReadBookActivity : BaseReadBookActivity(),
             alert(title = getString(R.string.add_to_bookshelf)) {
                 setMessage(getString(R.string.check_add_bookshelf, book.name))
                 okButton {
-                    ReadBook.book?.removeType(BookType.notShelf)
-                    ReadBook.book?.save()
-                    SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, ReadBook.bookSource, ReadBook.book)
+                    val savedBook = ReadBook.book?.also {
+                        it.removeType(BookType.notShelf)
+                    }
                     ReadBook.inBookshelf = true
                     setResult(RESULT_OK)
+                    if (savedBook != null) {
+                        lifecycleScope.launch(IO) {
+                            savedBook.save()
+                            SourceCallBack.callBackBook(
+                                SourceCallBack.ADD_BOOK_SHELF,
+                                ReadBook.bookSource,
+                                savedBook
+                            )
+                        }
+                    }
                 }
                 noButton {
                     callBackBookEnd()

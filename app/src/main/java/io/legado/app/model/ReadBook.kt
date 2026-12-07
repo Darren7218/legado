@@ -260,7 +260,7 @@ object ReadBook : CoroutineScope by MainScope() {
         val rules = if (ids.isEmpty()) {
             emptyList()
         } else {
-            appDb.replaceRuleDao.findByIds(*ids.toLongArray())
+            ids.chunked(900).flatMap { appDb.replaceRuleDao.findByIds(*it.toLongArray()) }
         }
         return ManualReplaceRules(
             title = rules.filter { it.scopeTitle },
@@ -547,7 +547,13 @@ object ReadBook : CoroutineScope by MainScope() {
         if (legacyBound.isNotEmpty()) {
             val legacyTimes = legacyBound.map { it.time }
             executor.execute {
-                appDb.bookHighlightDao.bindChapterUrl(legacyTimes, bookChapter.url)
+                if (legacyTimes.size <= 900) {
+                    appDb.bookHighlightDao.bindChapterUrl(legacyTimes, bookChapter.url)
+                } else {
+                    legacyTimes.chunked(900).forEach {
+                        appDb.bookHighlightDao.bindChapterUrl(it, bookChapter.url)
+                    }
+                }
             }
         }
         val chapterHighlights = highlights
@@ -1849,8 +1855,7 @@ object ReadBook : CoroutineScope by MainScope() {
                     appDb.bookDao.replace(oldBook, book)
                     BookHelp.updateCacheFolder(oldBook, book)
                 }
-                appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                appDb.bookChapterDao.insert(*cList.toTypedArray())
+                appDb.bookChapterDao.replaceByBook(book.bookUrl, cList)
                 onChapterListUpdated(book, false)
                 nextTextChapter ?: loadContent(durChapterIndex + 1)
             }

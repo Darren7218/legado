@@ -241,8 +241,7 @@ class AudioCacheService : BaseService() {
                 appDb.bookDao.updatePreservingReadConfig(book)
             }
             val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
-            appDb.bookChapterDao.delByBook(book.bookUrl)
-            appDb.bookChapterDao.insert(*chapters.toTypedArray())
+            appDb.bookChapterDao.replaceByBook(book.bookUrl, chapters)
             true
         } catch (error: CancellationException) {
             throw error

@@ -20,7 +20,8 @@ import kotlinx.parcelize.Parcelize
     tableName = "searchBooks",
     indices = [
         Index(value = ["origin"]),
-        Index(value = ["name", "author"])
+        Index(value = ["name", "author"]),
+        Index(value = ["time"])
     ],
     foreignKeys = [(ForeignKey(
         entity = BookSource::class,

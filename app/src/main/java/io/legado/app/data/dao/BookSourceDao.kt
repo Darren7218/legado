@@ -292,9 +292,17 @@ interface BookSourceDao {
     @Query("select * from book_source_check_states where bookSourceUrl = :url")
     fun getCheckState(url: String): BookSourceCheckState?
 
+    @Query("select * from book_source_check_states where bookSourceUrl in (:urls)")
+    fun getCheckStates(urls: List<String>): List<BookSourceCheckState>
+
+    @Query("select * from book_sources_part where bookSourceUrl in (:urls)")
+    fun getBookSourceParts(urls: List<String>): List<BookSourcePart>
+
     @Transaction
     fun insert(vararg bookSource: BookSource) {
-        for (source in bookSource) {
+        if (bookSource.isEmpty()) return
+        if (bookSource.size == 1) {
+            val source = bookSource[0]
             val current = getBookSource(source.bookSourceUrl)
             if (current != null) {
                 updateSources(source)
@@ -307,6 +315,44 @@ interface BookSourceDao {
                 insertSources(source)
                 saveCheckStates(BookSourceCheckState(source.bookSourceUrl))
             }
+            return
+        }
+        val deduplicated = linkedMapOf<String, BookSource>()
+        for (source in bookSource) {
+            deduplicated[source.bookSourceUrl] = source
+        }
+        val urls = deduplicated.keys.toList()
+        val existingByUrl = urls.chunked(900)
+            .flatMap { getBookSources(it) }
+            .associateBy { it.bookSourceUrl }
+        val existingStateUrls = urls.chunked(900)
+            .flatMap { getCheckStates(it) }
+            .mapTo(hashSetOf()) { it.bookSourceUrl }
+        val toUpdate = arrayListOf<BookSource>()
+        val toInsert = arrayListOf<BookSource>()
+        val statesToSave = arrayListOf<BookSourceCheckState>()
+        for (source in deduplicated.values) {
+            val current = existingByUrl[source.bookSourceUrl]
+            if (current != null) {
+                toUpdate.add(source)
+                if (current.checkContent() != source.checkContent() ||
+                    source.bookSourceUrl !in existingStateUrls
+                ) {
+                    statesToSave.add(BookSourceCheckState(source.bookSourceUrl))
+                }
+            } else {
+                toInsert.add(source)
+                statesToSave.add(BookSourceCheckState(source.bookSourceUrl))
+            }
+        }
+        if (toUpdate.isNotEmpty()) {
+            updateSources(*toUpdate.toTypedArray())
+        }
+        if (toInsert.isNotEmpty()) {
+            insertSources(*toInsert.toTypedArray())
+        }
+        if (statesToSave.isNotEmpty()) {
+            saveCheckStates(*statesToSave.toTypedArray())
         }
     }
 
@@ -315,28 +361,60 @@ interface BookSourceDao {
 
     @Transaction
     fun update(vararg bookSource: BookSource) {
+        if (bookSource.isEmpty()) return
+        val deduplicated = linkedMapOf<String, BookSource>()
         for (source in bookSource) {
-            val current = getBookSource(source.bookSourceUrl) ?: continue
-            updateSources(source)
+            deduplicated[source.bookSourceUrl] = source
+        }
+        val existingByUrl = deduplicated.keys.toList().chunked(900)
+            .flatMap { getBookSources(it) }
+            .associateBy { it.bookSourceUrl }
+        val toUpdate = arrayListOf<BookSource>()
+        val statesToSave = arrayListOf<BookSourceCheckState>()
+        for (source in deduplicated.values) {
+            val current = existingByUrl[source.bookSourceUrl] ?: continue
+            toUpdate.add(source)
             if (current.checkContent() != source.checkContent()) {
-                saveCheckStates(BookSourceCheckState(source.bookSourceUrl))
+                statesToSave.add(BookSourceCheckState(source.bookSourceUrl))
             }
+        }
+        if (toUpdate.isNotEmpty()) {
+            updateSources(*toUpdate.toTypedArray())
+        }
+        if (statesToSave.isNotEmpty()) {
+            saveCheckStates(*statesToSave.toTypedArray())
         }
     }
 
     /** Commit the entire queue before starting any network request. */
     @Transaction
-    fun beginCheck(sources: List<BookSourcePart>): List<BookSourcePart> = sources.map { selected ->
-        val current = getBookSourcePart(selected.bookSourceUrl)
-        if (current == null || current.lastUpdateTime != selected.lastUpdateTime ||
-            current.checkRevision != selected.checkRevision) {
-            selected.copy()
-        } else {
-            val state = BookSourceCheckState(selected.bookSourceUrl, sourceRevision = current.sourceRevision)
-            saveCheckStates(state)
-            selected.copy(checkStatus = state.status, checkRevision = state.revision,
-                checkedAt = 0, checkDetail = "")
+    fun beginCheck(sources: List<BookSourcePart>): List<BookSourcePart> {
+        if (sources.isEmpty()) return emptyList()
+        val currentByUrl = sources.map { it.bookSourceUrl }.distinct().chunked(900)
+            .flatMap { getBookSourceParts(it) }
+            .associateBy { it.bookSourceUrl }
+        val statesToSave = arrayListOf<BookSourceCheckState>()
+        val result = sources.map { selected ->
+            val current = currentByUrl[selected.bookSourceUrl]
+            if (current == null || current.lastUpdateTime != selected.lastUpdateTime ||
+                current.checkRevision != selected.checkRevision
+            ) {
+                selected.copy()
+            } else {
+                val state = BookSourceCheckState(selected.bookSourceUrl, sourceRevision = current.sourceRevision)
+                statesToSave.add(state)
+                selected.copy(
+                    checkStatus = state.status,
+                    checkRevision = state.revision,
+                    checkedAt = 0,
+                    checkDetail = ""
+                )
+            }
         }
+        if (statesToSave.isNotEmpty()) {
+            saveCheckStates(*statesToSave.toTypedArray())
+        }
+        return result
     }
 
     @Query("""update book_source_check_states set status = :status, detail = :detail,

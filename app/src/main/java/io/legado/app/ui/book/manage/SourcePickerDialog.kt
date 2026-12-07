@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.views.onClick
 
 /**
@@ -138,11 +139,15 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
 
         override fun registerListener(holder: ItemViewHolder, binding: Item1lineTextBinding) {
             binding.root.onClick {
-                getItemByLayoutPosition(holder.layoutPosition)?.let {
-                    it.getBookSource()?.let { source ->
+                val part = getItemByLayoutPosition(holder.layoutPosition) ?: return@onClick
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val source = withContext(IO) { part.getBookSource() }
+                    if (source != null) {
                         callback?.sourceOnClick(source)
                     }
-                    dismissAllowingStateLoss()
+                    if (isAdded) {
+                        dismissAllowingStateLoss()
+                    }
                 }
             }
         }

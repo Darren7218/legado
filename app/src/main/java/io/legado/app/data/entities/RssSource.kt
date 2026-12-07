@@ -4,13 +4,17 @@ import android.os.Parcelable
 import android.webkit.JavascriptInterface
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import io.legado.app.constant.AppPattern
 import io.legado.app.utils.splitNotBlank
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
-@Entity(tableName = "rssSources")
+@Entity(
+    tableName = "rssSources",
+    indices = [Index(value = ["enabled", "customOrder"])]
+)
 data class RssSource(
     @PrimaryKey
     var sourceUrl: String = "",

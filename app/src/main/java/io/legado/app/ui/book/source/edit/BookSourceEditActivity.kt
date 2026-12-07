@@ -130,8 +130,6 @@ class BookSourceEditActivity :
     override fun onCreate(savedInstanceState: Bundle?) {
         pendingEditKey = savedInstanceState?.getString(STATE_PENDING_EDIT_KEY)
         pendingEditTabPosition = savedInstanceState?.getInt(STATE_PENDING_EDIT_TAB) ?: 0
-        redirectJsSourceUrl = intent.getStringExtra("sourceUrl")
-            ?.takeIf { appDb.bookSourceDao.hasJsSource(it) }
         super.onCreate(savedInstanceState)
     }
 
@@ -142,14 +140,36 @@ class BookSourceEditActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        val candidateSourceUrl = intent.getStringExtra("sourceUrl")
+        if (savedInstanceState == null && !candidateSourceUrl.isNullOrBlank()) {
+            lifecycleScope.launch {
+                val isJs = withContext(IO) {
+                    candidateSourceUrl.let { appDb.bookSourceDao.hasJsSource(it) }
+                }
+                if (isFinishing || isDestroyed) return@launch
+                if (isJs) {
+                    redirectJsSourceUrl = candidateSourceUrl
+                    jsSourceEdit.launch {
+                        putExtra("sourceUrl", candidateSourceUrl)
+                    }
+                } else {
+                    initForm(savedInstanceState)
+                }
+            }
+            return
+        }
         redirectJsSourceUrl?.let { sourceUrl ->
             if (savedInstanceState == null) {
                 jsSourceEdit.launch {
                     putExtra("sourceUrl", sourceUrl)
                 }
             }
-            return
+            if (redirectJsSourceUrl != null) return
         }
+        initForm(savedInstanceState)
+    }
+
+    private fun initForm(savedInstanceState: Bundle?) {
         onBackPressedDispatcher.addCallback(this) { finish() }
         softKeyboardTool.attachToWindow(window)
         initView()

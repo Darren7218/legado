@@ -395,8 +395,7 @@ class ExportBookService : BaseService() {
         kotlin.runCatching {
             LocalBook.getChapterList(book)
         }.onSuccess {
-            appDb.bookChapterDao.delByBook(book.bookUrl)
-            appDb.bookChapterDao.insert(*it.toTypedArray())
+            appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
             book.update()
             ReadBook.onChapterListUpdated(book)
         }

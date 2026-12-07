@@ -766,10 +766,16 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             alert(title = getString(R.string.add_to_bookshelf)) {
                 setMessage(getString(R.string.check_add_bookshelf, book.name))
                 okButton {
-                    VideoPlay.book?.removeType(BookType.notShelf)
-                    VideoPlay.book?.save()
+                    val savedBook = VideoPlay.book?.also {
+                        it.removeType(BookType.notShelf)
+                    }
                     VideoPlay.inBookshelf = true
                     setResult(RESULT_OK)
+                    if (savedBook != null) {
+                        lifecycleScope.launch(IO) {
+                            savedBook.save()
+                        }
+                    }
                 }
                 noButton {
                     callBackBookEnd()

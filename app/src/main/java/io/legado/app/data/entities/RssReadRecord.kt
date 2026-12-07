@@ -5,7 +5,13 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.Index
 
-@Entity(tableName = "rssReadRecords", indices = [Index(value = ["origin"], unique = false)])
+@Entity(
+    tableName = "rssReadRecords",
+    indices = [
+        Index(value = ["origin", "readTime"]),
+        Index(value = ["readTime"])
+    ]
+)
 data class RssReadRecord(
     @PrimaryKey
     val record: String,

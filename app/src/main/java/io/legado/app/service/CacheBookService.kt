@@ -18,6 +18,7 @@ import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
+import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -57,6 +58,7 @@ internal fun resolveCacheChapterRange(
 class CacheBookService : BaseService() {
 
     companion object {
+        @Volatile
         var isRun = false
             private set
     }
@@ -64,6 +66,7 @@ class CacheBookService : BaseService() {
     private val threadCount = normalizeServiceThreadCount(AppConfig.threadCount)
     private var cachePool =
         Executors.newFixedThreadPool(threadCount).asCoroutineDispatcher()
+    @Volatile
     private var downloadJob: Job? = null
     private var notificationContent = appCtx.getString(R.string.service_starting)
     private var mutex = Mutex()
@@ -130,35 +133,37 @@ class CacheBookService : BaseService() {
             if (chapterCount == 0) {
                 cacheBook.setLoading()
                 mutex.withLock {
-                    val name = book.name
-                    if (book.tocUrl.isEmpty()) {
-                        kotlin.runCatching {
-                            WebBook.getBookInfoAwait(cacheBook.bookSource, book)
-                        }.onFailure {
-                            removeDownload(bookUrl)
-                            val msg = "《$name》目录为空且加载详情页失败\n${it.localizedMessage}"
+                    if (appDb.bookChapterDao.getChapterCount(bookUrl) == 0) {
+                        val name = book.name
+                        if (book.tocUrl.isEmpty()) {
+                            kotlin.runCatching {
+                                WebBook.getBookInfoAwait(cacheBook.bookSource, book)
+                            }.onFailure {
+                                lifecycleScope.launch(Main) { removeDownload(bookUrl) }
+                                val msg = "《$name》目录为空且加载详情页失败\n${it.localizedMessage}"
+                                AppLog.put(msg, it, true)
+                                return@execute
+                            }
+                        }
+                        WebBook.getChapterListAwait(cacheBook.bookSource, book).onFailure {
+                            if (book.totalChapterNum > 0) {
+                                book.totalChapterNum = 0
+                                appDb.bookDao.updatePreservingReadConfig(book)
+                            }
+                            lifecycleScope.launch(Main) { removeDownload(bookUrl) }
+                            val msg = "《$name》目录为空且加载目录失败\n${it.localizedMessage}"
                             AppLog.put(msg, it, true)
                             return@execute
+                        }.getOrNull()?.let { toc ->
+                            appDb.bookChapterDao.insert(*toc.toTypedArray())
                         }
+                        appDb.bookDao.updatePreservingReadConfig(book)
                     }
-                    WebBook.getChapterListAwait(cacheBook.bookSource, book).onFailure {
-                        if (book.totalChapterNum > 0) {
-                            book.totalChapterNum = 0
-                            appDb.bookDao.updatePreservingReadConfig(book)
-                        }
-                        removeDownload(bookUrl)
-                        val msg = "《$name》目录为空且加载目录失败\n${it.localizedMessage}"
-                        AppLog.put(msg, it, true)
-                        return@execute
-                    }.getOrNull()?.let { toc ->
-                        appDb.bookChapterDao.insert(*toc.toTypedArray())
-                    }
-                    appDb.bookDao.updatePreservingReadConfig(book)
                 }
             }
             val range = resolveCacheChapterRange(start, end, book.lastChapterIndex)
             if (range == null) {
-                removeDownload(bookUrl)
+                lifecycleScope.launch(Main) { removeDownload(bookUrl) }
                 return@execute
             }
             cacheBook.addDownload(range.first, range.last)
@@ -202,8 +207,10 @@ class CacheBookService : BaseService() {
     }
 
     private fun upCacheBookNotification() {
-        notificationBuilder.setContentText(notificationContent)
-        val notification = notificationBuilder.build()
+        val notification = synchronized(notificationBuilder) {
+            notificationBuilder.setContentText(notificationContent)
+            notificationBuilder.build()
+        }
         notificationManager.notify(NotificationId.CacheBookService, notification)
     }
 
@@ -211,8 +218,10 @@ class CacheBookService : BaseService() {
      * 更新通知
      */
     override fun startForegroundNotification() {
-        notificationBuilder.setContentText(notificationContent)
-        val notification = notificationBuilder.build()
+        val notification = synchronized(notificationBuilder) {
+            notificationBuilder.setContentText(notificationContent)
+            notificationBuilder.build()
+        }
         startForeground(NotificationId.CacheBookService, notification)
     }
 

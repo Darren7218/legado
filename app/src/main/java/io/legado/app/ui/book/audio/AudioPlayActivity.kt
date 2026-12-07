@@ -527,11 +527,21 @@ class AudioPlayActivity :
             alert(title = getString(R.string.add_to_bookshelf)) {
                 setMessage(getString(R.string.check_add_bookshelf, book.name))
                 okButton {
-                    AudioPlay.book?.removeType(BookType.notShelf)
-                    AudioPlay.book?.save()
-                    SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, AudioPlay.bookSource, AudioPlay.book)
+                    val savedBook = AudioPlay.book?.also {
+                        it.removeType(BookType.notShelf)
+                    }
                     AudioPlay.inBookshelf = true
                     setResult(RESULT_OK)
+                    if (savedBook != null) {
+                        lifecycleScope.launch(IO) {
+                            savedBook.save()
+                            SourceCallBack.callBackBook(
+                                SourceCallBack.ADD_BOOK_SHELF,
+                                AudioPlay.bookSource,
+                                savedBook
+                            )
+                        }
+                    }
                 }
                 noButton {
                     callBackBookEnd()

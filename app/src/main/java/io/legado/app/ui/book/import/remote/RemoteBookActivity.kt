@@ -25,9 +25,11 @@ import io.legado.app.utils.FileDoc
 import io.legado.app.utils.find
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.showHelp
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -224,19 +226,28 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     override fun startRead(remoteBook: RemoteBook) {
         val downloadFileName = remoteBook.filename
         if (!ArchiveUtils.isArchive(downloadFileName)) {
-            appDb.bookDao.getBookByFileName(downloadFileName)?.let {
-                startReadBook(it)
+            lifecycleScope.launch {
+                val book = withContext(IO) {
+                    appDb.bookDao.getBookByFileName(downloadFileName)
+                }
+                if (!isFinishing && !isDestroyed) {
+                    book?.let { startReadBook(it) }
+                }
             }
         } else {
-            AppConfig.defaultBookTreeUri ?: return
-            val downloadArchiveFileDoc = FileDoc.fromUri(Uri.parse(AppConfig.defaultBookTreeUri), true)
-                .find(downloadFileName)
-            if (downloadArchiveFileDoc == null) {
-                showRemoteBookDownloadAlert(remoteBook) {
-                    startRead(remoteBook)
+            val treeUri = AppConfig.defaultBookTreeUri ?: return
+            lifecycleScope.launch {
+                val downloadArchiveFileDoc = withContext(IO) {
+                    FileDoc.fromUri(Uri.parse(treeUri), true).find(downloadFileName)
                 }
-            } else {
-                onArchiveFileClick(downloadArchiveFileDoc)
+                if (isFinishing || isDestroyed) return@launch
+                if (downloadArchiveFileDoc == null) {
+                    showRemoteBookDownloadAlert(remoteBook) {
+                        startRead(remoteBook)
+                    }
+                } else {
+                    onArchiveFileClick(downloadArchiveFileDoc)
+                }
             }
         }
     }

@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
+import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.base.BaseService
 import io.legado.app.constant.AppConst
@@ -157,18 +158,22 @@ abstract class BaseReadAloudService : BaseService(),
         }
 
         @JvmStatic
+        @Volatile
         var isRun = false
             private set
 
         @JvmStatic
+        @Volatile
         var pause = true
             private set
 
         @JvmStatic
+        @Volatile
         var timeMinute: Int = 0
             private set
 
         @JvmStatic
+        @Volatile
         var chapterToStop: Int = 0
             private set
 
@@ -235,18 +240,33 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private val useWakeLock = appCtx.getPrefBoolean(PreferKey.readAloudWakeLock, false)
-    private val wakeLock by lazy {
+    private val wakeLockDelegate = lazy {
         powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "legado:ReadAloudService")
             .apply {
                 this.setReferenceCounted(false)
             }
     }
-    private val wifiLock by lazy {
+    private val wakeLock by wakeLockDelegate
+    private val wifiLockDelegate = lazy {
         @Suppress("DEPRECATION")
         wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "legado:AudioPlayService")
             ?.apply {
                 setReferenceCounted(false)
             }
+    }
+    private val wifiLock by wifiLockDelegate
+
+    private fun releaseLocksSafely() {
+        if (wakeLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                if (wakeLock.isHeld) wakeLock.release()
+            }
+        }
+        if (wifiLockDelegate.isInitialized()) {
+            kotlin.runCatching {
+                wifiLock?.takeIf { it.isHeld }?.release()
+            }
+        }
     }
     private val mFocusRequest: AudioFocusRequestCompat by lazy {
         MediaHelp.buildAudioFocusRequestCompat(this)
@@ -467,15 +487,21 @@ abstract class BaseReadAloudService : BaseService(),
         }
         execute {
             val book = ReadBook.book
-            ImageLoader
+            val target = ImageLoader
                 .loadBitmap(
                     this@BaseReadAloudService,
                     book?.getDisplayCover(),
                     book?.getCoverSourceOrigin(),
                 )
                 .submit()
-                .get()
+            try {
+                val loaded = target.get()
+                loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false) ?: loaded
+            } finally {
+                Glide.with(this@BaseReadAloudService).clear(target)
+            }
         }.onSuccess {
+            if (isDestroyed) return@onSuccess
             if (it.width > 16 && it.height > 16) {
                 cover = it
                 upReadAloudNotification()
@@ -529,11 +555,12 @@ abstract class BaseReadAloudService : BaseService(),
         }
         super.onDestroy()
         if (useWakeLock) {
-            if (wakeLock.isHeld) wakeLock.release()
-            if (wifiLock?.isHeld == true) wifiLock?.release()
+            releaseLocksSafely()
         }
         abandonFocus()
-        unregisterReceiver(broadcastReceiver)
+        kotlin.runCatching {
+            unregisterReceiver(broadcastReceiver)
+        }
         mediaSessionCompat.release()
         unregisterPhoneStateListener(phoneStateListener)
         // Switching engines can create the replacement before the old service is destroyed.
@@ -705,8 +732,7 @@ abstract class BaseReadAloudService : BaseService(),
     @CallSuper
     open fun pauseReadAloud(abandonFocus: Boolean = true) {
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            releaseLocksSafely()
         }
         pause = true
         if (abandonFocus) {
@@ -722,10 +748,16 @@ abstract class BaseReadAloudService : BaseService(),
     @SuppressLint("WakelockTimeout")
     @CallSuper
     open fun resumeReadAloud() {
+        requestFocus()
         resumeReadAloudInternal()
     }
 
+    @SuppressLint("WakelockTimeout")
     private fun resumeReadAloudInternal() {
+        if (useWakeLock) {
+            wakeLock.acquire()
+            wifiLock?.acquire()
+        }
         pause = false
         needResumeOnAudioFocusGain = false
         needResumeOnCallStateIdle = false
@@ -1319,15 +1351,18 @@ abstract class BaseReadAloudService : BaseService(),
 
     private fun unregisterPhoneStateListener(@Suppress("UNUSED_PARAMETER") l: PhoneStateListener) {
         if (registeredPhoneStateListener) {
-            withReadPhoneStatePermission {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    (phoneStateCallback as? TelephonyCallback)?.let {
-                        telephonyManager.unregisterTelephonyCallback(it)
+            try {
+                kotlin.runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        (phoneStateCallback as? TelephonyCallback)?.let {
+                            telephonyManager.unregisterTelephonyCallback(it)
+                        }
+                    } else {
+                        @Suppress("DEPRECATION")
+                        telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE)
                     }
-                } else {
-                    @Suppress("DEPRECATION")
-                    telephonyManager.listen(phoneStateListener, PhoneStateListener.LISTEN_NONE)
                 }
+            } finally {
                 registeredPhoneStateListener = false
             }
         }

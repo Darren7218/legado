@@ -306,11 +306,21 @@ class BookshelfManageActivity :
             }
 
             else -> if (item.groupId == R.id.menu_group) {
-                viewModel.groupName = item.title.toString()
+                val groupName = item.title.toString()
+                viewModel.groupName = groupName
                 upTitle()
-                viewModel.groupId =
-                    appDb.bookGroupDao.getByName(item.title.toString())?.groupId ?: 0
-                upBookDataByGroupId()
+                val cachedGroup = groupList.firstOrNull { it.groupName == groupName }
+                if (cachedGroup != null) {
+                    viewModel.groupId = cachedGroup.groupId
+                    upBookDataByGroupId()
+                } else {
+                    lifecycleScope.launch {
+                        viewModel.groupId = withContext(IO) {
+                            appDb.bookGroupDao.getByName(groupName)?.groupId ?: 0
+                        }
+                        upBookDataByGroupId()
+                    }
+                }
             }
         }
         return super.onCompatOptionsItemSelected(item)

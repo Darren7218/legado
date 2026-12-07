@@ -1002,10 +1002,16 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
             alert(title = getString(R.string.add_to_bookshelf)) {
                 setMessage(getString(R.string.check_add_bookshelf, book.name))
                 okButton {
-                    ReadManga.book?.removeType(BookType.notShelf)
-                    ReadManga.book?.save()
+                    val savedBook = ReadManga.book?.also {
+                        it.removeType(BookType.notShelf)
+                    }
                     ReadManga.inBookshelf = true
                     setResult(RESULT_OK)
+                    if (savedBook != null) {
+                        lifecycleScope.launch(IO) {
+                            savedBook.save()
+                        }
+                    }
                 }
                 noButton { viewModel.removeFromBookshelf { super.finish() } }
             }

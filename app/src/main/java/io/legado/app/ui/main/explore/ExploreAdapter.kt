@@ -79,6 +79,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
     companion object {
         val exploreInfoMapList = LruCache<String, InfoMap>(99)
     }
+    private val cachedSources = LruCache<String, BookSource>(99)
     private val recycler = arrayListOf<TextView>()
     private val textRecycler = arrayListOf<AutoCompleteTextView>()
     private val selectRecycler = arrayListOf<LinearLayout>()
@@ -125,11 +126,15 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                     }
                 }
                 ivStatus.setImageResource(R.drawable.ic_arrow_down)
-                sourceKinds[item.bookSourceUrl]?.let { kindList ->
+                val cachedKinds = sourceKinds[item.bookSourceUrl]
+                if (cachedKinds != null &&
+                    exploreInfoMapList[item.bookSourceUrl] != null &&
+                    cachedSources[item.bookSourceUrl] != null
+                ) {
                     val position = currentBindingPosition() ?: return@run
                     // A refresh has already loaded these kinds. Replace them in this layout pass
                     // so an expanded row cannot briefly collapse above the current viewport.
-                    upKindList(this@run, item, kindList, position)
+                    upKindList(this@run, item, cachedKinds, position)
                     rotateLoading.gone()
                     if (scrollTo >= 0) {
                         callBack.scrollTo(scrollTo)
@@ -142,7 +147,15 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                 recyclerFlexbox(flexbox)
                 flexbox.gone()
                 Coroutine.async(callBack.scope) {
-                    item.exploreKinds()
+                    if (exploreInfoMapList[item.bookSourceUrl] == null) {
+                        exploreInfoMapList.put(item.bookSourceUrl, InfoMap(item.bookSourceUrl))
+                    }
+                    if (cachedSources[item.bookSourceUrl] == null) {
+                        appDb.bookSourceDao.getBookSource(item.bookSourceUrl)?.let {
+                            cachedSources.put(item.bookSourceUrl, it)
+                        }
+                    }
+                    sourceKinds[item.bookSourceUrl] ?: item.exploreKinds()
                 }.onSuccess { kindList ->
                     currentBindingPosition()?.let { position ->
                         sourceKinds[item.bookSourceUrl] = kindList
@@ -176,7 +189,11 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         val sourceUrl = item.bookSourceUrl
         kotlin.runCatching {
             flexbox.visible()
-            val source by lazy { appDb.bookSourceDao.getBookSource(sourceUrl) }
+            val source by lazy {
+                cachedSources[sourceUrl] ?: appDb.bookSourceDao.getBookSource(sourceUrl)?.also {
+                    cachedSources.put(sourceUrl, it)
+                }
+            }
             val infoMap by lazy {
                 exploreInfoMapList[sourceUrl] ?:  InfoMap(sourceUrl).also {
                     exploreInfoMapList.put(sourceUrl, it)

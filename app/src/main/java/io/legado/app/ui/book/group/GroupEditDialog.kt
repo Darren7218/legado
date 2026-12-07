@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.data.appDb
@@ -23,6 +24,9 @@ import io.legado.app.utils.setLayout
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
+import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import splitties.views.onClick
 import java.io.FileOutputStream
@@ -119,23 +123,34 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
                 val groupName = tieGroupName.text?.toString()
                 if (groupName.isNullOrEmpty()) {
                     toastOnUi("分组名称不能为空")
-                } else if (bookGroup == null && !appDb.bookGroupDao.canAddGroup) {
-                    toastOnUi("分组已达上限(63个)")
+                    return@onClick
+                }
+                val bookSort = binding.spSort.selectedItemPosition - 1
+                val coverPath = binding.ivCover.bitmapPath
+                val enableRefresh = binding.cbEnableRefresh.isChecked
+                val onlyUpdateRead = binding.cbEnableOnlyRead.isChecked
+                val existingGroup = bookGroup
+                if (existingGroup != null) {
+                    existingGroup.groupName = groupName
+                    existingGroup.cover = coverPath
+                    existingGroup.bookSort = bookSort
+                    existingGroup.enableRefresh = enableRefresh
+                    existingGroup.onlyUpdateRead = onlyUpdateRead
+                    viewModel.upGroup(existingGroup) {
+                        dismiss()
+                    }
                 } else {
-                    val bookSort = binding.spSort.selectedItemPosition - 1
-                    val coverPath = binding.ivCover.bitmapPath
-                    val enableRefresh = binding.cbEnableRefresh.isChecked
-                    val onlyUpdateRead = binding.cbEnableOnlyRead.isChecked
-                    bookGroup?.let {
-                        it.groupName = groupName
-                        it.cover = coverPath
-                        it.bookSort = bookSort
-                        it.enableRefresh = enableRefresh
-                        it.onlyUpdateRead = onlyUpdateRead
-                        viewModel.upGroup(it) {
-                            dismiss()
+                    btnOk.isEnabled = false
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        val atGroupLimit = withContext(IO) {
+                            bookGroup == null && !appDb.bookGroupDao.canAddGroup
                         }
-                    } ?: let {
+                        if (!isAdded || view == null) return@launch
+                        btnOk.isEnabled = true
+                        if (atGroupLimit) {
+                            toastOnUi("分组已达上限(63个)")
+                            return@launch
+                        }
                         viewModel.addGroup(
                             groupName,
                             bookSort,
@@ -147,7 +162,6 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
                         }
                     }
                 }
-
             }
             btnDelete.onClick {
                 deleteGroup {

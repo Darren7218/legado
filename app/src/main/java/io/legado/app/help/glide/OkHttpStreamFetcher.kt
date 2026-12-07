@@ -1,5 +1,6 @@
 package io.legado.app.help.glide
 
+import androidx.collection.LruCache
 import com.bumptech.glide.Priority
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.HttpException
@@ -50,11 +51,39 @@ class OkHttpStreamFetcher(
     private var call: Call? = null
 
     companion object {
-        private val failUrl = hashSetOf<String>()
+        internal const val FAIL_URL_TTL_MS = 5 * 60_000L
+        private val failUrl = LruCache<String, Long>(512)
+
+        internal fun isFailedUrl(
+            url: String,
+            now: Long = System.currentTimeMillis(),
+        ): Boolean = synchronized(failUrl) {
+            val failedAt = failUrl[url] ?: return false
+            if (now - failedAt >= FAIL_URL_TTL_MS) {
+                failUrl.remove(url)
+                return false
+            }
+            true
+        }
+
+        internal fun recordFailedUrl(
+            url: String,
+            now: Long = System.currentTimeMillis(),
+        ) {
+            synchronized(failUrl) {
+                failUrl.put(url, now)
+            }
+        }
+
+        internal fun clearFailedUrlsForTest() {
+            synchronized(failUrl) {
+                failUrl.evictAll()
+            }
+        }
     }
 
     override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
-        if (failUrl.contains(url.toStringUrl())) {
+        if (isFailedUrl(url.toStringUrl())) {
             callback.onLoadFailed(NoStackTraceException("跳过加载失败的图片"))
             return
         }
@@ -116,7 +145,7 @@ class OkHttpStreamFetcher(
         responseBody = response.body
         if (!response.isSuccessful) {
             if (!manga) {
-                failUrl.add(url.toStringUrl())
+                recordFailedUrl(url.toStringUrl())
             }
             callback?.onLoadFailed(HttpException(response.message, response.code))
             return
@@ -143,13 +172,16 @@ class OkHttpStreamFetcher(
                 }
             }
             onStreamReady(decodeResult)
+        }.onError { error ->
+            kotlin.runCatching { responseBody?.close() }
+            callback?.onLoadFailed(error as? Exception ?: IOException(error))
         }
     }
 
     private fun onStreamReady(inputStream: InputStream?) {
         if (inputStream == null) {
             if (!manga) {
-                failUrl.add(url.toStringUrl())
+                recordFailedUrl(url.toStringUrl())
             }
             callback?.onLoadFailed(NoStackTraceException("封面二次解密失败"))
         } else {
