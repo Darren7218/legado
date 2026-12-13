@@ -110,7 +110,7 @@ abstract class MobiBook(
                     return -1
                 }
 
-                if (bis.available() == 0) {
+                while (bis.available() == 0) {
                     if (++index >= palmdoc.numTextRecords) {
                         return -1
                     }

@@ -12,6 +12,7 @@ import me.zhanghai.android.libarchive.ArchiveException
 import okio.Buffer
 import java.io.File
 import java.io.FileDescriptor
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -22,6 +23,9 @@ import java.nio.charset.StandardCharsets
 
 
 object LibArchiveUtils {
+
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
+    private const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
 
     @Throws(ArchiveException::class)
     fun openArchive(
@@ -227,12 +231,18 @@ object LibArchiveUtils {
     ): List<File> {
         destDir ?: throw NullPointerException("解压路径不能为空")
         val files = arrayListOf<File>()
-
+        var entryCount = 0
+        var totalBytes = 0L
+        val byteBuffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_SIZE)
+        val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
 
         try {
             var entry: Long
 
             while (Archive.readNextHeader(archive).also { entry = it } != 0L) {
+                if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw SecurityException("Too many entries in archive (>$MAX_ARCHIVE_ENTRIES)")
+                }
                 val entryName =
                     getEntryString(ArchiveEntry.pathnameUtf8(entry), ArchiveEntry.pathname(entry))
                         ?: continue
@@ -244,22 +254,39 @@ object LibArchiveUtils {
                     continue
                 }
 
-
-
                 if (filter != null && !filter.invoke(entryName)) continue
                 val entryFile = prepareArchiveEntryFile(destDir, entryName, isDirectory = false)
-
-                ParcelFileDescriptor.open(
-                    entryFile,
-                    ParcelFileDescriptor.MODE_WRITE_ONLY or
-                        ParcelFileDescriptor.MODE_TRUNCATE or
-                        ParcelFileDescriptor.MODE_CREATE
-                ).use {
-                    Archive.readDataIntoFd(archive, it.fd)
+                var completed = false
+                try {
+                    ParcelFileDescriptor.open(
+                        entryFile,
+                        ParcelFileDescriptor.MODE_WRITE_ONLY or
+                            ParcelFileDescriptor.MODE_TRUNCATE or
+                            ParcelFileDescriptor.MODE_CREATE
+                    ).use { pfd ->
+                        FileOutputStream(pfd.fileDescriptor).use { out ->
+                            while (true) {
+                                byteBuffer.clear()
+                                Archive.readData(archive, byteBuffer)
+                                byteBuffer.flip()
+                                val remaining = byteBuffer.remaining()
+                                if (remaining <= 0) break
+                                totalBytes += remaining
+                                if (totalBytes > MAX_ARCHIVE_TOTAL_BYTES) {
+                                    throw SecurityException("Archive uncompressed size limit exceeded")
+                                }
+                                byteBuffer.get(chunk, 0, remaining)
+                                out.write(chunk, 0, remaining)
+                            }
+                        }
+                    }
+                    completed = true
                     files.add(entryFile)
+                } finally {
+                    if (!completed) {
+                        entryFile.delete()
+                    }
                 }
-
-
             }
         } finally {
             Archive.free(archive)

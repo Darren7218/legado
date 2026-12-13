@@ -1,9 +1,9 @@
 package io.legado.app.utils
 
-import android.text.TextUtils
 import io.legado.app.lib.icu4j.CharsetDetector
 import org.jsoup.Jsoup
 import java.io.File
+import java.nio.charset.Charset
 
 /**
  * 自动获取文件的编码
@@ -29,27 +29,43 @@ object EncodingDetect {
             val metaTags = doc.getElementsByTag("meta")
             var charsetStr: String
             for (metaTag in metaTags) {
-                charsetStr = metaTag.attr("charset")
-                if (!TextUtils.isEmpty(charsetStr)) {
-                    return charsetStr
+                val attrCharset = normalizeMetaCharset(metaTag.attr("charset"))
+                if (attrCharset != null) {
+                    return attrCharset
                 }
                 val httpEquiv = metaTag.attr("http-equiv")
                 if (httpEquiv.equals("content-type", true)) {
                     val content = metaTag.attr("content")
                     val idx = content.indexOf("charset=", ignoreCase = true)
-                    charsetStr = if (idx > -1) {
-                        content.substring(idx + "charset=".length)
-                    } else {
-                        content.substringAfter(";")
+                    val candidate = when {
+                        idx > -1 -> content.substring(idx + "charset=".length)
+                        ';' in content -> content.substringAfter(";")
+                        else -> ""
                     }
-                    if (!TextUtils.isEmpty(charsetStr)) {
-                        return charsetStr
+                    val normalized = normalizeMetaCharset(candidate)
+                    if (normalized != null) {
+                        return normalized
                     }
                 }
             }
         } catch (ignored: Exception) {
         }
         return getEncode(bytes)
+    }
+
+    private fun normalizeMetaCharset(raw: String?): String? {
+        val cleaned = raw
+            ?.substringBefore(';')
+            ?.trim()
+            ?.trim('"', '\'')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        return if (runCatching { Charset.isSupported(cleaned) }.getOrDefault(false)) {
+            cleaned
+        } else {
+            null
+        }
     }
 
     fun getEncode(bytes: ByteArray): String {

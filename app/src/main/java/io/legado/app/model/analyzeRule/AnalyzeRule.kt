@@ -604,26 +604,40 @@ class AnalyzeRule(
         }
         var tmp: String
         val jsMatcher = JS_PATTERN.matcher(ruleStr)
-        while (jsMatcher.find()) {
-            if (jsMatcher.start() > start) {
-                tmp = ruleStr.substring(start, jsMatcher.start()).trim { it <= ' ' }
-                if (tmp.isNotEmpty()) {
-                    ruleList.add(SourceRule(tmp, mMode))
-                }
-            }
-            ruleList.add(SourceRule(jsMatcher.group(2) ?: jsMatcher.group(1), Mode.Js))
-            start = jsMatcher.end()
-        }
         val webJsMatcher = WebJS_PATTERN.matcher(ruleStr)
-        while (webJsMatcher.find()) {
-            if (webJsMatcher.start() > start) {
-                tmp = ruleStr.substring(start, webJsMatcher.start()).trim { it <= ' ' }
-                if (tmp.isNotEmpty()) {
-                    ruleList.add(SourceRule(tmp, mMode))
-                }
+        var hasJs = jsMatcher.find()
+        var hasWebJs = webJsMatcher.find()
+        while (hasJs || hasWebJs) {
+            if (hasJs && jsMatcher.start() < start) {
+                hasJs = jsMatcher.find()
+                continue
             }
-            ruleList.add(SourceRule(webJsMatcher.group(1) ?: "", Mode.WebJs))
-            start = webJsMatcher.end()
+            if (hasWebJs && webJsMatcher.start() < start) {
+                hasWebJs = webJsMatcher.find()
+                continue
+            }
+            val useJs = hasJs && (!hasWebJs || jsMatcher.start() <= webJsMatcher.start())
+            if (useJs) {
+                if (jsMatcher.start() > start) {
+                    tmp = ruleStr.substring(start, jsMatcher.start()).trim { it <= ' ' }
+                    if (tmp.isNotEmpty()) {
+                        ruleList.add(SourceRule(tmp, mMode))
+                    }
+                }
+                ruleList.add(SourceRule(jsMatcher.group(2) ?: jsMatcher.group(1), Mode.Js))
+                start = jsMatcher.end()
+                hasJs = jsMatcher.find()
+            } else {
+                if (webJsMatcher.start() > start) {
+                    tmp = ruleStr.substring(start, webJsMatcher.start()).trim { it <= ' ' }
+                    if (tmp.isNotEmpty()) {
+                        ruleList.add(SourceRule(tmp, mMode))
+                    }
+                }
+                ruleList.add(SourceRule(webJsMatcher.group(1) ?: "", Mode.WebJs))
+                start = webJsMatcher.end()
+                hasWebJs = webJsMatcher.find()
+            }
         }
         if (ruleStr.length > start) {
             tmp = ruleStr.substring(start).trim { it <= ' ' }

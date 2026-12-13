@@ -597,7 +597,7 @@ public class QueryTTF {
 
     private void readNameTable(byte[] buffer) {
         var dataTable = directorys.get("name");
-        assert dataTable != null;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: name");
         var reader = new BufferReader(buffer, dataTable.offset);
         name.format = reader.ReadUInt16();
         name.count = reader.ReadUInt16();
@@ -616,7 +616,7 @@ public class QueryTTF {
 
     private void readHeadTable(byte[] buffer) {
         var dataTable = directorys.get("head");
-        assert dataTable != null;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: head");
         var reader = new BufferReader(buffer, dataTable.offset);
         head.majorVersion = reader.ReadUInt16();
         head.minorVersion = reader.ReadUInt16();
@@ -647,7 +647,7 @@ public class QueryTTF {
 
     private void readLocaTable(byte[] buffer) {
         var dataTable = directorys.get("loca");
-        assert dataTable != null;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: loca");
         var reader = new BufferReader(buffer, dataTable.offset);
         if (head.indexToLocFormat == 0) {
             loca = reader.ReadUInt16Array(dataTable.length / 2);
@@ -660,7 +660,7 @@ public class QueryTTF {
 
     private void readCmapTable(byte[] buffer) {
         var dataTable = directorys.get("cmap");
-        assert dataTable != null;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: cmap");
         var reader = new BufferReader(buffer, dataTable.offset);
         Cmap.version = reader.ReadUInt16();
         Cmap.numTables = reader.ReadUInt16();
@@ -683,6 +683,7 @@ public class QueryTTF {
             f.language = reader.ReadUInt16();
             switch (f.format) {
                 case 0: {
+                    if (f.length < 6) throw new IllegalArgumentException("Invalid cmap format 0 length");
                     f.glyphIdArray = reader.ReadUInt8Array(f.length - 6);
                     // 记录 unicode->glyphId 映射表
                     int unicodeInclusive = 0;
@@ -706,6 +707,9 @@ public class QueryTTF {
                     f.idRangeOffsets = reader.ReadUInt16Array(segCount);
                     // 一个包含字形索引的数组，其长度是任意的，取决于映射的复杂性和字体中的字符数量。
                     int glyphIdArrayLength = (f.length - 16 - (segCount * 8)) / 2;
+                    if (glyphIdArrayLength < 0) {
+                        throw new IllegalArgumentException("Invalid cmap format 4 length");
+                    }
                     f.glyphIdArray = reader.ReadUInt16Array(glyphIdArrayLength);
 
                     // 记录 unicode->glyphId 映射表
@@ -757,7 +761,7 @@ public class QueryTTF {
 
     private void readMaxpTable(byte[] buffer) {
         var dataTable = directorys.get("maxp");
-        assert dataTable != null;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: maxp");
         var reader = new BufferReader(buffer, dataTable.offset);
         maxp.version = reader.ReadUInt32();
         maxp.numGlyphs = reader.ReadUInt16();
@@ -783,8 +787,8 @@ public class QueryTTF {
 
     private void readGlyfTable(byte[] buffer) {
         var dataTable = directorys.get("glyf");
-        assert dataTable != null;
-        int glyfCount = maxp.numGlyphs;
+        if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: glyf");
+        int glyfCount = Math.min(maxp.numGlyphs, Math.max(0, loca.length - 1));
         glyfArray = new GlyfLayout[glyfCount];  // 创建字形容器
 
         var reader = new BufferReader(buffer, 0);
@@ -817,7 +821,7 @@ public class QueryTTF {
                     var glyphSimpleFlag = reader.ReadUInt8();
                     glyph.glyphSimple.flags[n] = glyphSimpleFlag;
                     if ((glyphSimpleFlag & 0x08) == 0x08) {
-                        for (int m = reader.ReadUInt8(); m > 0; --m) {
+                        for (int m = reader.ReadUInt8(); m > 0 && n + 1 < flagLength; --m) {
                             glyph.glyphSimple.flags[++n] = glyphSimpleFlag;
                         }
                     }

@@ -120,10 +120,13 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
 
 fun ResponseBody.text(encode: String? = null): String {
     val responseBytes = Utf8BomUtils.removeUTF8BOM(bytes())
-    var charsetName: String? = encode
+    val explicitCharset = encode?.trim()?.takeIf { it.isNotEmpty() }
 
-    charsetName?.let {
-        return String(responseBytes, Charset.forName(charsetName))
+    if (explicitCharset != null) {
+        val resolved = runCatching { Charset.forName(explicitCharset) }.getOrNull()
+        if (resolved != null) {
+            return String(responseBytes, resolved)
+        }
     }
 
     //根据http头判断
@@ -132,8 +135,9 @@ fun ResponseBody.text(encode: String? = null): String {
     }
 
     //根据内容判断
-    charsetName = EncodingDetect.getHtmlEncode(responseBytes)
-    return String(responseBytes, Charset.forName(charsetName))
+    val detected = EncodingDetect.getHtmlEncode(responseBytes)
+    val resolved = runCatching { Charset.forName(detected) }.getOrDefault(Charsets.UTF_8)
+    return String(responseBytes, resolved)
 }
 
 fun ResponseBody.decompressed(): ResponseBody {

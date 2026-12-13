@@ -115,10 +115,12 @@ class KF8Book(
         if (frags.isEmpty()) return ""
         val length = skel.length + frags.sumOf { it.length }
         val raw = getRaw(skel.offset, section.length)
+        if (raw.size < skel.length) return ""
+        val firstFragOffset = pos.offset.coerceIn(0, frags.first().length)
         val lastFragDroppedLength =
-            if (nextPos != null && index == nextIndex) (frags.last().length - nextPos.offset).coerceAtLeast(0) else 0
-        val targetSize = length - pos.offset - lastFragDroppedLength
-        if (targetSize < 0) return ""
+            if (nextPos != null && index == nextIndex) (frags.last().length - nextPos.offset).coerceIn(0, frags.last().length) else 0
+        val targetSize = length - firstFragOffset - lastFragDroppedLength
+        if (targetSize < skel.length) return ""
         val skeleton = ByteArray(targetSize)
         var leftBytes = skeleton.size
         raw.copyInto(skeleton, 0, 0, skel.length)
@@ -131,7 +133,7 @@ class KF8Book(
             skeleton.copyInto(
                 skeleton,
                 insertOffset + frag.length -
-                        (if (isFirstFrag) pos.offset else 0) -
+                        (if (isFirstFrag) firstFragOffset else 0) -
                         (if (isLastFrag) lastFragDroppedLength else 0),
                 insertOffset,
                 skeleton.size - leftBytes
@@ -139,14 +141,14 @@ class KF8Book(
             raw.copyInto(
                 skeleton,
                 insertOffset,
-                offset + if (isFirstFrag) pos.offset else 0,
+                offset + if (isFirstFrag) firstFragOffset else 0,
                 offset + frag.length - if (isLastFrag) lastFragDroppedLength else 0
             )
             leftBytes -= frag.length -
-                    (if (isFirstFrag) pos.offset else 0) -
+                    (if (isFirstFrag) firstFragOffset else 0) -
                     (if (isLastFrag) lastFragDroppedLength else 0)
             if (isFirstFrag) {
-                droppedFragsLength += pos.offset
+                droppedFragsLength += firstFragOffset
             }
         }
         return String(skeleton, charset)

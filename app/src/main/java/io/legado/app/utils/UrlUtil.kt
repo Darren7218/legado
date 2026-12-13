@@ -69,69 +69,70 @@ object UrlUtil {
     ): String? {
         // HEAD方式获取链接响应头信息
         val conn: HttpURLConnection = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "HEAD"
-        // 下载链接可能还需要header才能成功访问
-        headerMap?.forEach { (key, value) ->
-            conn.setRequestProperty(key, value)
-        }
-        // 禁止重定向 否则获取不到响应头返回的Location
-        conn.instanceFollowRedirects = false
-        conn.connect()
-
-        if (AppConfig.recordLog || BuildConfig.DEBUG) {
-            val headers = conn.headerFields
-            val headersString = buildString {
-                headers.forEach { (key, value) ->
-                   value.forEach {
-                       append(key)
-                       append(": ")
-                       append(it)
-                       append("\n")
-                   }
-               }
+        try {
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 10_000
+            conn.requestMethod = "HEAD"
+            // 下载链接可能还需要header才能成功访问
+            headerMap?.forEach { (key, value) ->
+                conn.setRequestProperty(key, value)
             }
-            AppLog.put("$url response header:\n$headersString")
-        }
+            // 禁止重定向 否则获取不到响应头返回的Location
+            conn.instanceFollowRedirects = false
+            conn.connect()
 
-        // val fileSize = conn.getContentLengthLong() / 1024
-        /** Content-Disposition 存在三种情况 文件名应该用引号 有些用空格
-         * filename="filename"
-         * filename*="charset''filename"
-         */
-        val raw: String? = conn.getHeaderField("Content-Disposition")
-        // Location跳转到实际链接
-        val redirectUrl: String? = conn.getHeaderField("Location")
-
-        return if (raw != null) {
-            val fileNames = raw.split(semicolonRegex).filter { it.contains("filename") }
-            val names = hashSetOf<String>()
-            fileNames.forEach {
-                val fileName = it.substringAfter("=")
-                    .trim()
-                    .replace("^\"".toRegex(), "")
-                    .replace("\"$".toRegex(), "")
-                if (it.contains("filename*")) {
-                    val data = fileName.split("''")
-                    names.add(URLDecoder.decode(data[1], data[0]))
-                } else {
-                    names.add(fileName)
-                    /* 好像不用这样
-                    names.add(
-                            String(
-                            fileName.toByteArray(StandardCharsets.ISO_8859_1),
-                            StandardCharsets.UTF_8
-                        )
-                    )
-                    */
+            if (AppConfig.recordLog || BuildConfig.DEBUG) {
+                val headers = conn.headerFields
+                val headersString = buildString {
+                    headers.forEach { (key, value) ->
+                       value.forEach {
+                           append(key)
+                           append(": ")
+                           append(it)
+                           append("\n")
+                       }
+                    }
                 }
-           }
-           names.firstOrNull()
-        } else if (redirectUrl != null) {
-            val newUrl= URL(URLDecoder.decode(redirectUrl, "UTF-8"))
-            getFileNameFromPath(newUrl)
-        } else {
-            AppLog.put("Cannot obtain URL file name, enable recordLog for response header")
-            null
+                AppLog.put("$url response header:\n$headersString")
+            }
+
+            /** Content-Disposition 存在三种情况 文件名应该用引号 有些用空格
+             * filename="filename"
+             * filename*="charset'[lang]'filename"
+             */
+            val raw: String? = conn.getHeaderField("Content-Disposition")
+            // Location跳转到实际链接
+            val redirectUrl: String? = conn.getHeaderField("Location")
+
+            return if (raw != null) {
+                val fileNames = raw.split(semicolonRegex).filter { it.contains("filename") }
+                val names = hashSetOf<String>()
+                fileNames.forEach {
+                    val fileName = it.substringAfter("=")
+                        .trim()
+                        .replace("^\"".toRegex(), "")
+                        .replace("\"$".toRegex(), "")
+                    if (it.contains("filename*")) {
+                        val parts = fileName.split("'", limit = 3)
+                        if (parts.size == 3 && parts[0].isNotBlank() && parts[2].isNotBlank()) {
+                            runCatching { URLDecoder.decode(parts[2], parts[0]) }
+                                .getOrNull()
+                                ?.let { decoded -> names.add(decoded) }
+                        }
+                    } else {
+                        names.add(fileName)
+                    }
+               }
+               names.firstOrNull()
+            } else if (redirectUrl != null) {
+                val newUrl= URL(URLDecoder.decode(redirectUrl, "UTF-8"))
+                getFileNameFromPath(newUrl)
+            } else {
+                AppLog.put("Cannot obtain URL file name, enable recordLog for response header")
+                null
+            }
+        } finally {
+            conn.disconnect()
         }
     }
     

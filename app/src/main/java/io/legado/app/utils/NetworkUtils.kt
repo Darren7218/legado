@@ -247,9 +247,8 @@ object NetworkUtils {
      * Get local Ip address.
      */
     fun getLocalIPAddress(): List<InetAddress> {
-        val enumeration: Enumeration<NetworkInterface>
-        try {
-            enumeration = NetworkInterface.getNetworkInterfaces()
+        val enumeration: Enumeration<NetworkInterface> = try {
+            NetworkInterface.getNetworkInterfaces() ?: return emptyList()
         } catch (e: SocketException) {
             e.printOnDebug()
             return emptyList()

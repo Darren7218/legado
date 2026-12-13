@@ -261,7 +261,7 @@ class TextFile(private var book: Book) {
                         curChapter.end = curChapter.start
                         toc.add(curChapter)
                         lastChapterWordCount = 0
-                    } else if (seekPos == 0 && chapterStart != 0) {
+                    } else if (seekPos == 0 && (chapterStart != 0 || toc.isNotEmpty())) {
                         /**
                          * 如果 seekPos == 0 && chapterStart != 0 表示当前block处前面有一段内容
                          * 第一种情况一定是序章 第二种情况是上一个章节的内容
@@ -307,7 +307,7 @@ class TextFile(private var book: Book) {
                                 lastChapter.title,
                                 chapterContentLength
                             ).takeIf { it.isNotEmpty() } ?: continue
-                            if (chapterContent.isBlank()) {
+                            if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
                                 lastChapter.isVolume = true
                                 lastVolumeTitle.value = lastChapter.title
                             } else {
@@ -339,7 +339,7 @@ class TextFile(private var book: Book) {
                                 chapterContentLength
                             ).takeIf { it.isNotEmpty() }
                                 ?: continue
-                            if (chapterContent.isBlank()) {
+                            if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
                                 lastChapter.isVolume = true
                                 lastVolumeTitle.value = lastChapter.title
                             } else {
