@@ -23,12 +23,14 @@ import io.legado.app.utils.getPrefString
 import io.legado.app.utils.inputStream
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.readUri
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.removePref
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.FileOutputStream
 
@@ -154,25 +156,27 @@ class CoverConfigFragment : PreferenceFragment(),
     }
 
     private fun setCoverFromUri(preferenceKey: String, uri: Uri) {
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                    ".9.png"
-                } else {
-                    "." + fileDoc.name.substringAfterLast(".")
-                }
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + suffix
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
+        readUriAsync(
+            uri,
+            onError = { appCtx.toastOnUi(it.localizedMessage) }
+        ) { fileDoc, inputStream ->
+            val appContext = context?.applicationContext ?: appCtx
+            var file = appContext.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
+            }
+            val fileName = uri.inputStream(appContext).getOrThrow().use {
+                MD5Utils.md5Encode(it) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, "covers", fileName)
+            FileOutputStream(file).use {
+                inputStream.copyTo(it)
+            }
+            withContext(Dispatchers.Main) {
                 putPrefString(preferenceKey, file.absolutePath)
                 BookCover.upDefaultCover()
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
             }
         }
     }

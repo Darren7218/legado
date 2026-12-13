@@ -8,6 +8,10 @@ import android.os.ParcelFileDescriptor
 import androidx.appcompat.app.AppCompatActivity
 import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
@@ -100,6 +104,95 @@ fun Fragment.readUri(uri: Uri?, success: (fileDoc: FileDoc, inputStream: InputSt
     } catch (e: Exception) {
         e.printOnDebug()
         AppLog.put("读取Uri出错\n$uri\n$e", e, true)
+    }
+}
+
+fun AppCompatActivity.readUriAsync(
+    uri: Uri?,
+    onError: ((Throwable) -> Unit)? = null,
+    block: suspend (fileDoc: FileDoc, inputStream: InputStream) -> Unit
+) {
+    uri ?: return
+    val appContext = applicationContext
+    fun runOnIo(open: () -> Pair<FileDoc, InputStream>?) {
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val pair = open() ?: throw NoStackTraceException("未获取到文件")
+                    pair.second.use { input ->
+                        block(pair.first, input)
+                    }
+                }
+            }.onFailure { e ->
+                e.printOnDebug()
+                AppLog.put("读取Uri出错\n$uri\n$e", e, true)
+                onError?.invoke(e)
+            }
+        }
+    }
+    if (uri.isContentScheme()) {
+        runOnIo {
+            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo null
+            val input = appContext.contentResolver.openInputStream(uri) ?: return@runOnIo null
+            FileDoc.fromDocumentFile(doc) to input
+        }
+    } else {
+        PermissionsCompat.Builder()
+            .addPermissions(*Permissions.Group.STORAGE)
+            .rationale(R.string.get_storage_per)
+            .onGranted {
+                runOnIo {
+                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo null
+                    val file = File(path)
+                    FileDoc.fromFile(file) to FileInputStream(file)
+                }
+            }
+            .request()
+    }
+}
+
+fun Fragment.readUriAsync(
+    uri: Uri?,
+    onError: ((Throwable) -> Unit)? = null,
+    block: suspend (fileDoc: FileDoc, inputStream: InputStream) -> Unit
+) {
+    uri ?: return
+    val appContext = context?.applicationContext ?: return
+    fun runOnIo(open: () -> Pair<FileDoc, InputStream>?) {
+        val scope = if (view != null) viewLifecycleOwner.lifecycleScope else lifecycleScope
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val pair = open() ?: throw NoStackTraceException("未获取到文件")
+                    pair.second.use { input ->
+                        block(pair.first, input)
+                    }
+                }
+            }.onFailure { e ->
+                e.printOnDebug()
+                AppLog.put("读取Uri出错\n$uri\n$e", e, true)
+                onError?.invoke(e)
+            }
+        }
+    }
+    if (uri.isContentScheme()) {
+        runOnIo {
+            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo null
+            val input = appContext.contentResolver.openInputStream(uri) ?: return@runOnIo null
+            FileDoc.fromDocumentFile(doc) to input
+        }
+    } else {
+        PermissionsCompat.Builder()
+            .addPermissions(*Permissions.Group.STORAGE)
+            .rationale(R.string.get_storage_per)
+            .onGranted {
+                runOnIo {
+                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo null
+                    val file = File(path)
+                    FileDoc.fromFile(file) to FileInputStream(file)
+                }
+            }
+            .request()
     }
 }
 

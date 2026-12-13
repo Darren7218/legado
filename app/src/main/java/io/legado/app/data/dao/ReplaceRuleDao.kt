@@ -135,10 +135,14 @@ interface ReplaceRuleDao {
     @Query("UPDATE replace_rules SET isEnabled = :enable WHERE id = :id")
     fun enable(id: Long, enable: Boolean)
 
+    @Query("UPDATE replace_rules SET isEnabled = :enable WHERE id IN (:ids)")
+    fun enableByIds(ids: List<Long>, enable: Boolean)
+
     @Transaction
     fun enable(enable: Boolean, rules: List<ReplaceRule>) {
-        for (rule in rules) {
-            enable(rule.id, enable)
+        if (rules.isEmpty()) return
+        rules.map { it.id }.distinct().chunked(900).forEach {
+            enableByIds(it, enable)
         }
     }
 

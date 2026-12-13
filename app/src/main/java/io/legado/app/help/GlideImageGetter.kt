@@ -7,10 +7,12 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Animatable
 import android.graphics.drawable.Drawable
+import android.os.Looper
 import android.text.Html
 import android.util.Size
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.coroutineScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.resource.gif.GifDrawable
 import com.bumptech.glide.request.target.CustomTarget
@@ -31,8 +33,11 @@ import androidx.core.graphics.drawable.toDrawable
 import android.graphics.Color
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.data.appDb
+import io.legado.app.data.entities.BookSource
 import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.model.analyzeRule.AnalyzeUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class GlideImageGetter(
     context: Context,
@@ -48,8 +53,22 @@ class GlideImageGetter(
     private val emptyDrawable by lazy {
         Color.TRANSPARENT.toDrawable()
     }
-    private val bookSource by lazy {
-        sourceOrigin?.let { appDb.bookSourceDao.getBookSource(it) }
+    @Volatile
+    private var bookSource: BookSource? = null
+
+    init {
+        sourceOrigin?.let { origin ->
+            lifecycle.coroutineScope.launch(Dispatchers.IO) {
+                bookSource = appDb.bookSourceDao.getBookSource(origin)
+            }
+        }
+    }
+
+    private fun resolveBookSource(): BookSource? {
+        bookSource?.let { return it }
+        val origin = sourceOrigin ?: return null
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        return appDb.bookSourceDao.getBookSource(origin).also { bookSource = it }
     }
 
     override fun getDrawable(source: String?): Drawable {
@@ -69,7 +88,7 @@ class GlideImageGetter(
                 } else {
                     AnalyzeUrl(
                         source,
-                        source = bookSource
+                        source = resolveBookSource()
                     ).url
                 }
             }

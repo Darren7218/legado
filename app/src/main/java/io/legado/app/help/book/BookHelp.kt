@@ -190,10 +190,16 @@ object BookHelp {
     private const val cacheFolderName = "book_cache"
     private const val cacheImageFolderName = "images"
     private const val cacheEpubFolderName = "epub"
+    private const val MAX_IMAGE_VERSIONS = 4096
     private val downloadImageLocks = RefCountedMutexLock()
     private val epubCopyLocks = ConcurrentHashMap<String, Any>()
     // Guarded by this, together with image invalidation and writes.
-    private val imageVersions = hashMapOf<String, Long>()
+    private val imageVersions: MutableMap<String, Long> =
+        object : LinkedHashMap<String, Long>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?): Boolean {
+                return size > MAX_IMAGE_VERSIONS
+            }
+        }
     private val contentSaveFence = ContentSaveFence()
 
     val cachePath = FileUtils.getPath(downloadDir, cacheFolderName)
@@ -203,6 +209,7 @@ object BookHelp {
             FileUtils.getPath(downloadDir, cacheFolderName)
         )
         contentSaveFence.clear()
+        epubCopyLocks.clear()
         synchronized(this) {
             imageVersions.clear()
         }

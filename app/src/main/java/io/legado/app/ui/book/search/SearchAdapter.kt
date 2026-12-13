@@ -32,7 +32,11 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
             }
 
             override fun areContentsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean {
-                return false
+                return oldItem.origins.size == newItem.origins.size &&
+                    oldItem.coverUrl == newItem.coverUrl &&
+                    oldItem.kind == newItem.kind &&
+                    oldItem.latestChapterTitle == newItem.latestChapterTitle &&
+                    oldItem.intro == newItem.intro
             }
 
             override fun getChangePayload(oldItem: SearchBook, newItem: SearchBook): Any {

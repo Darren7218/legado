@@ -26,11 +26,13 @@ import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.inputStream
-import io.legado.app.utils.readUri
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import splitties.views.bottomPadding
 import java.io.FileOutputStream
@@ -178,26 +180,28 @@ class BookInfoEditActivity :
             coverChangeTo(uri.toString())
             return
         }
-        readUri(uri) { fileDoc, inputStream ->
-            runCatching {
-                inputStream.use {
-                    var file = this.externalFiles
-                    val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                        ".9.png"
-                    } else {
-                        "." + fileDoc.name.substringAfterLast(".")
-                    }
-                    val fileName = uri.inputStream(this).getOrThrow().use {
-                        MD5Utils.md5Encode(it) + suffix
-                    }
-                    file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                    FileOutputStream(file).use { outputStream ->
-                        inputStream.copyTo(outputStream)
-                    }
+        readUriAsync(
+            uri,
+            onError = { appCtx.toastOnUi(it.localizedMessage) }
+        ) { fileDoc, inputStream ->
+            val appContext = applicationContext
+            var file = this.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
+            }
+            val fileName = uri.inputStream(appContext).getOrThrow().use {
+                MD5Utils.md5Encode(it) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, "covers", fileName)
+            FileOutputStream(file).use { outputStream ->
+                inputStream.copyTo(outputStream)
+            }
+            withContext(Dispatchers.Main) {
+                if (!isFinishing && !isDestroyed) {
                     coverChangeTo(file.absolutePath)
                 }
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
             }
         }
     }

@@ -414,6 +414,12 @@ class CodeView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         mUpdateHandler.removeCallbacks(mUpdateRunnable)
     }
 
+    override fun onDetachedFromWindow() {
+        cancelHighlighterRender()
+        removeCallbacks(selectionVisibilityRunnable)
+        super.onDetachedFromWindow()
+    }
+
     private fun convertTabs(editable: Editable, start: Int, count: Int) {
         if (tabWidth < 1) return
         var index = start.coerceIn(0, editable.length)

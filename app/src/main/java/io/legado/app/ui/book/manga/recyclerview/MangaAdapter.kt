@@ -41,9 +41,38 @@ class MangaAdapter(private val context: Context) :
     private var mTransformation: BitmapTransformation? = null
     private var currentMangaEInkThreshold = 0
 
+    private var cachedColorFilterConfig: MangaColorFilterConfig? = null
+    private var cachedColorFilter: ColorMatrixColorFilter? = null
+
     companion object {
         private const val LOADING_VIEW = 0
         private const val CONTENT_VIEW = 1
+        private const val PAYLOAD_COLOR_FILTER = "color_filter"
+    }
+
+    private fun resolveColorFilter(): ColorMatrixColorFilter {
+        val cached = cachedColorFilter
+        if (cached != null && cachedColorFilterConfig == mConfig) {
+            return cached
+        }
+        require(
+            mConfig.r in 0..255 &&
+                mConfig.g in 0..255 &&
+                mConfig.b in 0..255 &&
+                mConfig.a in 0..255
+        ) {
+            "ARGB values must be between 0-255"
+        }
+        val matrix = floatArrayOf(
+            (255 - mConfig.r) / 255f, 0f, 0f, 0f, 0f,
+            0f, (255 - mConfig.g) / 255f, 0f, 0f, 0f,
+            0f, 0f, (255 - mConfig.b) / 255f, 0f, 0f,
+            0f, 0f, 0f, (255 - mConfig.a) / 255f, 0f
+        )
+        return ColorMatrixColorFilter(ColorMatrix(matrix)).also {
+            cachedColorFilterConfig = mConfig
+            cachedColorFilter = it
+        }
     }
 
     var isHorizontal = false
@@ -111,21 +140,7 @@ class MangaAdapter(private val context: Context) :
         }
 
         fun setImageColorFilter() {
-            require(
-                mConfig.r in 0..255 &&
-                        mConfig.g in 0..255 &&
-                        mConfig.b in 0..255 &&
-                        mConfig.a in 0..255
-            ) {
-                "ARGB values must be between 0-255"
-            }
-            val matrix = floatArrayOf(
-                (255 - mConfig.r) / 255f, 0f, 0f, 0f, 0f,
-                0f, (255 - mConfig.g) / 255f, 0f, 0f, 0f,
-                0f, 0f, (255 - mConfig.b) / 255f, 0f, 0f,
-                0f, 0f, 0f, (255 - mConfig.a) / 255f, 0f
-            )
-            binding.image.colorFilter = ColorMatrixColorFilter(ColorMatrix(matrix))
+            binding.image.colorFilter = resolveColorFilter()
         }
     }
 
@@ -205,6 +220,20 @@ class MangaAdapter(private val context: Context) :
         }
     }
 
+    override fun onBindViewHolder(
+        vh: RecyclerView.ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>
+    ) {
+        if (payloads.isEmpty()) {
+            onBindViewHolder(vh, position)
+            return
+        }
+        if (vh is PageViewHolder && payloads.contains(PAYLOAD_COLOR_FILTER)) {
+            vh.setImageColorFilter()
+        }
+    }
+
 
     private val footerItems: SparseArray<(parent: ViewGroup) -> ViewBinding> by lazy { SparseArray() }
 
@@ -253,7 +282,7 @@ class MangaAdapter(private val context: Context) :
 
     fun setMangaImageColorFilter(config: MangaColorFilterConfig) {
         mConfig = config
-        notifyItemRangeChanged(0, itemCount)
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_COLOR_FILTER)
     }
 
     fun enableMangaEInk(enable: Boolean, value: Int) {

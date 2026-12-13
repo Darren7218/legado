@@ -33,6 +33,19 @@ class ConcurrentRateLimiter(source: BaseSource?) {
             concurrentRecordMap.remove(key)
         }
 
+        internal fun pruneExpiredRecords(now: Long = System.currentTimeMillis()) {
+            val iterator = concurrentRecordMap.entries.iterator()
+            while (iterator.hasNext()) {
+                val (entryKey, record) = iterator.next()
+                val expired = synchronized(record) {
+                    now >= record.time + record.interval.toLong() + 60_000L
+                }
+                if (expired) {
+                    concurrentRecordMap.remove(entryKey, record)
+                }
+            }
+        }
+
         /**
          * 更新并发率
          */
@@ -66,6 +79,9 @@ class ConcurrentRateLimiter(source: BaseSource?) {
     private fun fetchStart(): ConcurrentRecord? {
         val (accessLimit, interval) = parseConcurrentRate(concurrentRate) ?: return null
         val key = key ?: return null
+        if (concurrentRecordMap.size > 256) {
+            pruneExpiredRecords(System.currentTimeMillis())
+        }
         var isNewRecord = false
         val fetchRecord = concurrentRecordMap.computeIfAbsent(key) {
             isNewRecord = true

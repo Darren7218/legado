@@ -67,13 +67,21 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
     val activityViewModel by activityViewModels<MainViewModel>()
     override val viewModel by viewModels<BookshelfViewModel>()
 
-    private val importBookshelf = registerForActivityResult(HandleFileContract()) {
-        kotlin.runCatching {
-            it.uri?.readText(requireContext())?.let { text ->
-                viewModel.importBookshelf(text, groupId)
+    private val importBookshelf = registerForActivityResult(HandleFileContract()) { result ->
+        val uri = result.uri ?: return@registerForActivityResult
+        viewLifecycleOwner.lifecycleScope.launch {
+            runCatching {
+                val appContext = requireContext().applicationContext
+                withContext(Dispatchers.IO) {
+                    uri.readText(appContext)
+                }
+            }.onSuccess { text ->
+                if (isAdded) {
+                    viewModel.importBookshelf(text, groupId)
+                }
+            }.onFailure {
+                context?.toastOnUi(it.localizedMessage ?: "ERROR")
             }
-        }.onFailure {
-            toastOnUi(it.localizedMessage ?: "ERROR")
         }
     }
     private val exportResult = registerForActivityResult(HandleFileContract()) {

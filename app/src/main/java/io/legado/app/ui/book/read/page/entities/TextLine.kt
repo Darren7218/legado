@@ -265,6 +265,7 @@ data class TextLine(
     }
 
     private fun highlightUnderlineRenderBottom(): Float {
+        if (styledColumnCount == 0) return height
         val baseline = lineBase - lineTop
         return columns.asSequence()
             .mapNotNull { (it as? TextBaseColumn)?.highlightStyle?.underline?.normalized() }

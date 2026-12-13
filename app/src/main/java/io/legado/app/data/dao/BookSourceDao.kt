@@ -444,11 +444,13 @@ interface BookSourceDao {
     @Query("delete from book_sources where bookSourceUrl = :key")
     fun delete(key: String)
 
+    @Query("delete from book_sources where bookSourceUrl in (:urls)")
+    fun deleteByUrls(urls: List<String>)
+
     @Transaction
     fun delete(bookSources: List<BookSourcePart>) {
-        for (bs in bookSources) {
-            delete(bs.bookSourceUrl)
-        }
+        if (bookSources.isEmpty()) return
+        bookSources.map { it.bookSourceUrl }.distinct().chunked(900).forEach(::deleteByUrls)
     }
 
     @get:Query("select min(customOrder) from book_sources")
@@ -466,20 +468,28 @@ interface BookSourceDao {
     @Query("update book_sources set enabled = :enable where bookSourceUrl = :bookSourceUrl")
     fun enable(bookSourceUrl: String, enable: Boolean)
 
+    @Query("update book_sources set enabled = :enable where bookSourceUrl in (:urls)")
+    fun enableByUrls(urls: List<String>, enable: Boolean)
+
     @Transaction
     fun enable(enable: Boolean, bookSources: List<BookSourcePart>) {
-        for (bs in bookSources) {
-            enable(bs.bookSourceUrl, enable)
+        if (bookSources.isEmpty()) return
+        bookSources.map { it.bookSourceUrl }.distinct().chunked(900).forEach {
+            enableByUrls(it, enable)
         }
     }
 
     @Query("update book_sources set enabledExplore = :enable where bookSourceUrl = :bookSourceUrl")
     fun enableExplore(bookSourceUrl: String, enable: Boolean)
 
+    @Query("update book_sources set enabledExplore = :enable where bookSourceUrl in (:urls)")
+    fun enableExploreByUrls(urls: List<String>, enable: Boolean)
+
     @Transaction
     fun enableExplore(enable: Boolean, bookSources: List<BookSourcePart>) {
-        for (bs in bookSources) {
-            enableExplore(bs.bookSourceUrl, enable)
+        if (bookSources.isEmpty()) return
+        bookSources.map { it.bookSourceUrl }.distinct().chunked(900).forEach {
+            enableExploreByUrls(it, enable)
         }
     }
 
@@ -508,8 +518,25 @@ interface BookSourceDao {
 
     @Transaction
     fun upGroup(bookSources: List<BookSourcePart>) {
+        if (bookSources.isEmpty()) return
+        val requestedGroups = linkedMapOf<String, String>()
         for (bs in bookSources) {
-            bs.bookSourceGroup?.let { upGroup(bs.bookSourceUrl, it) }
+            val group = bs.bookSourceGroup ?: continue
+            requestedGroups[bs.bookSourceUrl] = group
+        }
+        if (requestedGroups.isEmpty()) return
+        val existingByUrl = requestedGroups.keys.toList().chunked(900)
+            .flatMap { getBookSources(it) }
+            .associateBy { it.bookSourceUrl }
+        val toUpdate = arrayListOf<BookSource>()
+        for ((url, group) in requestedGroups) {
+            val current = existingByUrl[url] ?: continue
+            if (current.bookSourceGroup != group) {
+                toUpdate.add(current.copy(bookSourceGroup = group))
+            }
+        }
+        if (toUpdate.isNotEmpty()) {
+            update(*toUpdate.toTypedArray())
         }
     }
 

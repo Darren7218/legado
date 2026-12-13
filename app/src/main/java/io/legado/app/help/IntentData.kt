@@ -4,7 +4,14 @@ import java.util.UUID
 
 object IntentData {
 
-    private val bigData: MutableMap<String, Any> = mutableMapOf()
+    internal const val MAX_ENTRIES = 16_384
+
+    private val bigData: MutableMap<String, Any> =
+        object : LinkedHashMap<String, Any>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>?): Boolean {
+                return size > MAX_ENTRIES
+            }
+        }
 
     @Synchronized
     fun put(key: String, data: Any?): String {

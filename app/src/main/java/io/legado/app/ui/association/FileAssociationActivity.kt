@@ -37,9 +37,10 @@ class FileAssociationActivity :
 
     override val viewModel by viewModels<FileAssociationViewModel>()
 
-    private val handler by lazy {
+    private val handlerLazy = lazy {
         buildMainHandler()
     }
+    private val handler by handlerLazy
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         binding.rotateLoading.visible()
@@ -223,6 +224,13 @@ class FileAssociationActivity :
             }
             .setOnCancelListener { viewModel.selectLocalBookDirectory(null) }
             .show()
+    }
+
+    override fun onDestroy() {
+        if (handlerLazy.isInitialized()) {
+            handler.removeCallbacksAndMessages(null)
+        }
+        super.onDestroy()
     }
 }
 

@@ -19,12 +19,13 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.gone
 import io.legado.app.utils.inputStream
-import io.legado.app.utils.readUri
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
@@ -49,24 +50,28 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
             binding.ivCover.load(uri.toString())
             return@registerForActivityResult
         }
-        readUri(uri) { fileDoc, inputStream ->
-            try {
-                var file = requireContext().externalFiles
-                val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                    ".9.png"
-                } else {
-                    "." + fileDoc.name.substringAfterLast(".")
+        readUriAsync(
+            uri,
+            onError = { appCtx.toastOnUi(it.localizedMessage) }
+        ) { fileDoc, inputStream ->
+            val appContext = context?.applicationContext ?: appCtx
+            var file = appContext.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
+            }
+            val fileName = uri.inputStream(appContext).getOrThrow().use { tmp ->
+                MD5Utils.md5Encode(tmp) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, "covers", fileName)
+            FileOutputStream(file).use { outputStream ->
+                inputStream.copyTo(outputStream)
+            }
+            withContext(Main) {
+                if (isAdded && view != null) {
+                    binding.ivCover.load(file.absolutePath)
                 }
-                val fileName = it.uri.inputStream(requireContext()).getOrThrow().use { tmp ->
-                    MD5Utils.md5Encode(tmp) + suffix
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use { outputStream ->
-                    inputStream.copyTo(outputStream)
-                }
-                binding.ivCover.load(file.absolutePath)
-            } catch (e: Exception) {
-                appCtx.toastOnUi(e.localizedMessage)
             }
         }
     }

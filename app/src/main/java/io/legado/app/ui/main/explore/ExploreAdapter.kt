@@ -88,7 +88,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
     private var scrollTo = -1
     private var kindLoadVersion = 0
     private var lastClickTime: Long = 0
-    private val sourceKinds = ConcurrentHashMap<String, List<ExploreKind>>()
+    private val sourceKinds = LruCache<String, List<ExploreKind>>(99)
     private var saveInfoMapJob: Job? = null
 
     override fun getViewBinding(parent: ViewGroup): ItemFindBookBinding {
@@ -158,7 +158,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                     sourceKinds[item.bookSourceUrl] ?: item.exploreKinds()
                 }.onSuccess { kindList ->
                     currentBindingPosition()?.let { position ->
-                        sourceKinds[item.bookSourceUrl] = kindList
+                        sourceKinds.put(item.bookSourceUrl, kindList)
                         upKindList(this@run, item, kindList, position)
                     }
                 }.onFinally {
@@ -696,7 +696,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
     }
 
     fun onPause() {
-        sourceKinds.clear()
+        sourceKinds.evictAll()
         saveInfoMapJob?.cancel()
         saveInfoMapJob = callBack.scope.launch {
             exploreInfoMapList.snapshot().filter { (_, infoMap) -> infoMap.needSave }.map { (_, infoMap) ->
@@ -711,7 +711,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         binding.rotateLoading.visible()
         Coroutine.async(callBack.scope) {
             source.clearExploreKindsCache()
-            sourceKinds[source.bookSourceUrl] = source.exploreKinds()
+            sourceKinds.put(source.bookSourceUrl, source.exploreKinds())
         }.onSuccess {
             notifyItemChanged(position, false)
         }.onFinally {

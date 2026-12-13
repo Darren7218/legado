@@ -84,6 +84,9 @@ class ContentProcessor private constructor(
         fun get(book: Book) = get(book.name, book.origin)
 
         fun get(bookName: String, bookOrigin: String): ContentProcessor {
+            if (processors.size > 64) {
+                pruneCleared()
+            }
             val key = contentProcessorCacheKey(bookName, bookOrigin)
             processors[key]?.get()?.let { return it }
             val candidate = ContentProcessor(bookName, bookOrigin)
@@ -93,6 +96,16 @@ class ContentProcessor private constructor(
                 existingRef.get()?.let { return it }
                 if (processors.replace(key, existingRef, WeakReference(candidate))) {
                     return candidate
+                }
+            }
+        }
+
+        internal fun pruneCleared() {
+            val iterator = processors.entries.iterator()
+            while (iterator.hasNext()) {
+                val (key, ref) = iterator.next()
+                if (ref.get() == null) {
+                    processors.remove(key, ref)
                 }
             }
         }

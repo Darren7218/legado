@@ -49,22 +49,18 @@ class BooksAdapterGrid(context: Context, callBack: CallBack) :
     ) {
         when (holder) {
             is BookViewHolder -> (getItem(position) as? Book)?.let {
-                holder.registerListener(it)
                 holder.onBind(it, position, payloads)
             }
 
             is BookViewHolder2 -> (getItem(position) as? Book)?.let {
-                holder.registerListener(it)
                 holder.onBind(it, position, payloads)
             }
 
             is GroupViewHolder -> (getItem(position) as? BookshelfGroupItem)?.let {
-                holder.registerListener(it)
                 holder.onBind(it, position, payloads)
             }
 
             is GroupViewHolder2 -> (getItem(position) as? BookshelfGroupItem)?.let {
-                holder.registerListener(it)
                 holder.onBind(it, position, payloads)
             }
         }
@@ -105,12 +101,12 @@ class BooksAdapterGrid(context: Context, callBack: CallBack) :
             }
         }
 
-        fun registerListener(item: Any) {
+        init {
             binding.root.setOnClickListener {
-                callBack.onItemClick(item)
+                (getItem(bindingAdapterPosition) as? Book)?.let(callBack::onItemClick)
             }
             binding.root.onLongClick {
-                callBack.onItemLongClick(item)
+                (getItem(bindingAdapterPosition) as? Book)?.let(callBack::onItemLongClick)
             }
         }
 
@@ -162,12 +158,12 @@ class BooksAdapterGrid(context: Context, callBack: CallBack) :
             }
         }
 
-        fun registerListener(item: Any) {
+        init {
             binding.root.setOnClickListener {
-                callBack.onItemClick(item)
+                (getItem(bindingAdapterPosition) as? Book)?.let(callBack::onItemClick)
             }
             binding.root.onLongClick {
-                callBack.onItemLongClick(item)
+                (getItem(bindingAdapterPosition) as? Book)?.let(callBack::onItemLongClick)
             }
         }
 
@@ -218,12 +214,16 @@ class BooksAdapterGrid(context: Context, callBack: CallBack) :
             }
         }
 
-        fun registerListener(item: BookshelfGroupItem) {
+        init {
             binding.root.setOnClickListener {
-                callBack.onItemClick(item.group)
+                (getItem(bindingAdapterPosition) as? BookshelfGroupItem)?.let {
+                    callBack.onItemClick(it.group)
+                }
             }
             binding.root.onLongClick {
-                callBack.onItemLongClick(item.group)
+                (getItem(bindingAdapterPosition) as? BookshelfGroupItem)?.let {
+                    callBack.onItemLongClick(it.group)
+                }
             }
         }
 
@@ -267,12 +267,16 @@ class BooksAdapterGrid(context: Context, callBack: CallBack) :
             }
         }
 
-        fun registerListener(item: BookshelfGroupItem) {
+        init {
             binding.root.setOnClickListener {
-                callBack.onItemClick(item.group)
+                (getItem(bindingAdapterPosition) as? BookshelfGroupItem)?.let {
+                    callBack.onItemClick(it.group)
+                }
             }
             binding.root.onLongClick {
-                callBack.onItemLongClick(item.group)
+                (getItem(bindingAdapterPosition) as? BookshelfGroupItem)?.let {
+                    callBack.onItemLongClick(it.group)
+                }
             }
         }
 
