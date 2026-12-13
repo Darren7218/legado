@@ -71,7 +71,7 @@ class ZhLayout(
 
             if (lineW > HangingLineWidth.lineCapacity(width, firstLineExtra, line)) {
                 /*禁止在行尾的标点处理*/
-                breakMod = if (index >= 1 && isPrePanc(words[index - 1])) {
+                breakMod = if (index > lineStartWordIndex + 1 && isPrePanc(words[index - 1])) {
                     if (index >= 2 && isPrePanc(words[index - 2])) BreakMod.CPS_2//如果后面还有一个禁首标点则异常
                     else BreakMod.BREAK_ONE_CHAR //无异常场景
                 }
@@ -79,7 +79,7 @@ class ZhLayout(
                 else if (isPostPanc(words[index])) {
                     if (index >= 1 && isPostPanc(words[index - 1])) BreakMod.CPS_1//如果后面还有一个禁首标点则异常，不过三个连续行尾标点的用法不通用
                     else if (index >= 2 && isPrePanc(words[index - 2])) BreakMod.CPS_3//如果后面还有一个禁首标点则异常
-                    else if (index >= 1) BreakMod.BREAK_ONE_CHAR //无异常场景
+                    else if (index > lineStartWordIndex + 1) BreakMod.BREAK_ONE_CHAR //无异常场景
                     else BreakMod.NORMAL
                 } else {
                     BreakMod.NORMAL //无异常场景
@@ -124,10 +124,17 @@ class ZhLayout(
 
                 when (breakMod) {
                     BreakMod.NORMAL -> {//模式0 正常断行
-                        offset = cw
-                        lineStart[line + 1] = length
-                        lineStartWordIndex = index
-                        breakCharCnt = 1
+                        if (index == lineStartWordIndex) {
+                            offset = 0f
+                            lineStart[line + 1] = length + s.length
+                            lineStartWordIndex = index + 1
+                            breakCharCnt = 0
+                        } else {
+                            offset = cw
+                            lineStart[line + 1] = length
+                            lineStartWordIndex = index
+                            breakCharCnt = 1
+                        }
                     }
 
                     BreakMod.BREAK_ONE_CHAR -> {//模式1 当前行下移一个字

@@ -1402,24 +1402,32 @@ object ReadBook : CoroutineScope by MainScope() {
             val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@async
             val contentToken = BookHelp.contentSaveToken(book, chapter)
             if (addLoading(index)) {
-                BookHelp.getContent(book, chapter)?.let {
-                    contentLoadFinish(
-                        book,
+                var handedOff = false
+                try {
+                    BookHelp.getContent(book, chapter)?.let {
+                        contentLoadFinish(
+                            book,
+                            chapter,
+                            it,
+                            upContent,
+                            resetPageOffset,
+                            readPositionVersion = readPositionVersion,
+                            contentToken = contentToken,
+                            success = success
+                        )
+                    } ?: download(
+                        downloadScope,
                         chapter,
-                        it,
-                        upContent,
                         resetPageOffset,
                         readPositionVersion = readPositionVersion,
-                        contentToken = contentToken,
-                        success = success
+                        success = success,
                     )
-                } ?: download(
-                    downloadScope,
-                    chapter,
-                    resetPageOffset,
-                    readPositionVersion = readPositionVersion,
-                    success = success,
-                )
+                    handedOff = true
+                } finally {
+                    if (!handedOff) {
+                        removeLoading(index)
+                    }
+                }
             }
         }.onError {
             AppLog.put("加载正文出错\n${it.localizedMessage}")

@@ -51,6 +51,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -633,7 +634,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 ensureSessionActive(sessionId)
                 val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
                 val downloaderChannel = Channel<Downloader>()
-                launch {
+                val worker = launch {
                     for (downloader in downloaderChannel) {
                         activeDownloader.set(downloader)
                         try {
@@ -699,7 +700,13 @@ class HttpReadAloudService : BaseReadAloudService(),
                     ensureSessionActive(sessionId)
                     preDownloadAudiosStream(httpTts, downloaderChannel, sessionId)
                 } finally {
-                    downloaderChannel.close()
+                    try {
+                        downloaderChannel.close()
+                    } finally {
+                        withContext(NonCancellable) {
+                            worker.join()
+                        }
+                    }
                 }
             }
         }.onError {

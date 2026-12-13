@@ -204,10 +204,18 @@ object ReadManga : CoroutineScope by MainScope() {
         Coroutine.async(downloadScope, IO) {
             val chapter = appDb.bookChapterDao.getChapter(requestBook.bookUrl, index) ?: return@async
             if (addLoading(index)) {
-                BookHelp.getContent(requestBook, chapter)?.let {
-                    contentLoadFinish(chapter, it)
-                } ?: run {
-                    download(downloadScope, chapter)
+                var handedOff = false
+                try {
+                    BookHelp.getContent(requestBook, chapter)?.let {
+                        contentLoadFinish(chapter, it)
+                    } ?: run {
+                        download(downloadScope, chapter)
+                    }
+                    handedOff = true
+                } finally {
+                    if (!handedOff) {
+                        removeLoading(index)
+                    }
                 }
             }
         }.onError {
@@ -612,9 +620,8 @@ object ReadManga : CoroutineScope by MainScope() {
      * 取消注册回调
      */
     fun unregister(cb: Callback) {
-        if (mCallback === cb) {
-            mCallback = null
-        }
+        if (mCallback !== cb) return
+        mCallback = null
         preDownloadTask?.cancel()
         preDownloadTask = null
         downloadScope.coroutineContext.cancelChildren()

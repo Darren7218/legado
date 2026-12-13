@@ -52,7 +52,7 @@ data class TextPage(
     val lines: List<TextLine> get() = textLines
     val lineSize: Int get() = textLines.size
     val charSize: Int get() = text.length.coerceAtLeast(1)
-    val chapterPosition: Int get() = textLines.first().chapterPosition
+    val chapterPosition: Int get() = textLines.firstOrNull()?.chapterPosition ?: 0
     val searchResult = hashSetOf<TextBaseColumn>()
     var isMsgPage: Boolean = false
     var canvasRecorder = CanvasRecorderFactory.create(true)
@@ -259,6 +259,7 @@ data class TextPage(
      * @return 字符在本页位置
      */
     fun getPosByLineColumn(lineIndex: Int, columnIndex: Int): Int {
+        if (textLines.isEmpty() || lineIndex < 0) return 0
         var length = 0
         val maxIndex = min(lineIndex, lineSize - 1)
         for (index in 0 until maxIndex) {
@@ -268,7 +269,8 @@ data class TextPage(
             }
         }
         val columns = textLines[maxIndex].columns
-        for (index in 0 until columnIndex) {
+        val maxCol = columnIndex.coerceIn(0, columns.size)
+        for (index in 0 until maxCol) {
             length += columns[index].positionLength
         }
         return length
@@ -288,7 +290,7 @@ data class TextPage(
      * @return
      */
     fun containPos(chapterPos: Int): Boolean {
-        val line = lines.first()
+        val line = lines.firstOrNull() ?: return false
         val startPos = line.chapterPosition
         val endPos = startPos + charSize
         return chapterPos in startPos..<endPos

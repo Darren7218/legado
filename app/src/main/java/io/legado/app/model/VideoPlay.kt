@@ -416,10 +416,13 @@ object VideoPlay : CoroutineScope by MainScope(){
         sMediaPlayerListener = switchVideo
     }
     fun clonePlayState(switchVideo: StandardGSYVideoPlayer) {
+        val savedState = sSwitchVideo ?: return
         when (switchVideo) {
-            is VideoPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
-            is FloatingPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
+            is VideoPlayer -> switchVideo.cloneState(savedState)
+            is FloatingPlayer -> switchVideo.cloneState(savedState)
         }
+        sSwitchVideo = null
+        sMediaPlayerListener = null
     }
 
     fun release() {

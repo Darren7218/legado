@@ -27,6 +27,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.base.BaseService
 import io.legado.app.constant.AppConst
@@ -196,21 +197,28 @@ class AudioPlayService : BaseService(),
         doDs()
         execute {
             val book = AudioPlay.book
-            ImageLoader
+            val target = ImageLoader
                 .loadBitmap(
                     this@AudioPlayService,
                     book?.getDisplayCover(),
                     book?.getCoverSourceOrigin(),
                 )
                 .submit()
-                .get()
-        }.onSuccess {
-            if (isDestroyed) return@onSuccess
-            if (it.width > 16 && it.height > 16) {
-                cover = it
-                upMediaMetadata()
-                upAudioPlayNotification()
+            try {
+                val loaded = target.get()
+                if (loaded.width > 16 && loaded.height > 16) {
+                    loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                } else {
+                    null
+                }
+            } finally {
+                Glide.with(this@AudioPlayService).clear(target)
             }
+        }.onSuccess { copied ->
+            if (isDestroyed || copied == null) return@onSuccess
+            cover = copied
+            upMediaMetadata()
+            upAudioPlayNotification()
         }
     }
 

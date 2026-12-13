@@ -30,7 +30,7 @@ import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.AudioPlayService
 import io.legado.app.model.SourceCallBack
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.startService
+import io.legado.app.utils.startForegroundServiceCompat
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
@@ -633,22 +633,38 @@ object AudioPlay : CoroutineScope by MainScope() {
         }
     }
 
+    private fun startServiceCompat(
+        targetContext: Context,
+        action: String,
+        stopOnFailure: Boolean = false,
+        configure: Intent.() -> Unit = {},
+    ) {
+        val intent = Intent(targetContext, AudioPlayService::class.java).apply {
+            this.action = action
+            configure()
+        }
+        try {
+            targetContext.startForegroundServiceCompat(intent)
+        } catch (e: Exception) {
+            if (stopOnFailure) {
+                runCatching { targetContext.stopService(Intent(targetContext, AudioPlayService::class.java)) }
+            }
+            AppLog.put("操作音频播放服务出错\n${e.localizedMessage}", e)
+        }
+    }
+
     /**
      * 播放当前章节
      */
     fun play() {
-        context.startService<AudioPlayService> {
-            action = IntentAction.play
-        }
+        startServiceCompat(context, IntentAction.play)
     }
 
     /**
      * 从头播放新章节
      */
     private fun playNew() {
-        context.startService<AudioPlayService> {
-            action = IntentAction.playNew
-        }
+        startServiceCompat(context, IntentAction.playNew)
     }
 
     /**
@@ -666,26 +682,20 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun pause(context: Context) {
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.pause
-            }
+            startServiceCompat(context, IntentAction.pause)
         }
     }
 
     fun resume(context: Context) {
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.resume
-            }
+            startServiceCompat(context, IntentAction.resume)
         }
     }
 
     fun stop() {
         invalidatePlayback()
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.stop
-            }
+            startServiceCompat(context, IntentAction.stop, stopOnFailure = true)
         }
     }
 
@@ -700,8 +710,7 @@ object AudioPlay : CoroutineScope by MainScope() {
             }
         }
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.setSpeed
+            startServiceCompat(context, IntentAction.setSpeed) {
                 putExtra("speed", clampedSpeed)
             }
         } else {
@@ -715,8 +724,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         durChapterPos = position
         saveRead()
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.adjustProgress
+            startServiceCompat(context, IntentAction.adjustProgress) {
                 putExtra("position", position)
             }
         }
@@ -822,10 +830,9 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun setTimer(minute: Int) {
         if (AudioPlayService.isRun) {
-            val intent = Intent(context, AudioPlayService::class.java)
-            intent.action = IntentAction.setTimer
-            intent.putExtra("minute", minute)
-            context.startService(intent)
+            startServiceCompat(context, IntentAction.setTimer) {
+                putExtra("minute", minute)
+            }
         } else {
             AudioPlayService.timeMinute = minute.coerceIn(0, 180)
             AudioPlayService.setPendingChapterStop(0)
@@ -836,10 +843,9 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     fun setChapterStop(count: Int) {
         if (AudioPlayService.isRun) {
-            val intent = Intent(context, AudioPlayService::class.java)
-            intent.action = IntentAction.setChapterStop
-            intent.putExtra("count", count)
-            context.startService(intent)
+            startServiceCompat(context, IntentAction.setChapterStop) {
+                putExtra("count", count)
+            }
         } else {
             AudioPlayService.timeMinute = 0
             AudioPlayService.setPendingChapterStop(count)
@@ -849,9 +855,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     fun addTimer() {
-        val intent = Intent(context, AudioPlayService::class.java)
-        intent.action = IntentAction.addTimer
-        context.startService(intent)
+        startServiceCompat(context, IntentAction.addTimer)
     }
 
     private fun invalidatePlayback(): Long = synchronized(this) {
@@ -861,9 +865,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     private fun stopPlayAndGetGeneration(): Long {
         val generation = invalidatePlayback()
         if (AudioPlayService.isRun) {
-            context.startService<AudioPlayService> {
-                action = IntentAction.stopPlay
-            }
+            startServiceCompat(context, IntentAction.stopPlay, stopOnFailure = true)
         }
         return generation
     }

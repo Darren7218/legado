@@ -296,6 +296,10 @@ class ReadMenu @JvmOverloads constructor(
      */
     fun setScreenBrightness(value: Float) {
         activity?.run {
+            contentObserver?.let {
+                context.contentResolver.unregisterContentObserver(it)
+                contentObserver = null
+            }
             fun setBrightness(value: Float) {
                 val params = window.attributes
                 params.screenBrightness = value

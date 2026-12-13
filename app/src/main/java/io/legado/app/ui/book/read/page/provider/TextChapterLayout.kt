@@ -633,7 +633,9 @@ class TextChapterLayout(
         }
         textPage.text = stringBuilder.toString()
         currentCoroutineContext().ensureActive()
-        onPageCompleted()
+        if (textPage.lines.isNotEmpty() || textPages.isEmpty()) {
+            onPageCompleted()
+        }
         textChapter.paragraphItems = paragraphItems.build(
             textPages.lastOrNull()?.let { page ->
                 page.lines.firstOrNull()?.chapterPosition?.plus(page.charSize)
@@ -1728,6 +1730,10 @@ class TextChapterLayout(
     private suspend fun prepareNextPageIfNeed(requestHeight: Float = -1f) {
         if (requestHeight > visibleHeight || requestHeight == -1f) {
             val textPage = pendingTextPage
+            if (textPage.lines.isEmpty()) {
+                durY = 0f
+                return
+            }
             // 双页的 durY 不正确，可能会小于实际高度
             if (textPage.height < durY) {
                 textPage.height = durY

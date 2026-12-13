@@ -32,8 +32,10 @@ import androidx.core.content.ContextCompat
 import androidx.dynamicanimation.animation.FloatPropertyCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import com.bumptech.glide.Glide
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
 import io.legado.app.R
 import io.legado.app.base.BaseService
@@ -191,20 +193,28 @@ class VideoPlayService : BaseService() {
             VideoPlay.source?.getKey()
         }
         execute {
-            ImageLoader
+            val target = ImageLoader
                 .loadBitmap(
                     this@VideoPlayService,
                     coverPath,
                     sourceOrigin,
                 )
                 .submit()
-                .get()
-        }.onSuccess {
-            if (it.width > 16 && it.height > 16) {
-                cover = it
-                upMediaMetadata()
-                upVideoPlayNotification()
+            try {
+                val loaded = target.get()
+                if (loaded.width > 16 && loaded.height > 16) {
+                    loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                } else {
+                    null
+                }
+            } finally {
+                Glide.with(this@VideoPlayService).clear(target)
             }
+        }.onSuccess { copied ->
+            if (lifecycle.currentState == Lifecycle.State.DESTROYED || copied == null) return@onSuccess
+            cover = copied
+            upMediaMetadata()
+            upVideoPlayNotification()
         }
     }
 
@@ -406,10 +416,11 @@ class VideoPlayService : BaseService() {
     }
 
     private fun upMediaSessionPlaybackState(state: Int) {
+        val position = if (playerInitialized) playerView.getCurrentPositionWhenPlaying() else 0L
         mediaSessionCompat.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(MediaHelp.MEDIA_SESSION_ACTIONS)
-                .setState(state, playerView.getCurrentPositionWhenPlaying(), 1f)
+                .setState(state, position, 1f)
                 .addCustomAction(
                     APP_ACTION_STOP,
                     getString(R.string.stop),

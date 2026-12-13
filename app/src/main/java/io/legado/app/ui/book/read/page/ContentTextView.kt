@@ -747,10 +747,12 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         lineIndex: Int,
         charIndex: Int,
     ) {
+        val page = relativePage(relativePagePos)
+        val textLine = page.lines.getOrNull(lineIndex) ?: return
+        if (textLine.columns.isEmpty()) return
         selectStart.relativePagePos = relativePagePos
         selectStart.lineIndex = lineIndex
-        selectStart.columnIndex = max(0, charIndex)
-        val textLine = relativePage(relativePagePos).getLine(lineIndex)
+        selectStart.columnIndex = max(0, charIndex).coerceAtMost(textLine.columns.lastIndex)
         val textColumn = textLine.getColumn(charIndex)
         upSelectedStart(
             if (charIndex < textLine.columns.size) textColumn.start else textColumn.end,
@@ -772,10 +774,12 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         lineIndex: Int,
         charIndex: Int,
     ) {
+        val page = relativePage(relativePage)
+        val textLine = page.lines.getOrNull(lineIndex) ?: return
+        if (textLine.columns.isEmpty()) return
         selectEnd.relativePagePos = relativePage
         selectEnd.lineIndex = lineIndex
-        val textLine = relativePage(relativePage).getLine(lineIndex)
-        selectEnd.columnIndex = min(charIndex, textLine.columns.lastIndex)
+        selectEnd.columnIndex = min(max(0, charIndex), textLine.columns.lastIndex)
         val textColumn = textLine.getColumn(charIndex)
         upSelectedEnd(
             if (charIndex > -1) textColumn.end else textColumn.start,
@@ -961,6 +965,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     fun createBookmark(): Bookmark? {
         val page = relativePage(selectStart.relativePagePos)
+        if (page.lines.isEmpty()) return null
         page.getTextChapter().let { chapter ->
             ReadBook.book?.let { book ->
                 return book.createBookMark().apply {
@@ -980,9 +985,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         val startPage = relativePage(selectStart.relativePagePos)
         val endPage = relativePage(selectEnd.relativePagePos)
         if (startPage.chapterIndex != endPage.chapterIndex) return null
-        val startLine = startPage.getLine(selectStart.lineIndex)
-        val endLine = endPage.getLine(selectEnd.lineIndex)
+        val startLine = startPage.lines.getOrNull(selectStart.lineIndex) ?: return null
+        val endLine = endPage.lines.getOrNull(selectEnd.lineIndex) ?: return null
         if (startLine.isTitle || endLine.isTitle) return null
+        if (endLine.columns.isEmpty()) return null
         val chapter = startPage.getTextChapter()
         if (!chapter.isForBook(book)) return null
         val titleLength = chapter.layoutTitleLength.takeIf { it >= 0 } ?: return null
