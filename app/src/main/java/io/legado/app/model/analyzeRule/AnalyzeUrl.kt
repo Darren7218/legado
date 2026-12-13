@@ -1,7 +1,6 @@
 package io.legado.app.model.analyzeRule
 
 import android.annotation.SuppressLint
-import android.util.Base64
 import androidx.annotation.Keep
 import androidx.media3.common.MediaItem
 import cn.hutool.core.codec.PercentCodec
@@ -688,7 +687,7 @@ class AnalyzeUrl(
         val dataUriFindResult = AppPattern.dataUriRegex.find(urlNoQuery)
         if (dataUriFindResult != null) {
             val dataUriBase64 = dataUriFindResult.groupValues[1]
-            val byteArray = Base64.decode(dataUriBase64, Base64.DEFAULT)
+            val byteArray = java.util.Base64.getMimeDecoder().decode(dataUriBase64)
             return byteArray
         }
         return null

@@ -1,6 +1,5 @@
 package io.legado.app.model.webBook
 
-import android.text.TextUtils
 import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
@@ -171,7 +170,7 @@ object BookInfo {
             } else {
                 Debug.log(
                     bookSource.bookSourceUrl,
-                    "└" + TextUtils.join("，\n", book.downloadUrls!!)
+                    "└" + book.downloadUrls!!.joinToString("，\n")
                 )
             }
         }

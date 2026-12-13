@@ -38,6 +38,8 @@ import kotlinx.coroutines.currentCoroutineContext
  */
 object BookContent {
 
+    internal var adaptSpecialStyleProvider: () -> Boolean = { AppConfig.adaptSpecialStyle }
+
     @Throws(Exception::class)
     suspend fun analyzeContent(
         bookSource: BookSource,
@@ -250,7 +252,7 @@ object BookContent {
         var content = analyzeRule.getString(contentRule.content, unescape = false)
         if (!book.isAudio && !book.isVideo) { //音频和视频获取的是链接，不需要html格式化
             val useHtmlMap = mutableMapOf<String, String>()
-            if (AppConfig.adaptSpecialStyle) {
+            if (adaptSpecialStyleProvider()) {
                 content = AppPattern.useHtmlRegex.replace(content) { matchResult ->
                     val placeholder = "{usehtml_${useHtmlMap.size}}"
                     useHtmlMap[placeholder] = matchResult.value

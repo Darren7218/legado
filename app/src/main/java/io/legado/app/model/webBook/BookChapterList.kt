@@ -1,6 +1,5 @@
 package io.legado.app.model.webBook
 
-import android.text.TextUtils
 import com.script.ScriptBindings
 import com.script.rhino.RhinoScriptEngine
 import io.legado.app.R
@@ -8,6 +7,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.exception.TocEmptyException
@@ -35,6 +35,12 @@ import kotlinx.coroutines.ensureActive
  * 获取目录
  */
 object BookChapterList {
+
+    internal var tocCountWordsProvider: () -> Boolean = { AppConfig.tocCountWords }
+    internal var titleReplaceRulesProvider: (Book) -> List<ReplaceRule> = {
+        ContentProcessor.get(it).getTitleReplaceRules()
+    }
+    internal var chineseConvertProvider: () -> Boolean = { true }
 
     suspend fun analyzeChapterList(
         bookSource: BookSource,
@@ -180,12 +186,14 @@ object BookChapterList {
     }
 
     suspend fun updateBookTocInfo(book: Book, list: ArrayList<BookChapter>) {
-        val replaceRules = ContentProcessor.get(book).getTitleReplaceRules()
+        val replaceRules = titleReplaceRulesProvider(book)
         val replaceBook = book.toReplaceBook()
+        val chineseConvert = chineseConvertProvider()
         book.durChapterTitle = list.getOrElse(book.durChapterIndex) { list.last() }
             .getDisplayTitle(
                 replaceRules,
                 book.getUseReplaceRule(),
+                chineseConvert = chineseConvert,
                 replaceBook = replaceBook
             )
         if (book.totalChapterNum < list.size) {
@@ -199,6 +207,7 @@ object BookChapterList {
                 .getDisplayTitle(
                     replaceRules,
                     book.getUseReplaceRule(),
+                    chineseConvert = chineseConvert,
                     replaceBook = replaceBook
                 )
         currentCoroutineContext().ensureActive()
@@ -240,7 +249,7 @@ object BookChapterList {
             }
             Debug.log(
                 bookSource.bookSourceUrl,
-                "└" + TextUtils.join("，\n", nextUrlList),
+                "└" + nextUrlList.joinToString("，\n"),
                 log
             )
         }
@@ -253,7 +262,7 @@ object BookChapterList {
             val payRule = analyzeRule.splitSourceRule(tocRule.isPay)
             val upTimeRule = analyzeRule.splitSourceRule(tocRule.updateTime)
             val isVolumeRule = analyzeRule.splitSourceRule(tocRule.isVolume)
-            val tocCountWords = AppConfig.tocCountWords
+            val tocCountWords = tocCountWordsProvider()
             elements.forEachIndexed { index, item ->
                 currentCoroutineContext().ensureActive()
                 analyzeRule.setContent(item)
@@ -327,7 +336,7 @@ object BookChapterList {
     }
 
     private fun upChapterInfo(list: ArrayList<BookChapter>, book: Book) {
-        if (!AppConfig.tocCountWords) {
+        if (!tocCountWordsProvider()) {
             return
         }
         val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)

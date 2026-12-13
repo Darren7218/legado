@@ -187,7 +187,7 @@ internal fun resolveEpubCacheFile(epubDir: File, originName: String, bookUrl: St
 
 @Suppress("unused", "ConstPropertyName")
 object BookHelp {
-    private val downloadDir: File = appCtx.externalFiles
+    private val downloadDir: File by lazy { appCtx.externalFiles }
     private const val cacheFolderName = "book_cache"
     private const val cacheImageFolderName = "images"
     private const val cacheEpubFolderName = "epub"
@@ -203,7 +203,7 @@ object BookHelp {
         }
     private val contentSaveFence = ContentSaveFence()
 
-    val cachePath = FileUtils.getPath(downloadDir, cacheFolderName)
+    val cachePath: String by lazy { FileUtils.getPath(downloadDir, cacheFolderName) }
 
     fun clearCache() {
         FileUtils.delete(

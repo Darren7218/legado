@@ -1,6 +1,5 @@
 package io.legado.app.model.analyzeRule
 
-import android.text.TextUtils
 import androidx.annotation.Keep
 import com.google.gson.internal.LinkedTreeMap
 import com.script.CompiledScript
@@ -306,7 +305,7 @@ class AnalyzeRule(
     }
 
     fun getString(ruleStr: String?, unescape: Boolean): String {
-        if (TextUtils.isEmpty(ruleStr)) return ""
+        if (ruleStr.isNullOrEmpty()) return ""
         val ruleList = splitSourceRuleCacheString(ruleStr)
         return getString(ruleList, unescape = unescape)
     }
@@ -385,7 +384,7 @@ class AnalyzeRule(
      * 获取Element
      */
     fun getElement(ruleStr: String): Any? {
-        if (TextUtils.isEmpty(ruleStr)) return null
+        if (ruleStr.isNullOrEmpty()) return null
         var result: Any? = null
         val content = this.content
         val ruleList = splitSourceRule(ruleStr, true)

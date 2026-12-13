@@ -79,7 +79,7 @@ object Debug {
         state: Int = 1
     ) {
         if (BuildConfig.DEBUG) {
-            Log.d("sourceDebug", msg)
+            runCatching { Log.d("sourceDebug", msg) }
         }
         //调试信息始终要执行
         callback?.let {
