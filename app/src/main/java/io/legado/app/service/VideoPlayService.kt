@@ -211,12 +211,10 @@ class VideoPlayService : BaseService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val startResult = super.onStartCommand(intent, flags, startId)
         if (startResult == START_NOT_STICKY) return startResult
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (!Settings.canDrawOverlays(this)) {
-                checkFloatPermission()
-                stopSelf()
-                return START_NOT_STICKY
-            }
+        if (!Settings.canDrawOverlays(this)) {
+            checkFloatPermission()
+            stopSelf()
+            return START_NOT_STICKY
         }
         if (intent == null) {
             stopSelfResult(startId)

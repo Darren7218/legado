@@ -665,13 +665,17 @@ class ReadMenu @JvmOverloads constructor(
 
     private fun updateTitleAdditionLayout() = binding.run {
         val chapterNameOnly = AppConfig.showReadTitleChapterNameOnly
-        val scaledDensity = resources.displayMetrics.scaledDensity
+        val titleBumpPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            2f,
+            resources.displayMetrics
+        )
         val hasChapterUrl = !tvChapterUrl.text.isNullOrBlank()
         tvChapterName.gravity = Gravity.CENTER_VERTICAL
         tvChapterUrl.gravity = Gravity.CENTER_VERTICAL
         tvChapterName.setTextSize(
             TypedValue.COMPLEX_UNIT_PX,
-            chapterNameTextSize + if (chapterNameOnly) 2f * scaledDensity else 0f
+            chapterNameTextSize + if (chapterNameOnly) titleBumpPx else 0f
         )
         tvChapterUrl.alpha = if (chapterNameOnly && hasChapterUrl) 0f else 1f
         if (hasChapterUrl) {

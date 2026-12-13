@@ -233,12 +233,8 @@ class BackstageWebView(
         if (view == null || !ownsWebView(view, navigationContext) || request?.isForMainFrame != true) {
             return
         }
-        val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            error?.description?.toString()?.takeIf { it.isNotBlank() }
-                ?: "WebView error ${error?.errorCode}"
-        } else {
-            "WebView error"
-        }
+        val detail = error?.description?.toString()?.takeIf { it.isNotBlank() }
+            ?: "WebView error ${error?.errorCode}"
         failRequest(NoStackTraceException(detail))
     }
 

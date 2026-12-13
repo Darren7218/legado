@@ -8,8 +8,10 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.FrameLayout
 import android.widget.ListView
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
@@ -48,7 +50,8 @@ class ChoiceEpisodeDialog(private val mContext: Context) : Dialog(
         this.onItemClickListener = onItemClickListener
         this.data = data
         val inflater = LayoutInflater.from(mContext)
-        val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, null)
+        val rootParent = (window?.decorView as? ViewGroup) ?: FrameLayout(mContext)
+        val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, rootParent, false)
         view.findViewById<TextView>(R.id.listCount).text = "选集（${data.size}）"
         listView = view.findViewById(R.id.switch_dialog_list)
         setContentView(view)

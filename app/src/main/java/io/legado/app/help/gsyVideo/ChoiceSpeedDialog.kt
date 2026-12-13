@@ -7,8 +7,10 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.FrameLayout
 import android.widget.ListView
 import io.legado.app.R
 
@@ -45,7 +47,8 @@ class ChoiceSpeedDialog(private val mContext: Context) : Dialog(
         this.onItemClickListener = onItemClickListener
         this.data = data
         val inflater = LayoutInflater.from(mContext)
-        val view: View = inflater.inflate(R.layout.switch_speed_video_dialog, null)
+        val rootParent = (window?.decorView as? ViewGroup) ?: FrameLayout(mContext)
+        val view: View = inflater.inflate(R.layout.switch_speed_video_dialog, rootParent, false)
         listView = view.findViewById(R.id.switch_dialog_list)
         setContentView(view)
         adapter = SwitchVideoAdapter(mContext, data) { item -> item.toString() + "X" }

@@ -39,6 +39,7 @@ internal fun directionalContentSearchText(
 }
 
 /** Holds at most 96 context characters, never a chapter in IntentData or a result list. */
+@ConsistentCopyVisibility
 data class ContentSearchAnchor internal constructor(
     val chapterIndex: Int,
     val inTitle: Boolean,

@@ -975,7 +975,6 @@ class BookSourceEditActivity :
         viewModel.bookSource?.setVariable(variable)
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onUndoClicked() {
         val editText = window.decorView.findFocus()
         if (editText is EditText) {
@@ -983,7 +982,6 @@ class BookSourceEditActivity :
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onRedoClicked() {
         val editText = window.decorView.findFocus()
         if (editText is EditText) {

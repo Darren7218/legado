@@ -929,7 +929,12 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     @RequiresApi(Build.VERSION_CODES.P)
     private class SelectionMagnifierApi28(view: ReadView) {
-        private val magnifier = Magnifier(view)
+        private val magnifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Magnifier.Builder(view).build()
+        } else {
+            @Suppress("DEPRECATION")
+            Magnifier(view)
+        }
 
         fun show(x: Float, y: Float) = magnifier.show(x, y)
 

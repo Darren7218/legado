@@ -116,7 +116,7 @@ class MangaMenu @JvmOverloads constructor(
         /**
          * 确保视图不被导航栏遮挡
          */
-        bottomMenu.applyNavigationBarPadding()
+        bottomMenu.applyNavigationBarPadding(withInitialPadding = true)
     }
 
     private fun upBrightnessVwPos() {

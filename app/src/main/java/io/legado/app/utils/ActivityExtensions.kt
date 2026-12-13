@@ -97,19 +97,20 @@ fun Activity.setStatusBarColorAuto(
     fullScreen: Boolean
 ) {
     val isLightBar = ColorUtils.isColorLight(color)
-    if (fullScreen) {
-        if (isTransparent) {
-            window.statusBarColor = Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        if (fullScreen) {
+            if (isTransparent) {
+                window.statusBarColor = Color.TRANSPARENT
+            } else {
+                window.statusBarColor = getCompatColor(R.color.status_bar_bag)
+            }
         } else {
-            window.statusBarColor = getCompatColor(R.color.status_bar_bag)
+            window.statusBarColor = color
         }
-    } else {
-        window.statusBarColor = color
     }
     setLightStatusBar(isLightBar)
 }
 
-@SuppressLint("ObsoleteSdkInt")
 fun Activity.setLightStatusBar(isLightBar: Boolean) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         window.insetsController?.let {
@@ -125,17 +126,16 @@ fun Activity.setLightStatusBar(isLightBar: Boolean) {
                 )
             }
         }
-    }
-    @Suppress("DEPRECATION")
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+    } else {
+        @Suppress("DEPRECATION")
         val decorView = window.decorView
+        @Suppress("DEPRECATION")
         val systemUiVisibility = decorView.systemUiVisibility
-        if (isLightBar) {
-            decorView.systemUiVisibility =
-                systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        @Suppress("DEPRECATION")
+        decorView.systemUiVisibility = if (isLightBar) {
+            systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         } else {
-            decorView.systemUiVisibility =
-                systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
         }
     }
 }
@@ -146,7 +146,9 @@ fun Activity.setLightStatusBar(isLightBar: Boolean) {
 @Suppress("DEPRECATION")
 fun Activity.setNavigationBarColorAuto(@ColorInt color: Int) {
     val isLightBor = ColorUtils.isColorLight(color)
-    window.navigationBarColor = color
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        window.navigationBarColor = color
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         window.isNavigationBarContrastEnforced = false
     }
@@ -164,9 +166,7 @@ fun Activity.setNavigationBarColorAuto(@ColorInt color: Int) {
                 )
             }
         }
-    }
-    @Suppress("DEPRECATION")
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val decorView = window.decorView
         var systemUiVisibility = decorView.systemUiVisibility
         systemUiVisibility = if (isLightBor) {

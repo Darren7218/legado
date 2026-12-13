@@ -64,19 +64,6 @@ android {
         versionCode = versionCodeValue
         versionName version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        // Keep app translations while dropping unused transitive dependency locales.
-        resourceConfigurations += [
-                'en',
-                'es-rES',
-                'ja-rJP',
-                'pt-rBR',
-                'vi',
-                'zh',
-                // AndroidX stores Simplified Chinese switch labels under zh-rCN.
-                'zh-rCN',
-                'zh-rHK',
-                'zh-rTW'
-        ]
 
         if (armOnly) {
             ndk {
@@ -119,8 +106,7 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'cronet-proguard-rules.pro'
         }
     }
-    //noinspection GrDeprecatedAPIUsage
-    flavorDimensions = ['mode']
+    flavorDimensions += ['mode']
     productFlavors {
         app {
             dimension "mode"
@@ -157,7 +143,8 @@ android {
                 'src/**',
                 // kotlin-reflect and its builtins loaders are not part of the release runtime.
                 'kotlin/*.kotlin_builtins',
-                'kotlin/**/*.kotlin_builtins'
+                'kotlin/**/*.kotlin_builtins',
+                'DebugProbesKt.bin'
         ])
         jniLibs {
             // These dependencies already ship stripped; skip redundant strip attempts.
@@ -176,6 +163,21 @@ android {
     sourceSets {
         // Adds exported schema location as test app assets.
         androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
+    }
+    androidResources {
+        // Keep app translations while dropping unused transitive dependency locales.
+        localeFilters += [
+                'en',
+                'es-rES',
+                'ja-rJP',
+                'pt-rBR',
+                'vi',
+                'zh',
+                // AndroidX stores Simplified Chinese switch labels under zh-rCN.
+                'zh-rCN',
+                'zh-rHK',
+                'zh-rTW'
+        ]
     }
     lint {
         checkDependencies = true

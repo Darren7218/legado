@@ -139,9 +139,7 @@ object WebViewPool {
             clearFocus() //清除焦点
             isNestedScrollingEnabled = false
             setOnLongClickListener(null)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                setOnScrollChangeListener(null)
-            }
+            setOnScrollChangeListener(null)
             setDownloadListener(null)
             outlineProvider = null
             clipToOutline = false

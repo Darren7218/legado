@@ -55,7 +55,7 @@
         android:paddingHorizontal="4dp"
         android:singleLine="true"
         android:text="@string/js_source_badge"
-        android:textSize="10sp"
+        android:textSize="11sp"
         android:textStyle="bold"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/cb_book_source"

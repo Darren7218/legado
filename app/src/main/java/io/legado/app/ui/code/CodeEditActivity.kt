@@ -1022,7 +1022,6 @@ class CodeEditActivity :
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onUndoClicked() {
         if (useSafeEditor) {
             if (
@@ -1037,7 +1036,6 @@ class CodeEditActivity :
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.M)
     override fun onRedoClicked() {
         if (useSafeEditor) {
             if (

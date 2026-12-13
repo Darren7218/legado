@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
 import android.view.MenuItem
@@ -120,6 +121,7 @@ class ReaderMenuConfigDialog : BaseDialogFragment(R.layout.dialog_recycler_view)
             binding.checkBox.isChecked = item.primary
         }
 
+        @SuppressLint("ClickableViewAccessibility")
         override fun registerListener(
             holder: ItemViewHolder,
             binding: ItemReaderMenuConfigBinding
@@ -129,9 +131,11 @@ class ReaderMenuConfigDialog : BaseDialogFragment(R.layout.dialog_recycler_view)
                 setPrimary(position, isChecked, persistNow = true)
             }
             binding.root.setOnClickListener { binding.checkBox.performClick() }
-            binding.ivDrag.setOnTouchListener { _, event ->
+            binding.ivDrag.setOnTouchListener { v, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     itemTouchHelper.startDrag(holder)
+                } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    v.performClick()
                 }
                 true
             }

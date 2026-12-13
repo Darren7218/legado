@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -275,6 +276,7 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
         loadDetailPage(paragraphNum, 1, append = false)
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupHeightDrag() {
         binding.dragHandle.setOnClickListener {
             val windowHeight = requireContext().windowManager.windowSize.heightPixels

@@ -164,11 +164,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true && checking) {
                     checking = false
-                    val detail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        error?.description?.toString()?.takeIf { it.isNotBlank() }
-                    } else {
-                        null
-                    }
+                    val detail = error?.description?.toString()?.takeIf { it.isNotBlank() }
                     if (isAdded && view != null) {
                         binding.titleBar.snackbar(detail ?: getString(R.string.error))
                     }

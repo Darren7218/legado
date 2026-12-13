@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PorterDuff
 import android.os.Bundle
@@ -109,6 +110,8 @@ class DetailSeekBar @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    // Touch listener only tracks press state for repeat-on-hold and returns false; View keeps its normal click dispatch.
+    @SuppressLint("ClickableViewAccessibility")
     private fun bindAdjustButton(button: View, delta: Int) {
         fun adjust() {
             binding.seekBar.progressAdd(delta)
