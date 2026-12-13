@@ -428,7 +428,8 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                             }
                             apply(tv)
                         }
-                        val chars = kind.chars?.filterNotNull() ?: listOf("chars","is null")
+                        val chars = kind.chars?.filterNotNull()?.ifEmpty { listOf("chars", "is null") }
+                            ?: listOf("chars", "is null")
                         val infoV = infoMap[title]
                         var char = if (infoV.isNullOrEmpty()) {
                             (kind.default ?: chars[0]).also {
@@ -536,7 +537,8 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
                                 spName.text = "err"
                             }
                         }
-                        val chars = kind.chars?.filterNotNull() ?: listOf("chars","is null")
+                        val chars = kind.chars?.filterNotNull()?.ifEmpty { listOf("chars", "is null") }
+                            ?: listOf("chars", "is null")
                         val adapter = ArrayAdapter(
                             context,
                             R.layout.item_text_common,

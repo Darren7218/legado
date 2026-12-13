@@ -80,8 +80,10 @@ class HighlightGroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_v
     }
 
     private fun chooseMoveTarget(source: String) {
-        lifecycleScope.launch {
-            val values = appDb.highlightRuleDao.flowGroups().first()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val groups = appDb.highlightRuleDao.flowGroups().first()
+            if (!isAdded) return@launch
+            val values = groups
                 .filterNot { it == source }.map { MoveTarget("[$it]", it) } +
                 MoveTarget(getString(R.string.no_group), null)
             alert(title = getString(R.string.move_to_group)) {

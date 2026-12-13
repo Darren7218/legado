@@ -2,19 +2,26 @@ package io.legado.app.utils
 
 import androidx.annotation.Keep
 import io.legado.app.help.CacheManager
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 发现按钮信息
  */
 @Keep
 class InfoMap(val sourceUrl: String): MutableMap<String, String> {
-    private var actualMap: MutableMap<String, String>
+    @Volatile
+    private var actualMap: ConcurrentHashMap<String, String>
     var needSave = false
     private var saveTime = 0
 
     init {
         val cache = CacheManager.get("infoMap_${sourceUrl}")
-        actualMap = GSON.fromJsonObject<MutableMap<String, String>>(cache).getOrNull() ?: mutableMapOf()
+        val parsed = GSON.fromJsonObject<Map<String, String?>>(cache).getOrNull()
+        actualMap = ConcurrentHashMap<String, String>().apply {
+            parsed?.forEach { (k, v) ->
+                if (v != null) put(k, v)
+            }
+        }
     }
 
     /**
@@ -27,7 +34,8 @@ class InfoMap(val sourceUrl: String): MutableMap<String, String> {
     }
 
     fun saveNow() {
-        val json = GSON.toJson(actualMap)
+        val snapshot = LinkedHashMap(actualMap)
+        val json = GSON.toJson(snapshot)
         CacheManager.put("infoMap_${sourceUrl}", json, saveTime)
         needSave = false
     }
@@ -37,7 +45,7 @@ class InfoMap(val sourceUrl: String): MutableMap<String, String> {
     }
 
     fun set(value: Map<String, String>) {
-        actualMap = value.toMutableMap()
+        actualMap = ConcurrentHashMap(value)
     }
 
     override fun get(key: String) = actualMap[key]

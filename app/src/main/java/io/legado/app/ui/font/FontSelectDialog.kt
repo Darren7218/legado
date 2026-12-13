@@ -151,11 +151,11 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
                 installFontFile(input, source.name, directory, ::isValidFont)
             }
         }.onSuccess {
-            toastOnUi(R.string.success)
-            loadFonts()
+            context?.toastOnUi(R.string.success)
+            if (isAdded) loadFonts()
         }.onError {
             AppLog.put("导入字体失败\n${it.localizedMessage}", it)
-            toastOnUi(
+            context?.toastOnUi(
                 if (it is IllegalArgumentException) R.string.wrong_format
                 else R.string.error_read_file
             )
@@ -225,8 +225,8 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             adapter.setItems(it)
         }.onError {
             AppLog.put("加载字体文件失败\n${it.localizedMessage}", it)
-            toastOnUi("getFontFiles:${it.localizedMessage}")
-            loadLocalFonts()
+            context?.toastOnUi("getFontFiles:${it.localizedMessage}")
+            if (isAdded) loadLocalFonts()
         }
     }
 

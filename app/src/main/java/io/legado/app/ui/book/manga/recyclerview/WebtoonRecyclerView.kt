@@ -378,6 +378,11 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         mNestedPreScrollListener = iComicPreScroll
     }
 
+    override fun onDetachedFromWindow() {
+        detector.release()
+        super.onDetachedFromWindow()
+    }
+
     fun interface IComicPreScroll {
         fun onPreScrollListener(recyclerView: RecyclerView, dx: Int, dy: Int, position: Int)
     }

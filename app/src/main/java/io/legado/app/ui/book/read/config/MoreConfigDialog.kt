@@ -73,7 +73,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        (activity as ReadBookActivity).bottomDialog--
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
     }
 
     class ReadPreferenceFragment : PreferenceFragment(),

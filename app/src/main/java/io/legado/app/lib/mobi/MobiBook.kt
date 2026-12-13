@@ -308,9 +308,11 @@ abstract class MobiBook(
                 }
             } else {
                 var mask = tag.bitmask
-                while ((mask and 1) == 0) {
-                    mask = mask shr 1
-                    value = value shr 1
+                if (mask != 0) {
+                    while ((mask and 1) == 0) {
+                        mask = mask ushr 1
+                        value = value ushr 1
+                    }
                 }
                 ptagxs.add(Ptagx(tag.tag, tag.numValues, value, null))
             }
@@ -334,7 +336,7 @@ abstract class MobiBook(
                 }
             } else {
                 var count = 0
-                while (count < ptagx.valueBytes!!) {
+                while (count < ptagx.valueBytes!! && pos < array.size) {
                     var v = 0
                     for (a in pos..<min(pos + 4, array.size)) {
                         val byte = array[a]

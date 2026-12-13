@@ -198,12 +198,13 @@ class MobiFile(var book: Book) : AutoCloseable {
         if (chapter.isVolume && chapter.url.startsWith("skip:")) return ""
         var section = kf6Book.getSectionByHref(chapter.url) ?: return null
         val nextSectionHref = chapter.getVariable("nextUrl")
+        val nextSectionTarget = if (nextSectionHref.isNotEmpty()) nextSectionHref.substringAfter(":", "") else ""
 
         val sb = StringBuilder()
         sb.append(kf6Book.getSectionText(section))
         while (true) {
             section = section.next ?: break
-            if (section.href == nextSectionHref) {
+            if (nextSectionTarget.isNotEmpty() && section.href == nextSectionTarget) {
                 break
             }
             if (kf6Book.sectionIdMap[section.index] != null) {
@@ -229,6 +230,7 @@ class MobiFile(var book: Book) : AutoCloseable {
         if (chapter.isVolume && chapter.url.startsWith("skip:")) return ""
         var section = kf8Book.getSectionByHref(chapter.url) ?: return null
         val nextSectionHref = chapter.getVariable("nextUrl")
+        val nextSectionTarget = if (nextSectionHref.isNotEmpty()) nextSectionHref.substringAfter(":", "") else ""
         val nextPos = kf8Book.parsePosURI(nextSectionHref)
 
         val sb = StringBuilder()
@@ -241,7 +243,7 @@ class MobiFile(var book: Book) : AutoCloseable {
             if (!section.linear) {
                 continue
             }
-            if (section.href == nextSectionHref) {
+            if (nextSectionTarget.isNotEmpty() && section.href == nextSectionTarget) {
                 break
             }
             if (kf8Book.sectionIdMap[section.index] != null) {

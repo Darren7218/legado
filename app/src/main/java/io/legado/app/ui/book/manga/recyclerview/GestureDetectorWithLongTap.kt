@@ -24,12 +24,24 @@ open class GestureDetectorWithLongTap(
     private var lastDownEvent: MotionEvent? = null
 
 
-    private val longTapFn = Runnable { listener.onLongTapConfirmed(lastDownEvent!!) }
+    private val longTapFn = Runnable {
+        lastDownEvent?.let { listener.onLongTapConfirmed(it) }
+    }
+
+    private fun recycleLastDownEvent() {
+        lastDownEvent?.recycle()
+        lastDownEvent = null
+    }
+
+    fun release() {
+        handler.removeCallbacks(longTapFn)
+        recycleLastDownEvent()
+    }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                lastDownEvent?.recycle()
+                recycleLastDownEvent()
                 lastDownEvent = MotionEvent.obtain(ev)
 
                 if (ev.downTime - lastUp > doubleTapTime) {
@@ -48,9 +60,15 @@ open class GestureDetectorWithLongTap(
             MotionEvent.ACTION_UP -> {
                 lastUp = ev.eventTime
                 handler.removeCallbacks(longTapFn)
+                recycleLastDownEvent()
             }
 
-            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+            MotionEvent.ACTION_CANCEL -> {
+                handler.removeCallbacks(longTapFn)
+                recycleLastDownEvent()
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
                 handler.removeCallbacks(longTapFn)
             }
         }

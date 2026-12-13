@@ -142,11 +142,13 @@ internal class RefCountedMutexLock {
         val entry = entries.compute(key) { _, existing ->
             (existing ?: Entry()).apply { refs++ }
         }!!
-        entry.mutex.lock()
+        var locked = false
         return try {
+            entry.mutex.lock()
+            locked = true
             block()
         } finally {
-            entry.mutex.unlock()
+            if (locked) entry.mutex.unlock()
             entries.computeIfPresent(key) { _, existing ->
                 existing.refs--
                 if (existing.refs <= 0) null else existing

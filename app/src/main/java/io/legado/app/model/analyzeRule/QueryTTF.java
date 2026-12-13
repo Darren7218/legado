@@ -720,7 +720,12 @@ public class QueryTTF {
                                 glyphId = (unicode + idDelta) & 0xFFFF;
                             } else {
                                 int gIndex = (idRangeOffset / 2) + unicode - unicodeInclusive + segmentIndex - segCount;
-                                if (gIndex < glyphIdArrayLength) glyphId = f.glyphIdArray[gIndex] + idDelta;
+                                if (gIndex >= 0 && gIndex < glyphIdArrayLength) {
+                                    int rawGlyphId = f.glyphIdArray[gIndex];
+                                    if (rawGlyphId != 0) {
+                                        glyphId = (rawGlyphId + idDelta) & 0xFFFF;
+                                    }
+                                }
                             }
                             if (glyphId == 0) continue; // 排除轮廓索引为0的Unicode
                             unicodeToGlyphId.put(unicode, glyphId);
@@ -911,6 +916,7 @@ public class QueryTTF {
      * @return 轮廓数据
      */
     public String getGlyfById(int glyfId) {
+        if (glyfId < 0 || glyfId >= glyfArray.length) return null;
         var glyph = glyfArray[glyfId];
         if (glyph == null) return null;    // 过滤不存在的字体轮廓
         String glyphString;
@@ -981,7 +987,7 @@ public class QueryTTF {
         for (var item : unicodeToGlyphId.entrySet()) {
             int key = item.getKey();
             int val = item.getValue();
-            if (val >= glyfArrayLength) continue;
+            if (val < 0 || val >= glyfArrayLength) continue;
             String glyfString = getGlyfById(val);
             unicodeToGlyph.put(key, glyfString);
             if (glyfString == null) continue;   // null 不能用作hashmap的key

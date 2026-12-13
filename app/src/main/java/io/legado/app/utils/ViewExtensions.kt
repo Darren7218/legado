@@ -162,11 +162,18 @@ fun View.visible(visible: Boolean) {
 
 fun View.screenshot(bitmap: Bitmap? = null, canvas: Canvas? = null): Bitmap? {
     return if (width > 0 && height > 0) {
-        val screenshot = if (bitmap != null && bitmap.width == width && bitmap.height == height) {
+        val screenshot = if (
+            bitmap != null &&
+            !bitmap.isRecycled &&
+            bitmap.width == width &&
+            bitmap.height == height
+        ) {
             bitmap.eraseColor(Color.TRANSPARENT)
             bitmap
         } else {
-            bitmap?.recycle()
+            if (bitmap != null && !bitmap.isRecycled) {
+                bitmap.recycle()
+            }
             createBitmap(width, height)
         }
         val c = canvas ?: Canvas()

@@ -157,8 +157,9 @@ class UrlJsoupAndCoroutineCoverageTest {
         ) {
             lazyRan.incrementAndGet()
         }.onSuccess {
-            latch5.countDown()
+            assertEquals(1, lazyRan.get())
         }
+        lazyJob.invokeOnCompletion { latch5.countDown() }
         lazyJob.start()
         assertTrue(latch5.await(5, TimeUnit.SECONDS))
         assertEquals(1, lazyRan.get())

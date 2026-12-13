@@ -708,7 +708,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 val intent = Intent(Intent.ACTION_VIEW).apply {
                     setDataAndType(url.toUri(), "video/*")
                 }
-                startActivity(intent)
+                runCatching {
+                    startActivity(intent)
+                }.onFailure {
+                    toastOnUi(it.localizedMessage ?: "无法打开外部播放器")
+                }
             }
             R.id.menu_edit_source -> VideoPlay.source?.let {s  ->
                 when (s) {

@@ -101,12 +101,12 @@ class KF8Book(
 
     fun getTextByHref(href: String, nextHref: String): String {
         val pos = parsePosURI(href) ?: return ""
-        val nextPos = parsePosURI(nextHref) ?: return ""
+        val nextPos = parsePosURI(nextHref)
         val index = getIndexByFID(pos.fid)
         if (index !in sections.indices) return ""
-        val nextIndex = getIndexByFID(nextPos.fid)
+        val nextIndex = nextPos?.let { getIndexByFID(it.fid) } ?: -1
         val startFid = pos.fid
-        val endFid = if (index == nextIndex) nextPos.fid else Int.MAX_VALUE
+        val endFid = if (nextPos != null && index == nextIndex) nextPos.fid else Int.MAX_VALUE
         val section = sections[index]
         val skel = section.skeleton
         val droppedFrags = section.frags.filter { it.index < startFid }
@@ -116,7 +116,7 @@ class KF8Book(
         val length = skel.length + frags.sumOf { it.length }
         val raw = getRaw(skel.offset, section.length)
         val lastFragDroppedLength =
-            if (index == nextIndex) (frags.last().length - nextPos.offset).coerceAtLeast(0) else 0
+            if (nextPos != null && index == nextIndex) (frags.last().length - nextPos.offset).coerceAtLeast(0) else 0
         val targetSize = length - pos.offset - lastFragDroppedLength
         if (targetSize < 0) return ""
         val skeleton = ByteArray(targetSize)

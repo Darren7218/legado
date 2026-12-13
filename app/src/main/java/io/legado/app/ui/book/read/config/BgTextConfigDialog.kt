@@ -61,6 +61,7 @@ import io.legado.app.utils.find
 import io.legado.app.utils.getFile
 import io.legado.app.utils.inputStream
 import io.legado.app.utils.longToast
+import io.legado.app.utils.longToastOnUi
 import io.legado.app.utils.openInputStream
 import io.legado.app.utils.openOutputStream
 import io.legado.app.utils.outputStream
@@ -144,7 +145,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
         ReadBookConfig.save()
-        (activity as ReadBookActivity).bottomDialog--
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
     }
 
     private fun initView() = binding.run {
@@ -648,11 +649,11 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
                 }
             }
         }.onSuccess {
-            toastOnUi("导出成功, 文件名为 $exportFileName")
+            context?.toastOnUi("导出成功, 文件名为 $exportFileName")
         }.onError {
             it.printOnDebug()
             AppLog.put("导出失败:${it.localizedMessage}", it)
-            longToast("导出失败:${it.localizedMessage}")
+            context?.longToastOnUi("导出失败:${it.localizedMessage}")
         }
     }
 
@@ -691,7 +692,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
                 importConfig(it)
             }
         }.onError {
-            longToast(it.stackTraceStr)
+            context?.longToastOnUi(it.stackTraceStr)
         }
     }
 
@@ -700,7 +701,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             importConfig(uri.readBytes(requireContext()))
         }.onError {
             it.printOnDebug()
-            longToast("导入失败:${it.localizedMessage}")
+            context?.longToastOnUi("导入失败:${it.localizedMessage}")
         }
     }
 
@@ -709,12 +710,12 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             ReadBookConfig.import(byteArray)
         }.onSuccess {
             ReadBookConfig.durConfig = it
-            initData()
+            if (isAdded && view != null) initData()
             postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
-            toastOnUi("导入成功")
+            context?.toastOnUi("导入成功")
         }.onError {
             it.printOnDebug()
-            longToast("导入失败:${it.localizedMessage}")
+            context?.longToastOnUi("导入失败:${it.localizedMessage}")
         }
     }
 

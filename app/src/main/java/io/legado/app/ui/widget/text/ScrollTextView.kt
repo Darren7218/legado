@@ -45,7 +45,10 @@ class ScrollTextView(context: Context, attrs: AttributeSet?) :
     val scrollStateSettling = 2
 
     private val mViewFling: ViewFling by lazy { ViewFling() }
-    private val velocityTracker: VelocityTracker by lazy { VelocityTracker.obtain() }
+    private var velocityTracker: VelocityTracker? = null
+
+    private fun obtainVelocityTracker(): VelocityTracker =
+        velocityTracker ?: VelocityTracker.obtain().also { velocityTracker = it }
     private var mScrollState = scrollStateIdle
     private var mLastTouchY: Int = 0
     private var mTouchSlop: Int = 0
@@ -138,7 +141,8 @@ class ScrollTextView(context: Context, attrs: AttributeSet?) :
         if (lineCount > maxLines) {
             gestureDetector.onTouchEvent(event)
         }
-        velocityTracker.addMovement(event)
+        val tracker = obtainVelocityTracker()
+        tracker.addMovement(event)
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 setScrollState(scrollStateIdle)
@@ -167,8 +171,8 @@ class ScrollTextView(context: Context, attrs: AttributeSet?) :
                 }
             }
             MotionEvent.ACTION_UP -> {
-                velocityTracker.computeCurrentVelocity(1000, mMaxFlingVelocity.toFloat())
-                val yVelocity = velocityTracker.yVelocity
+                tracker.computeCurrentVelocity(1000, mMaxFlingVelocity.toFloat())
+                val yVelocity = tracker.yVelocity
                 if (abs(yVelocity) > mMinFlingVelocity) {
                     mViewFling.fling(-yVelocity.toInt())
                 } else {
@@ -221,7 +225,14 @@ class ScrollTextView(context: Context, attrs: AttributeSet?) :
     }
 
     private fun resetTouch() {
-        velocityTracker.clear()
+        velocityTracker?.clear()
+    }
+
+    override fun onDetachedFromWindow() {
+        mViewFling.stop()
+        velocityTracker?.let { runCatching { it.recycle() } }
+        velocityTracker = null
+        super.onDetachedFromWindow()
     }
 
     private fun setScrollState(state: Int) {

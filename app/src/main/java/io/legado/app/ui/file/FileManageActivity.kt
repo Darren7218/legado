@@ -138,7 +138,9 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
 
         override fun registerListener(holder: ItemViewHolder, binding: ItemPathPickerBinding) {
             binding.root.setOnClickListener {
-                viewModel.subDocs = viewModel.subDocs.subList(0, holder.layoutPosition)
+                val pos = holder.bindingAdapterPosition
+                if (pos !in 0..viewModel.subDocs.size) return@setOnClickListener
+                viewModel.subDocs = ArrayList(viewModel.subDocs.subList(0, pos))
                 setItems(viewModel.subDocs)
                 viewModel.upFiles(viewModel.subDocs.lastOrNull())
             }

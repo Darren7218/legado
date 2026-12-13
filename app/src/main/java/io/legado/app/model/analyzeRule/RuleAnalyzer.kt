@@ -322,8 +322,9 @@ class RuleAnalyzer(data: String, code: Boolean = false) {
                     startX = pos //记录下次规则起点
                     continue //获取内容成功，继续选择下个内嵌规则
                 }
+            } else {
+                pos += inner.length //拉出字段不平衡，inner只是个普通字串，跳到此inner后继续匹配
             }
-            pos += inner.length //拉出字段不平衡，inner只是个普通字串，跳到此inner后继续匹配
         }
 
         return if (startX == 0) "" else st.apply {

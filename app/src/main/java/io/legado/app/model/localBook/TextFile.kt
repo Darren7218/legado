@@ -200,7 +200,7 @@ class TextFile(private var book: Book) {
                 if (bytesRead > 0 && end == bufferSize) {
                     for (i in totalBytes - 1 downTo 0) {
                         if (buffer[i] == blank) {
-                            end = i
+                            end = i + 1
                             break
                         }
                     }
@@ -225,15 +225,10 @@ class TextFile(private var book: Book) {
                     val titleLength = matcher.group().toByteArray(charset).size.toLong()
                     val chapterEndOffset = blockByteOffset + chapterLength
                     val lastStart = toc.lastOrNull()?.start ?: curOffset
+                    val lastChapter = toc.lastOrNull()
+                    val lastTitle = lastChapter?.title
                     if (book.getSplitLongChapter() && chapterEndOffset - lastStart > maxLengthWithToc) {
                         //章节字数太多进行拆分
-                        val lastTitle = toc.lastOrNull()?.let {
-                            it.end = it.start
-                            it.isVolume = true
-                            lastVolumeTitle.value = it.title
-                            it.tag = null
-                            it.title
-                        }
                         val title = replacement(
                             matcher.group(),
                             jsStr,
@@ -244,6 +239,12 @@ class TextFile(private var book: Book) {
                             seekPos += chapterContentLength + matcher.group().length
                             blockByteOffset += chapterLength + titleLength
                             continue
+                        }
+                        lastChapter?.let {
+                            it.end = it.start
+                            it.isVolume = true
+                            lastVolumeTitle.value = it.title
+                            it.tag = null
                         }
                         val (chapters, wordCount) = analyze(lastStart, chapterEndOffset)
                         lastTitle?.let {
@@ -382,7 +383,7 @@ class TextFile(private var book: Book) {
                     it.end = curOffset
                     it.wordCount = StringUtils.wordCountFormat(lastChapterWordCount)
                 }
-                if (bytesRead <= 0 && bufferStart == 0) break
+                if (bytesRead < 0 && bufferStart == 0) break
             }
             toc.lastOrNull()?.let { chapter ->
                 //章节字数太多进行拆分

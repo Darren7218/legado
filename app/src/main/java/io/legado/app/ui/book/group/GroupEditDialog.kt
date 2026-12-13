@@ -145,7 +145,7 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
                         val atGroupLimit = withContext(IO) {
                             bookGroup == null && !appDb.bookGroupDao.canAddGroup
                         }
-                        if (!isAdded || view == null) return@launch
+                        if (!isAdded || this@GroupEditDialog.view == null) return@launch
                         btnOk.isEnabled = true
                         if (atGroupLimit) {
                             toastOnUi("分组已达上限(63个)")

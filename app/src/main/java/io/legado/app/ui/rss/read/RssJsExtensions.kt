@@ -178,7 +178,9 @@ open class RssJsExtensions(
                                 }
 
                                 it.startsWith("<js>") -> runScriptWithContext {
-                                    toSource.evalJS(it.substring(4, it.lastIndexOf("<"))).toString()
+                                    val end = it.lastIndexOf("<")
+                                    val script = if (end >= 4) it.substring(4, end) else it.substring(4)
+                                    toSource.evalJS(script).toString()
                                 }
 
                                 else -> it

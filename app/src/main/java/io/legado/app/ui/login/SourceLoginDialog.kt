@@ -148,7 +148,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                             }
                             Type.toggle -> {
                                 val char = default ?: run{
-                                    val chars = rowUi.chars?.filterNotNull() ?: listOf("chars is null")
+                                    val chars = rowUi.chars?.filterNotNull()?.ifEmpty { listOf("chars is null") }
+                        ?: listOf("chars is null")
                                     chars.getOrNull(0) ?: ""
                                 }
                                 newLoginInfo[rowUi.name] = char
@@ -160,7 +161,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                     }
 
                     is LinearLayout -> {
-                        val chars = rowUi.chars?.filterNotNull() ?: listOf("chars","is null")
+                        val chars = rowUi.chars?.filterNotNull()?.ifEmpty { listOf("chars", "is null") }
+                        ?: listOf("chars", "is null")
                         val index = chars.indexOf(default)
                         newLoginInfo[rowUi.name] = default ?: run{
                             chars.getOrNull(0) ?: ""
@@ -194,7 +196,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
 
                             Type.toggle -> {
                                 val char = value ?: run{
-                                    val chars = rowUi.chars?.filterNotNull() ?: listOf("chars is null")
+                                    val chars = rowUi.chars?.filterNotNull()?.ifEmpty { listOf("chars is null") }
+                        ?: listOf("chars is null")
                                     chars.getOrNull(0) ?: ""
                                 }
                                 loginInfo[rowUi.name] = char
@@ -449,7 +452,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                             it.spName.text = "err"
                         }
                     }
-                    val chars = rowUi.chars?.filterNotNull() ?: listOf("chars","is null")
+                    val chars = rowUi.chars?.filterNotNull()?.ifEmpty { listOf("chars", "is null") }
+                        ?: listOf("chars", "is null")
                     val adapter = ArrayAdapter(
                         requireContext(),
                         R.layout.item_text_common,
@@ -575,7 +579,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
                         apply(it.root)
                     }
                     it.root.id = index + 1000
-                    val chars = rowUi.chars?.filterNotNull() ?: listOf("chars is null")
+                    val chars = rowUi.chars?.filterNotNull()?.ifEmpty { listOf("chars is null") }
+                        ?: listOf("chars is null")
                     val infoV = loginInfo[name]
                     var char = if (infoV.isNullOrEmpty()) {
                         hasChange = true

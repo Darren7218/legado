@@ -520,6 +520,8 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
                 source = source,
             )
         }.onSuccess(Main) { result ->
+            isLoading = false
+            if (!isAdded || view == null) return@onSuccess
             if (!append) {
                 binding.rotateLoading.gone()
             }
@@ -537,28 +539,25 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
                 hasMore = false
                 binding.tvMsg.text = getString(R.string.content_empty)
                 binding.tvMsg.visible()
-                isLoading = false
                 return@onSuccess
             }
             if (items.isEmpty()) {
                 hasMore = false
-                isLoading = false
                 return@onSuccess
             }
             val mergedCount = mergeDetailItems(items)
             if (mergedCount == 0 && append) {
                 hasMore = false
-                isLoading = false
                 return@onSuccess
             }
             currentPage = page
             renderUiItems()
-            isLoading = false
         }.onError {
             isLoading = false
+            if (!isAdded || view == null) return@onError
             if (!append) {
                 binding.rotateLoading.gone()
-                binding.tvMsg.text = it.localizedMessage ?: getString(R.string.content_empty)
+                binding.tvMsg.text = it.localizedMessage ?: context?.getString(R.string.content_empty)
                 binding.tvMsg.visible()
             }
         }.start()
@@ -643,6 +642,7 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
             )
         }.onSuccess(Main) { result ->
             replyLoadingParentKeys.remove(parentKey)
+            if (!isAdded || view == null) return@onSuccess
             if (result == null) {
                 context?.toastOnUi(R.string.review_rule_missing)
                 renderUiItems()
@@ -671,7 +671,10 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
             renderUiItems()
         }.onError {
             replyLoadingParentKeys.remove(parentKey)
-            context?.toastOnUi(it.localizedMessage ?: getString(R.string.load_over_time))
+            context?.let { ctx ->
+                ctx.toastOnUi(it.localizedMessage ?: ctx.getString(R.string.load_over_time))
+            }
+            if (!isAdded || view == null) return@onError
             renderUiItems()
         }.start()
     }

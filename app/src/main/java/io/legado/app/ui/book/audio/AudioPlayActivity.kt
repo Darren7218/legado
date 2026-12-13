@@ -90,7 +90,8 @@ class AudioPlayActivity :
 
     override val binding by viewBinding(ActivityAudioPlayBinding::inflate)
     override val viewModel by viewModels<AudioPlayViewModel>()
-    private val speedControlPopup by lazy { SliderPopup(this, SPEED) }
+    private val speedControlPopupLazy = lazy { SliderPopup(this, SPEED) }
+    private val speedControlPopup by speedControlPopupLazy
     private var adjustProgress = false
     private var playMode = AudioPlay.PlayMode.LIST_END_STOP
     private val lyricViewX by lazy { binding.lyricViewX }
@@ -556,6 +557,9 @@ class AudioPlayActivity :
     }
 
     override fun onDestroy() {
+        if (speedControlPopupLazy.isInitialized() && speedControlPopup.isShowing) {
+            speedControlPopup.dismiss()
+        }
         super.onDestroy()
         if (AudioPlay.status != Status.PLAY) {
             AudioPlay.stop()
