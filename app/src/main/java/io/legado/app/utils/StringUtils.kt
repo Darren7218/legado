@@ -1,13 +1,12 @@
 package io.legado.app.utils
 
 import android.annotation.SuppressLint
-import android.text.TextUtils.isEmpty
-import android.util.Base64
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Calendar
 import java.util.Locale
 import java.util.regex.Matcher
@@ -272,7 +271,7 @@ object StringUtils {
      * 移除字符串首尾空字符的高效方法(利用ASCII值判断,包括全角空格)
      */
     fun trim(s: String): String {
-        if (isEmpty(s)) return ""
+        if (s.isNullOrEmpty()) return ""
         var start = 0
         val len = s.length
         var end = len - 1
@@ -322,19 +321,10 @@ object StringUtils {
                 return@runCatching str
             }
             val out = ByteArrayOutputStream()
-            var gzip: GZIPOutputStream? = null
-            return@runCatching try {
-                gzip = GZIPOutputStream(out)
+            GZIPOutputStream(out).use { gzip ->
                 gzip.write(str.toByteArray())
-                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            } finally {
-                gzip?.runCatching {
-                    close()
-                }
-                out.runCatching {
-                    close()
-                }
             }
+            Base64.getEncoder().encodeToString(out.toByteArray())
         }
     }
 
@@ -344,24 +334,10 @@ object StringUtils {
     @Throws(IOException::class)
     fun unCompress(str: String): Result<String> {
         return kotlin.runCatching {
-            val outputStream = ByteArrayOutputStream()
-            var inputStream: ByteArrayInputStream? = null
-            var ginZip: GZIPInputStream? = null
-            return@runCatching try {
-                val compressed = Base64.decode(str, Base64.NO_WRAP)
-                inputStream = ByteArrayInputStream(compressed)
-                ginZip = GZIPInputStream(inputStream)
-                ginZip.copyTo(outputStream)
-                outputStream.toString()
-            } finally {
-                ginZip?.runCatching {
-                    close()
-                }
-                inputStream?.runCatching {
-                    close()
-                }
-                outputStream.runCatching {
-                    close()
+            val compressed = Base64.getMimeDecoder().decode(str)
+            ByteArrayInputStream(compressed).use { inputStream ->
+                GZIPInputStream(inputStream).use { ginZip ->
+                    String(ginZip.readBytes())
                 }
             }
         }

@@ -16,7 +16,10 @@ import java.nio.charset.Charset
 class MobiReader {
 
     fun readMobi(pfd: ParcelFileDescriptor): MobiBook {
-        val pdbFile = PDBFile(pfd)
+        return readMobi(PDBFile(pfd))
+    }
+
+    fun readMobi(pdbFile: PDBFile): MobiBook {
         val record0 = pdbFile.getRecordData(0)
 
         var mobiEntryHeaders = readMobiEntryHeaders(record0)

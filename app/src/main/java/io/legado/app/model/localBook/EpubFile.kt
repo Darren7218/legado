@@ -3,7 +3,6 @@ package io.legado.app.model.localBook
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.ParcelFileDescriptor
-import android.text.TextUtils
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -491,7 +490,7 @@ class EpubFile(var book: Book) : AutoCloseable {
                 while (i < size) {
                     val resource = spineReferences[i].resource
                     var title = resource.title.orEmpty()
-                    if (TextUtils.isEmpty(title)) {
+                    if (title.isEmpty()) {
                         try {
                             val doc =
                                 Jsoup.parse(String(resource.data, mCharset))
@@ -559,7 +558,7 @@ class EpubFile(var book: Book) : AutoCloseable {
             if (firstHref.substringBeforeLast("#") == content.href) break
             val chapter = BookChapter()
             var title = content.title
-            if (TextUtils.isEmpty(title)) {
+            if (title.isNullOrEmpty()) {
                 val resourceData = epubBook?.resources?.getByHref(content.href)?.data ?: content.data
                 val elements = resourceData?.let {
                     Jsoup.parse(String(it, mCharset)).getElementsByTag("title")

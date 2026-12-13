@@ -1,7 +1,6 @@
 package io.legado.app.help.gsyVideo
 
 import android.graphics.Color
-import android.text.TextUtils
 import master.flame.danmaku.danmaku.model.AlphaValue
 import master.flame.danmaku.danmaku.model.BaseDanmaku
 import master.flame.danmaku.danmaku.model.Duration
@@ -150,7 +149,7 @@ class BiliDanmukuParser : BaseDanmakuParser() {
                         e.printStackTrace()
                     }
 
-                    if (textArr == null || textArr.size < 5 || TextUtils.isEmpty(textArr[4])) {
+                    if (textArr == null || textArr.size < 5 || textArr[4].isNullOrEmpty()) {
                         item = null
                         return
                     }
@@ -216,7 +215,7 @@ class BiliDanmukuParser : BaseDanmakuParser() {
 
                     if (textArr.size >= 12) {
                         // 是否有描边
-                        if (!TextUtils.isEmpty(textArr[11]) && TRUE_STRING == textArr[11]) {
+                        if (!textArr[11].isNullOrEmpty() && TRUE_STRING == textArr[11]) {
                             item!!.textShadowColor = Color.TRANSPARENT
                         }
                     }
