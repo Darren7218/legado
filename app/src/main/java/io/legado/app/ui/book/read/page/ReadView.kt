@@ -137,7 +137,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     var pageFactory: TextPageFactory = TextPageFactory(this)
     var pageDelegate: PageDelegate? = null
         private set(value) {
-            field?.onDestroy()
+            field?.destroy()
             field = null
             field = value
             upContent()
@@ -922,7 +922,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
         removeCallbacks(longPressRunnable)
         dismissTextMagnifier()
         autoPager.onDestroy()
-        pageDelegate?.onDestroy()
         pageDelegate = null
         curPage.cancelSelect()
         invalidateTextPage()

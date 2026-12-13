@@ -107,7 +107,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
 
     override fun onDestroy() {
         super.onDestroy()
-        mVelocity.recycle()
+        runCatching { mVelocity.recycle() }
     }
 
     override fun abortAnim() {

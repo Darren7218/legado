@@ -15,6 +15,8 @@ import kotlin.math.abs
 
 abstract class PageDelegate(protected val readView: ReadView) {
 
+    private var destroyed = false
+
     protected val context: Context = readView.context
 
     //起始点
@@ -204,7 +206,13 @@ abstract class PageDelegate(protected val readView: ReadView) {
         }
     }
 
-    open fun onDestroy() {
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        onDestroy()
+    }
+
+    protected open fun onDestroy() {
         // run on destroy
     }
 
