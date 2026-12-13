@@ -426,7 +426,7 @@ class ExportBookService : BaseService() {
         fileDoc.find(filename)?.delete()
 
         val bookDoc = fileDoc.createFileIfNotExist(filename)
-        val charset = Charset.forName(AppConfig.exportCharset)
+        val charset = runCatching { Charset.forName(AppConfig.exportCharset) }.getOrDefault(Charsets.UTF_8)
         bookDoc.openOutputStream().getOrThrow().bufferedWriter(charset).use { bw ->
             getAllContents(book) { text, srcList ->
                 bw.write(text)
@@ -1137,7 +1137,7 @@ class ExportBookService : BaseService() {
                         val img = LazyResource(fp, href, originalHref)
                         resources.add(img)
                     }
-                    text1 = text1.replace(src, "../${href}")
+                    text1 = text1.replace(it, "../${href}")
                 }
             }
             data.append(text1).append("\n")

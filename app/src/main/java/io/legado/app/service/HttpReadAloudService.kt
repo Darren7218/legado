@@ -824,13 +824,24 @@ class HttpReadAloudService : BaseReadAloudService(),
                 )
                 val checkJs = httpTts.loginCheckJs
                 val response = kotlin.runCatching {
-                    analyzeUrl.getResponseAwait().let {
+                    val rawResponse = analyzeUrl.getResponseAwait()
+                    var handedOffRaw = false
+                    try {
                         currentCoroutineContext().ensureActive()
                         ensureSessionActive(sessionId)
-                        if (!checkJs.isNullOrBlank()) {
-                            analyzeUrl.evalJS(checkJs, it) as Response
+                        val result = if (!checkJs.isNullOrBlank()) {
+                            analyzeUrl.evalJS(checkJs, rawResponse) as Response
                         } else {
-                            it
+                            rawResponse
+                        }
+                        if (result !== rawResponse) {
+                            runCatching { rawResponse.close() }
+                        }
+                        handedOffRaw = true
+                        result
+                    } finally {
+                        if (!handedOffRaw) {
+                            runCatching { rawResponse.close() }
                         }
                     }
                 }.getOrElse { throwable ->
@@ -838,14 +849,24 @@ class HttpReadAloudService : BaseReadAloudService(),
                     ensureSessionActive(sessionId)
                     if (!checkJs.isNullOrBlank()) {
                         val errResponse = analyzeUrl.getErrResponse(throwable)
+                        var handedOffErr = false
                         try {
-                            (analyzeUrl.evalJS(checkJs, errResponse) as Response).also {
-                                if (it.code == 500) {
-                                    throw throwable
-                                }
+                            val evaluated = analyzeUrl.evalJS(checkJs, errResponse) as Response
+                            if (evaluated !== errResponse) {
+                                runCatching { errResponse.close() }
                             }
+                            if (evaluated.code == 500) {
+                                runCatching { evaluated.close() }
+                                throw throwable
+                            }
+                            handedOffErr = true
+                            evaluated
                         } catch (_: Throwable) {
                             throw throwable
+                        } finally {
+                            if (!handedOffErr) {
+                                runCatching { errResponse.close() }
+                            }
                         }
                     } else {
                         throw throwable

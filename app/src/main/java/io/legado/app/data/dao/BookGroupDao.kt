@@ -25,7 +25,7 @@ interface BookGroupDao {
 
     @get:Query(
         """
-        with const as (SELECT sum(groupId) sumGroupId FROM book_groups where groupId > 0)
+        with const as (SELECT coalesce(sum(groupId), 0) sumGroupId FROM book_groups where groupId > 0)
         SELECT book_groups.* FROM book_groups join const 
         where show > 0 
         and (
@@ -61,10 +61,10 @@ interface BookGroupDao {
     @Query("SELECT * FROM book_groups where groupId >= 0 ORDER BY `order`")
     fun flowSelect(): Flow<List<BookGroup>>
 
-    @get:Query("SELECT sum(groupId) FROM book_groups where groupId >= 0")
+    @get:Query("SELECT coalesce(sum(groupId), 0) FROM book_groups where groupId >= 0")
     val idsSum: Long
 
-    @get:Query("SELECT MAX(`order`) FROM book_groups where groupId >= 0")
+    @get:Query("SELECT coalesce(MAX(`order`), 0) FROM book_groups where groupId >= 0")
     val maxOrder: Int
 
     @get:Query("SELECT * FROM book_groups ORDER BY `order`")

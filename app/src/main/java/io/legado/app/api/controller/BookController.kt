@@ -109,7 +109,14 @@ object BookController {
                 .override(84, 112)
                 .centerCrop()
                 .submit()
-            returnData.setData(ftBitmap.get(3, TimeUnit.SECONDS))
+            val bitmap = try {
+                val loaded = ftBitmap.get(3, TimeUnit.SECONDS)
+                loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                    ?: throw IllegalStateException("Bitmap copy failed")
+            } finally {
+                Glide.with(appCtx).clear(ftBitmap)
+            }
+            returnData.setData(bitmap)
         } catch (e: Exception) {
             try {
                 returnData.setData(getDefaultCoverBitmap())
@@ -121,13 +128,19 @@ object BookController {
 
     private fun getDefaultCoverBitmap(): Bitmap = synchronized(defaultCoverCache) {
         defaultCoverCache.getOrPut(BookCover.defaultDrawable) {
-            Glide.with(appCtx)
+            val target = Glide.with(appCtx)
                 .asBitmap()
                 .load(BookCover.defaultDrawable.toBitmap())
                 .override(84, 112)
                 .centerCrop()
                 .submit()
-                .get()
+            try {
+                val loaded = target.get()
+                loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                    ?: throw IllegalStateException("Bitmap copy failed")
+            } finally {
+                Glide.with(appCtx).clear(target)
+            }
         }
     }
 

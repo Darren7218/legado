@@ -65,8 +65,13 @@ object BookSourceCheckController {
         if (changed) return ReturnData().setErrorMsg("书源尚未保存或设备版本已变更，请先保存或重新拉取")
         val session = Debug.tryStartCheckSession()
             ?: return ReturnData().setErrorMsg("书源调试通道占用中，请稍后重试")
-        request.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let { CheckSource.keyword = it }
-        CheckSource.start(appCtx, parts, session)
+        try {
+            request.keyword?.trim()?.takeIf { it.isNotEmpty() }?.let { CheckSource.keyword = it }
+            CheckSource.start(appCtx, parts, session)
+        } catch (e: Exception) {
+            Debug.finishChecking(session)
+            return ReturnData().setErrorMsg(e.localizedMessage ?: "启动书源检验失败")
+        }
         return ReturnData().setData(mapOf(
             "sessionToken" to "$processToken:$session",
             "sourceRevisions" to parts.associate { it.bookSourceUrl to it.sourceRevision },

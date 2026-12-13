@@ -594,7 +594,7 @@ object LocalBook {
                         ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
                 }
                 withParserCacheInvalidated(doc.uri, fileName) {
-                    val oStream = appCtx.contentResolver.openOutputStream(doc.uri)
+                    val oStream = appCtx.contentResolver.openOutputStream(doc.uri, "wt")
                         ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
                     oStream.use { out ->
                         it.copyTo(out)

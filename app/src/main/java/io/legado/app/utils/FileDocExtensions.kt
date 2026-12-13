@@ -388,7 +388,7 @@ fun DocumentFile.openInputStream(): InputStream? {
 
 @Throws(Exception::class)
 fun DocumentFile.openOutputStream(): OutputStream? {
-    return appCtx.contentResolver.openOutputStream(uri)
+    return appCtx.contentResolver.openOutputStream(uri, "wt")
 }
 
 @Throws(Exception::class)

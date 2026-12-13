@@ -17,6 +17,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,12 +38,16 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     override fun onOpen() {
         launch(IO) {
             delay(AUTH_TIMEOUT_MILLIS)
-            if (!requestReceived.get() && isOpen) {
-                close(
-                    NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                    "认证超时",
-                    false
-                )
+            withContext(sendDispatcher) {
+                runCatching {
+                    if (!requestReceived.get() && isOpen) {
+                        close(
+                            NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                            "认证超时",
+                            false
+                        )
+                    }
+                }
             }
         }
     }
@@ -52,8 +57,10 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
             try {
                 while (requestReceived.get() && isOpen) {
                     delay(30_000)
-                    if (isOpen) {
-                        ping("ping".toByteArray())
+                    withContext(sendDispatcher) {
+                        if (isOpen) {
+                            ping("ping".toByteArray())
+                        }
                     }
                 }
             } catch (e: CancellationException) {

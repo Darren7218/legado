@@ -296,7 +296,7 @@ fun Uri.outputStream(context: Context): Result<OutputStream> {
             if (isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openOutputStream(uri)!!
+                return@runCatching context.contentResolver.openOutputStream(uri, "wt")!!
             } else {
                 val path = RealPathUtil.getPath(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")

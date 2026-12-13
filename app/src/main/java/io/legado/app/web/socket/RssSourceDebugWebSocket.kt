@@ -30,12 +30,16 @@ class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     override fun onOpen() {
         launch(IO) {
             delay(AUTH_TIMEOUT_MILLIS)
-            if (!requestReceived.get() && isOpen) {
-                close(
-                    NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                    "认证超时",
-                    false
-                )
+            withContext(sendDispatcher) {
+                runCatching {
+                    if (!requestReceived.get() && isOpen) {
+                        close(
+                            NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                            "认证超时",
+                            false
+                        )
+                    }
+                }
             }
         }
     }
@@ -45,8 +49,10 @@ class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
             kotlin.runCatching {
                 while (requestReceived.get() && isOpen) {
                     delay(30_000)
-                    if (isOpen) {
-                        ping("ping".toByteArray())
+                    withContext(sendDispatcher) {
+                        if (isOpen) {
+                            ping("ping".toByteArray())
+                        }
                     }
                 }
             }.onFailure {

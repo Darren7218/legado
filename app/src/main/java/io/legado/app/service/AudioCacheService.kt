@@ -74,13 +74,19 @@ class AudioCacheService : BaseService() {
     )
 
     private val queueLock = Any()
+    private val notificationLock = Any()
     private val taskQueue = ArrayDeque<CacheTask>()
     private var workerJob: Job? = null
     private var latestStartId = 0
+    @Volatile
     private var bookName = ""
+    @Volatile
     private var currentBookUrl = ""
+    @Volatile
     private var doneCount = 0
+    @Volatile
     private var totalCount = 0
+    @Volatile
     private var failCount = 0
 
     private val notificationBuilder by lazy {
@@ -123,7 +129,8 @@ class AudioCacheService : BaseService() {
     }
 
     override fun startForegroundNotification() {
-        startForeground(NotificationId.AudioCacheService, buildNotification().build())
+        val notification = synchronized(notificationLock) { buildNotification().build() }
+        startForeground(NotificationId.AudioCacheService, notification)
     }
 
     private fun enqueue(intent: Intent, startId: Int) {
@@ -272,7 +279,8 @@ class AudioCacheService : BaseService() {
     }
 
     private fun updateNotification() {
-        notificationManager.notify(NotificationId.AudioCacheService, buildNotification().build())
+        val notification = synchronized(notificationLock) { buildNotification().build() }
+        notificationManager.notify(NotificationId.AudioCacheService, notification)
     }
 
     private fun buildNotification(): NotificationCompat.Builder {
