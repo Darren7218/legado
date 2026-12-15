@@ -36,7 +36,7 @@ import kotlin.math.min
 
 class SearchModel(private val scope: CoroutineScope, private val callBack: CallBack) {
     val threadCount = AppConfig.threadCount
-    private var searchPool: ExecutorCoroutineDispatcher? = null
+    private var searchPool: kotlinx.coroutines.CoroutineDispatcher? = null
     private var mSearchId = 0L
     private var searchPage = 1
     private var searchKey: String = ""
@@ -49,9 +49,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
 
 
     private fun initSearchPool() {
-        searchPool?.close()
-        searchPool = Executors
-            .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
+        searchPool = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(min(threadCount, AppConst.MAX_THREAD).coerceAtLeast(1))
     }
 
     fun search(searchId: Long, key: String) {
@@ -174,7 +172,6 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         synchronized(pageOwner) {
             activeProgress.getAndSet(null)?.cancel()
             pageOwner.cancel()?.cancel()
-            searchPool?.close()
             searchPool = null
             mSearchId = 0L
         }

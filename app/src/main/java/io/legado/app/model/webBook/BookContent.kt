@@ -80,7 +80,7 @@ object BookContent {
             val visitedUrls = hashSetOf(normalizePaginationUrl(baseUrl, redirectUrl))
             var currentRedirectUrl = redirectUrl
             var nextUrl = contentData.second[0]
-            while (nextUrl.isNotEmpty()) {
+            while (nextUrl.isNotEmpty() && visitedUrls.size < 100) {
                 val normalizedNext = normalizePaginationUrl(currentRedirectUrl, nextUrl)
                 if (!visitedUrls.add(normalizedNext)) break
                 if (!mNextChapterUrl.isNullOrEmpty()
@@ -89,6 +89,7 @@ object BookContent {
                 currentCoroutineContext().ensureActive()
                 val analyzeUrl = AnalyzeUrl(
                     mUrl = nextUrl,
+                    baseUrl = currentRedirectUrl,
                     source = bookSource,
                     ruleData = book,
                     coroutineContext = currentCoroutineContext()

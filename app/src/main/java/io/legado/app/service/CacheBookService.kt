@@ -69,7 +69,7 @@ class CacheBookService : BaseService() {
     @Volatile
     private var downloadJob: Job? = null
     private var notificationContent = appCtx.getString(R.string.service_starting)
-    private var mutex = Mutex()
+    private val tocLocks = io.legado.app.help.book.RefCountedMutexLock()
     private val notificationBuilder by lazy {
         val builder = NotificationCompat.Builder(this, AppConst.channelIdDownload)
             .setSmallIcon(R.drawable.ic_download)
@@ -132,20 +132,22 @@ class CacheBookService : BaseService() {
             val book = cacheBook.book
             if (chapterCount == 0) {
                 cacheBook.setLoading()
-                mutex.withLock {
+                val tocReady = tocLocks.withLock(bookUrl) {
                     if (appDb.bookChapterDao.getChapterCount(bookUrl) == 0) {
                         val name = book.name
                         if (book.tocUrl.isEmpty()) {
                             kotlin.runCatching {
                                 WebBook.getBookInfoAwait(cacheBook.bookSource, book)
                             }.onFailure {
+                                if (it is kotlinx.coroutines.CancellationException) throw it
                                 lifecycleScope.launch(Main) { removeDownload(bookUrl) }
                                 val msg = "《$name》目录为空且加载详情页失败\n${it.localizedMessage}"
                                 AppLog.put(msg, it, true)
-                                return@execute
+                                return@withLock false
                             }
                         }
                         WebBook.getChapterListAwait(cacheBook.bookSource, book).onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
                             if (book.totalChapterNum > 0) {
                                 book.totalChapterNum = 0
                                 appDb.bookDao.updatePreservingReadConfig(book)
@@ -153,13 +155,15 @@ class CacheBookService : BaseService() {
                             lifecycleScope.launch(Main) { removeDownload(bookUrl) }
                             val msg = "《$name》目录为空且加载目录失败\n${it.localizedMessage}"
                             AppLog.put(msg, it, true)
-                            return@execute
+                            return@withLock false
                         }.getOrNull()?.let { toc ->
                             appDb.bookChapterDao.insert(*toc.toTypedArray())
                         }
                         appDb.bookDao.updatePreservingReadConfig(book)
                     }
+                    true
                 }
+                if (!tocReady) return@execute
             }
             val range = resolveCacheChapterRange(start, end, book.lastChapterIndex)
             if (range == null) {

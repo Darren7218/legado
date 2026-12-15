@@ -22,8 +22,8 @@ import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-private val proxyClientCache: ConcurrentHashMap<ProxyConfig, OkHttpClient> by lazy {
-    ConcurrentHashMap()
+private val proxyClientCache: androidx.collection.LruCache<ProxyConfig, OkHttpClient> by lazy {
+    androidx.collection.LruCache(16)
 }
 
 val cookieJar by lazy {
@@ -98,11 +98,9 @@ val okHttpClient: OkHttpClient by lazy {
             }
             networkResponse
         }
-    if (AppConfig.addressCache.isNotEmpty()) {
-        builder.dns { hostname ->
-            val cachedAddress = AppConfig.addressCache[hostname]
-            cachedAddress ?: Dns.SYSTEM.lookup(hostname)
-        }
+    builder.dns { hostname ->
+        val cachedAddress = AppConfig.addressCache[hostname]
+        cachedAddress ?: Dns.SYSTEM.lookup(hostname)
     }
     builder.addInterceptor(HttpLogInterceptor())
     // The shared client outlives settings changes; the interceptor reads the current switch.
@@ -152,7 +150,9 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
         return okHttpClient
     }
     val proxyConfig = parseProxyConfig(proxy)
-    proxyClientCache[proxyConfig]?.let {
+    synchronized(proxyClientCache) {
+        proxyClientCache[proxyConfig]
+    }?.let {
         return it
     }
     val builder = okHttpClient.newBuilder()
@@ -193,7 +193,11 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
             }
         }
     val proxyClient = builder.build()
-    return proxyClientCache.putIfAbsent(proxyConfig, proxyClient) ?: proxyClient
+    return synchronized(proxyClientCache) {
+        proxyClientCache[proxyConfig] ?: proxyClient.also {
+            proxyClientCache.put(proxyConfig, it)
+        }
+    }
 }
 
 private fun okhttp3.Response.consecutiveProxyChallengeCount(): Int {

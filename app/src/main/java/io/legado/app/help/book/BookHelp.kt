@@ -535,13 +535,14 @@ object BookHelp {
         fileName: String,
         content: String,
     ) {
-        //保存文本
-        FileUtils.createFileIfNotExist(
+        //保存文本（原子替换避免崩溃导致截断文件）
+        val targetFile = FileUtils.createFileIfNotExist(
             downloadDir,
             cacheFolderName,
             folderName,
             fileName,
-        ).writeText(content)
+        )
+        writeFileAtomically(targetFile, content.toByteArray(Charsets.UTF_8))
         // A fresh download or a manual edit replaces the reversed cache.
         File(downloadDir.getFile(cacheFolderName, folderName, fileName).path + ".reversed").delete()
         if (book.isOnLineTxt && AppConfig.tocCountWords) {
@@ -620,9 +621,29 @@ object BookHelp {
         )
     }
 
-    @Synchronized
     fun writeImage(book: Book, src: String, bytes: ByteArray) {
-        getImage(book, src).createFileIfNotExist().writeBytes(bytes)
+        val targetFile = getImage(book, src).createFileIfNotExist()
+        writeFileAtomically(targetFile, bytes)
+    }
+
+    private fun writeFileAtomically(targetFile: File, bytes: ByteArray) {
+        val parent = targetFile.parentFile
+        if (parent != null && (parent.exists() || parent.mkdirs())) {
+            val tmpFile = File(parent, "${targetFile.name}.${System.nanoTime()}.tmp")
+            try {
+                tmpFile.writeBytes(bytes)
+                if (tmpFile.renameTo(targetFile)) {
+                    return
+                }
+                targetFile.writeBytes(bytes)
+            } finally {
+                if (tmpFile.exists()) {
+                    tmpFile.delete()
+                }
+            }
+        } else {
+            targetFile.writeBytes(bytes)
+        }
     }
 
     internal suspend fun fetchImage(bookSource: BookSource?, book: Book, src: String): ByteArray? {

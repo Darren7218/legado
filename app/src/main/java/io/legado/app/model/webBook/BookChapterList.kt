@@ -81,13 +81,14 @@ object BookChapterList {
                 )
                 var currentRedirectUrl = redirectUrl
                 var nextUrl = chapterData.second[0]
-                while (nextUrl.isNotEmpty()) {
+                while (nextUrl.isNotEmpty() && visitedUrls.size < 500) {
                     val normalizedNext =
                         NetworkUtils.getAbsoluteURL(currentRedirectUrl, nextUrl).ifBlank { nextUrl }
                     if (!visitedUrls.add(normalizedNext)) break
                     currentCoroutineContext().ensureActive()
                     val analyzeUrl = AnalyzeUrl(
                         mUrl = nextUrl,
+                        baseUrl = currentRedirectUrl,
                         source = bookSource,
                         ruleData = book,
                         coroutineContext = currentCoroutineContext()

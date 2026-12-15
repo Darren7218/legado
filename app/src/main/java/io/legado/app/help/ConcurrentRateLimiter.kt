@@ -33,7 +33,9 @@ class ConcurrentRateLimiter(source: BaseSource?) {
             concurrentRecordMap.remove(key)
         }
 
-        internal fun pruneExpiredRecords(now: Long = System.currentTimeMillis()) {
+        internal fun monotonicNowMs(): Long = System.nanoTime() / 1_000_000L
+
+        internal fun pruneExpiredRecords(now: Long = monotonicNowMs()) {
             val iterator = concurrentRecordMap.entries.iterator()
             while (iterator.hasNext()) {
                 val (entryKey, record) = iterator.next()
@@ -54,7 +56,7 @@ class ConcurrentRateLimiter(source: BaseSource?) {
             concurrentRecordMap.compute(key) { _, record ->
                 if (record == null) {
                     ConcurrentRecord(
-                        System.currentTimeMillis(),
+                        monotonicNowMs(),
                         accessLimit,
                         interval,
                         0,
@@ -79,20 +81,21 @@ class ConcurrentRateLimiter(source: BaseSource?) {
     private fun fetchStart(): ConcurrentRecord? {
         val (accessLimit, interval) = parseConcurrentRate(concurrentRate) ?: return null
         val key = key ?: return null
+        val nowMs = monotonicNowMs()
         if (concurrentRecordMap.size > 256) {
-            pruneExpiredRecords(System.currentTimeMillis())
+            pruneExpiredRecords(nowMs)
         }
         var isNewRecord = false
         val fetchRecord = concurrentRecordMap.computeIfAbsent(key) {
             isNewRecord = true
-            ConcurrentRecord(System.currentTimeMillis(), accessLimit, interval, 1)
+            ConcurrentRecord(nowMs, accessLimit, interval, 1)
         }
         if (isNewRecord) return fetchRecord
         val waitTime: Long = synchronized(fetchRecord) {
             //并发控制为 次数/毫秒 , 非并发实际为1/毫秒
             val nextTime = fetchRecord.time + fetchRecord.interval.toLong()
-            val nowTime = System.currentTimeMillis()
-            if (nowTime >= nextTime) {
+            val nowTime = monotonicNowMs()
+            if (nowTime >= nextTime || nowTime < fetchRecord.time) {
                 //已经过了限制时间,重置开始时间
                 fetchRecord.time = nowTime
                 fetchRecord.frequency = 1
@@ -102,7 +105,7 @@ class ConcurrentRateLimiter(source: BaseSource?) {
                 fetchRecord.frequency ++
                 return@synchronized 0
             } else {
-                return@synchronized nextTime - nowTime
+                return@synchronized (nextTime - nowTime).coerceAtMost(fetchRecord.interval.toLong())
             }
         }
         if (waitTime > 0) {

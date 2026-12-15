@@ -22,10 +22,11 @@ import java.util.concurrent.ConcurrentHashMap
 object CookieStore : CookieManagerInterface {
 
     internal val cachedCookieDomains = ConcurrentHashMap.newKeySet<String>()
-    private val domainLocks = ConcurrentHashMap<String, Any>()
+    private val domainLocks = Array(64) { Any() }
 
     internal inline fun <T> withDomainLock(domain: String, block: () -> T): T {
-        return synchronized(domainLocks.computeIfAbsent(domain) { Any() }, block)
+        val stripe = (domain.hashCode() and Int.MAX_VALUE) % domainLocks.size
+        return synchronized(domainLocks[stripe], block)
     }
 
     internal fun clearMemoryCookies() {
@@ -51,10 +52,12 @@ object CookieStore : CookieManagerInterface {
 
     private fun saveCookie(url: String, cookie: String?) {
         val domain = NetworkUtils.getSubDomain(url)
-        val cookieValue = cookie ?: ""
-        appDb.cookieDao.insert(Cookie(domain, cookieValue))
-        cachedCookieDomains.add(domain)
-        CacheManager.putMemory("${domain}_cookie", cookieValue)
+        withDomainLock(domain) {
+            val cookieValue = cookie ?: ""
+            appDb.cookieDao.insert(Cookie(domain, cookieValue))
+            cachedCookieDomains.add(domain)
+            CacheManager.putMemory("${domain}_cookie", cookieValue)
+        }
     }
 
     fun setWebCookie(url: String, cookie: String) {
@@ -91,7 +94,10 @@ object CookieStore : CookieManagerInterface {
         if (TextUtils.isEmpty(url) || TextUtils.isEmpty(cookie)) {
             return
         }
-        saveCookie(url, mergeCookie(url, cookie))
+        val domain = NetworkUtils.getSubDomain(url)
+        withDomainLock(domain) {
+            saveCookie(url, mergeCookie(url, cookie))
+        }
     }
 
     private fun mergeCookie(url: String, cookie: String): String {

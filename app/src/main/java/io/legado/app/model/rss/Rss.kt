@@ -107,9 +107,14 @@ object Rss {
         )
         contentList.add(contentData.first)
         if (contentData.second.size == 1) {
-            val visitedUrls = hashSetOf(firstResponse.url)
+            val visitedUrls = hashSetOf(
+                NetworkUtils.getAbsoluteURL(rssArticle.link, firstResponse.url).ifBlank { firstResponse.url }
+            )
+            var currentRedirectUrl = firstResponse.url
             var nextUrl = contentData.second.first()
-            while (nextUrl.isNotEmpty() && visitedUrls.add(nextUrl)) {
+            while (nextUrl.isNotEmpty() && visitedUrls.size < 100) {
+                nextUrl = NetworkUtils.getAbsoluteURL(currentRedirectUrl, nextUrl).ifBlank { nextUrl }
+                if (!visitedUrls.add(nextUrl)) break
                 currentCoroutineContext().ensureActive()
                 val response = getResponse(nextUrl, false)
                 contentData = analyzeContentPage(
@@ -120,6 +125,7 @@ object Rss {
                     response,
                     printLog = false,
                 )
+                currentRedirectUrl = response.url
                 contentList.add(contentData.first)
                 nextUrl = contentData.second.firstOrNull().orEmpty()
                 Debug.log(rssSource.sourceUrl, "第${contentList.size}页完成")

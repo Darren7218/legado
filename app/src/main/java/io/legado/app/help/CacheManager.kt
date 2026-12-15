@@ -18,6 +18,8 @@ private val memoryLruCache = object : LruCache<String, Any>(1024 * 1024 * 50) {
 
     override fun sizeOf(key: String, value: Any): Int = when (value) {
         is String -> value.memorySize()
+        is ByteArray -> value.size + 24
+        is Collection<*> -> (value.size * 32 + 32).coerceAtLeast(32)
         is Int, is Long, is Float, is Double, is Boolean -> 16
         else -> value.toString().memorySize()
     }

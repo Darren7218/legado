@@ -77,6 +77,15 @@ class BackstageWebView(
     private var pooledWebView: PooledWebView? = null
 
     suspend fun getStrResponse(): StrResponse = withTimeout(timeout ?: 60000L) {
+        val preloadedSource = if (!html.isNullOrEmpty() && isRule) {
+            tag?.let { key ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    appDb.bookSourceDao.getBookSource(key)
+                }
+            }
+        } else {
+            null
+        }
         suspendCancellableCoroutine { block ->
             block.invokeOnCancellation {
                 runOnUI {
@@ -101,7 +110,7 @@ class BackstageWebView(
                     delayTime = 900L
                 }
                 try {
-                    load(block.context)
+                    load(block.context, preloadedSource)
                 } catch (error: Throwable) {
                     callback?.onError(error)
                     destroy()
@@ -115,7 +124,10 @@ class BackstageWebView(
     }
 
     @Throws(AndroidRuntimeException::class)
-    private fun load(navigationContext: CoroutineContext) {
+    private fun load(
+        navigationContext: CoroutineContext,
+        preloadedSource: io.legado.app.data.entities.BookSource? = null,
+    ) {
         val requestConfig = headerMap.toWebViewRequestConfig(AppConfig.userAgent)
         val webView = createWebView(requestConfig, navigationContext)
         try {
@@ -123,14 +135,12 @@ class BackstageWebView(
                 !html.isNullOrEmpty() -> {
                     if (isRule) {
                         webView.addJavascriptInterface(WebCacheManager, nameCache)
-                        tag?.let { key ->
-                           appDb.bookSourceDao.getBookSource(key)?.let {
-                               val source = (it as BaseSource).withSourceNavigationContext(navigationContext)
-                               webView.addJavascriptInterface(source, nameSource)
-                               val webJsExtensions = WebJsExtensions(it, null, webView,
-                                   navigationContext = navigationContext)
-                               webView.addJavascriptInterface(webJsExtensions, nameJava)
-                            }
+                        preloadedSource?.let {
+                            val source = (it as BaseSource).withSourceNavigationContext(navigationContext)
+                            webView.addJavascriptInterface(source, nameSource)
+                            val webJsExtensions = WebJsExtensions(it, null, webView,
+                                navigationContext = navigationContext)
+                            webView.addJavascriptInterface(webJsExtensions, nameJava)
                         }
                     }
                     result?.let {

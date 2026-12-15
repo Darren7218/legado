@@ -54,11 +54,17 @@ suspend fun OkHttpClient.newCallResponse(
 ): Response {
     val requestBuilder = Request.Builder()
     requestBuilder.apply(builder)
-    var retriesRemaining = retry.coerceAtLeast(0)
+    val initialRequest = requestBuilder.build()
+    var retriesRemaining = if (initialRequest.body?.isOneShot() == true) {
+        0
+    } else {
+        retry.coerceIn(0, 5)
+    }
     var attempt = 0
     while (true) {
+        val request = if (attempt == 0) initialRequest else requestBuilder.build()
         val response = try {
-            newCall(requestBuilder.build()).await()
+            newCall(request).await()
         } catch (e: IOException) {
             if (retriesRemaining == 0 || !shouldRetryException(e)) {
                 throw e

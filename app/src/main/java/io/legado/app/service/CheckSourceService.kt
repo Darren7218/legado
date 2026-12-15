@@ -78,8 +78,7 @@ class CheckSourceService : BaseService() {
     )
 
     private var threadCount = normalizeServiceThreadCount(AppConfig.threadCount)
-    private var searchCoroutine =
-        Executors.newFixedThreadPool(threadCount).asCoroutineDispatcher()
+    private var searchCoroutine = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(threadCount)
     private var notificationMsg = appCtx.getString(R.string.service_starting)
     private var checkJob: Job? = null
     private var checkSessionId: Long? = null
@@ -147,7 +146,6 @@ class CheckSourceService : BaseService() {
     override fun onDestroy() {
         super.onDestroy()
         checkJob?.cancel()
-        searchCoroutine.close()
         notificationManager.cancel(NotificationId.CheckSourceService)
         serviceDestroyed = true
         finishCheckSessionIfComplete()
@@ -329,6 +327,8 @@ class CheckSourceService : BaseService() {
                     kotlin.runCatching { socket.close() }
                 }
             }
+        }.onFailure {
+            currentCoroutineContext().ensureActive()
         }.getOrDefault(false)
     }
 

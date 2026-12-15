@@ -555,7 +555,7 @@ class AnalyzeUrl(
             strResponse.putCallTime(connectionTime.toInt())
             return strResponse
         } catch (e: Exception) {
-            if (!isTest) {
+            if (e is kotlinx.coroutines.CancellationException || !isTest) {
                 throw e
             }
             val errorCode = when (e) {
@@ -700,7 +700,12 @@ class AnalyzeUrl(
         getByteArrayIfDataUri()?.let {
             return it
         }
-        return getResponseAwait().body.bytes()
+        return getResponseAwait().use { response ->
+            if (!response.isSuccessful) {
+                throw java.io.IOException("HTTP ${response.code}: ${response.message}")
+            }
+            response.body.bytes()
+        }
     }
 
     fun getByteArray(): ByteArray {

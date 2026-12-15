@@ -23,6 +23,7 @@ import io.legado.app.utils.applyPromotedProgress
 import io.legado.app.utils.openFileUri
 import io.legado.app.utils.progressPercent
 import io.legado.app.utils.servicePendingIntent
+import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -168,20 +169,21 @@ class DownloadService : BaseService() {
             toastOnUi("已在下载列表")
             return
         }
+        val safeFileName = fileName.normalizeFileName().ifBlank { "download" }
         kotlin.runCatching {
             // 指定下载地址
             val request = DownloadManager.Request(Uri.parse(url))
             // 设置通知
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
             // 设置下载文件保存的路径和文件名
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
             // 添加一个下载任务
             val downloadId = downloadManager.enqueue(request)
             downloads[downloadId] =
                 DownloadInfo(
                     downloadId,
                     url,
-                    fileName,
+                    safeFileName,
                     allocateNotificationId(url, fileName, preferredNotificationId),
                     isAppUpdate
                 )
@@ -286,26 +288,31 @@ class DownloadService : BaseService() {
     }
 
     /**
-     * 查询下载进度
+     * 查询下载进度（DownloadManager Binder IPC 在锁外执行，避免阻塞主线程）
      */
-    @Synchronized
     private fun queryState() {
-        if (downloads.isEmpty()) {
-            upStateJob?.cancel()
-            upStateJob = null
-            stopSelf()
-            return
-        }
-        val activeIds = downloads
-            .filterValues { it.state == DownloadState.ACTIVE }
-            .keys
-        if (activeIds.isEmpty()) {
-            upStateJob?.cancel()
-            upStateJob = null
-            return
+        val activeIds = synchronized(this) {
+            if (downloads.isEmpty()) {
+                upStateJob?.cancel()
+                upStateJob = null
+                stopSelf()
+                return
+            }
+            val ids = downloads
+                .filterValues { it.state == DownloadState.ACTIVE }
+                .keys
+                .toList()
+            if (ids.isEmpty()) {
+                upStateJob?.cancel()
+                upStateJob = null
+                return
+            }
+            ids
         }
         val query = DownloadManager.Query()
         query.setFilterById(*activeIds.toLongArray())
+        data class PollRow(val id: Long, val progress: Int, val max: Int, val statusCode: Int)
+        val rows = arrayListOf<PollRow>()
         val seenIds = hashSetOf<Long>()
         var queriedValidCursor = false
         downloadManager.query(query)?.use { cursor ->
@@ -329,33 +336,38 @@ class DownloadService : BaseService() {
                         .coerceIn(0L, Int.MAX_VALUE.toLong())
                         .toInt()
                     val statusCode = cursor.getInt(statusIndex)
-                    downloads[id]?.let { downloadInfo ->
-                        if (downloadInfo.state != DownloadState.ACTIVE) return@let
-                        downloadInfo.missingPollCount = 0
-                        downloadInfo.progress = progress
-                        downloadInfo.max = max
-                        when (statusCode) {
-                            DownloadManager.STATUS_SUCCESSFUL -> successDownload(id)
-                            DownloadManager.STATUS_FAILED -> failDownload(id)
-                            else -> updateActiveNotification(downloadInfo, statusCode)
-                        }
-                    }
+                    rows.add(PollRow(id, progress, max, statusCode))
                 } while (cursor.moveToNext())
             }
         }
-        if (queriedValidCursor) {
-            activeIds.filter { it !in seenIds }.forEach { missingId ->
-                val downloadInfo = downloads[missingId] ?: return@forEach
-                if (downloadInfo.state != DownloadState.ACTIVE) return@forEach
-                downloadInfo.missingPollCount++
-                if (shouldCancelMissingDownload(downloadInfo.missingPollCount)) {
-                    markDownloadCanceled(downloadInfo)
+        synchronized(this) {
+            rows.forEach { row ->
+                downloads[row.id]?.let { downloadInfo ->
+                    if (downloadInfo.state != DownloadState.ACTIVE) return@let
+                    downloadInfo.missingPollCount = 0
+                    downloadInfo.progress = row.progress
+                    downloadInfo.max = row.max
+                    when (row.statusCode) {
+                        DownloadManager.STATUS_SUCCESSFUL -> successDownload(row.id)
+                        DownloadManager.STATUS_FAILED -> failDownload(row.id)
+                        else -> updateActiveNotification(downloadInfo, row.statusCode)
+                    }
                 }
             }
-        }
-        if (downloads.values.none { it.state == DownloadState.ACTIVE }) {
-            upStateJob?.cancel()
-            upStateJob = null
+            if (queriedValidCursor) {
+                activeIds.filter { it !in seenIds }.forEach { missingId ->
+                    val downloadInfo = downloads[missingId] ?: return@forEach
+                    if (downloadInfo.state != DownloadState.ACTIVE) return@forEach
+                    downloadInfo.missingPollCount++
+                    if (shouldCancelMissingDownload(downloadInfo.missingPollCount)) {
+                        markDownloadCanceled(downloadInfo)
+                    }
+                }
+            }
+            if (downloads.values.none { it.state == DownloadState.ACTIVE }) {
+                upStateJob?.cancel()
+                upStateJob = null
+            }
         }
     }
 
