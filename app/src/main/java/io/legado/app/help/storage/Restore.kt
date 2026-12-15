@@ -14,6 +14,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.AutoTaskRule
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookHighlight
 import io.legado.app.data.entities.BookMemo
@@ -156,7 +157,13 @@ object Restore {
             try {
                 runCatchingCancellable {
                     extractBackup(context, uri)
+                    LanBackupTransfer.requireRestoreMediaSpace(
+                        context,
+                        File(Backup.backupPath),
+                        includeBackgrounds = !BackupConfig.ignoreReadConfig,
+                    )
                 }.onFailure {
+                    appCtx.toastOnUi("复制解压文件出错\n${it.localizedMessage}")
                     AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
                     return@withContext
                 }
@@ -177,22 +184,24 @@ object Restore {
         uri: Uri,
         lanTransfer: Boolean = false,
     ) = backupRestoreMutex.withLock {
-        LogUtils.d(TAG, "开始恢复备份 uri:$uri")
-        val restorePath = if (lanTransfer) {
-            File(context.cacheDir, "lan_backup/restore/${UUID.randomUUID()}").absolutePath
-        } else {
-            Backup.backupPath
-        }
-        try {
-            extractBackup(context, uri, restorePath)
-            LanBackupTransfer.requireRestoreMediaSpace(
-                context,
-                File(restorePath),
-                includeBackgrounds = !BackupConfig.ignoreReadConfig,
-            )
-            restoreUnpacked(restorePath, lanTransfer)
-        } finally {
-            FileUtils.delete(restorePath)
+        withContext(IO) {
+            LogUtils.d(TAG, "开始恢复备份 uri:$uri")
+            val restorePath = if (lanTransfer) {
+                File(context.cacheDir, "lan_backup/restore/${UUID.randomUUID()}").absolutePath
+            } else {
+                Backup.backupPath
+            }
+            try {
+                extractBackup(context, uri, restorePath)
+                LanBackupTransfer.requireRestoreMediaSpace(
+                    context,
+                    File(restorePath),
+                    includeBackgrounds = !BackupConfig.ignoreReadConfig,
+                )
+                restoreUnpacked(restorePath, lanTransfer)
+            } finally {
+                FileUtils.delete(restorePath)
+            }
         }
     }
 
@@ -271,25 +280,61 @@ object Restore {
         }
         val restoredAutoTasks = fileToListT<AutoTaskRule>(path, "autoTask.json")
         val restoredBookUrls = hashSetOf<String>()
-        fileToListT<Book>(path, "bookshelf.json")?.let {
-            it.forEach { book ->
-                if (lanTransfer) book.variable = null
-                book.upType()
-                book.normalizeLegacyPersistedCover()
-                book.customCoverUrl = book.customCoverUrl?.let { coverPath ->
-                    remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
-                }
-                book.persistedCoverUrl = book.persistedCoverUrl?.let { coverPath ->
-                    remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
-                }
+        val restoredBooks = fileToListT<Book>(path, "bookshelf.json")
+        val restoredMemos = fileToListT<BookMemo>(path, "bookMemo.json")
+        val restoredBookmarks = fileToListT<Bookmark>(path, "bookmark.json")
+        val restoredHighlights = fileToListT<BookHighlight>(path, "highlight.json")
+        val restoredHighlightRules = fileToListT<HighlightRule>(path, "highlightRule.json")
+        val restoredGroups = fileToListT<BookGroup>(path, "bookGroup.json")
+        val restoredBookSources = fileToListT<BookSource>(path, "bookSource.json")
+        val restoredRssSources = fileToListT<RssSource>(path, "rssSources.json")
+        val restoredRssStars = fileToListT<RssStar>(path, "rssStar.json")
+        val restoredReplaceRules = fileToListT<ReplaceRule>(path, "replaceRule.json")
+        val restoredSearchKeywords = fileToListT<SearchKeyword>(path, "searchHistory.json")
+        val restoredRuleSubs = fileToListT<RuleSub>(path, "sourceSub.json")
+        val restoredTxtTocRules = fileToListT<TxtTocRule>(path, "txtTocRule.json")
+        val restoredHttpTts = fileToListT<HttpTTS>(path, "httpTTS.json")
+        val restoredDictRules = fileToListT<DictRule>(path, "dictRule.json")
+        val restoredKeyboardAssists = fileToListT<KeyboardAssist>(path, "keyboardAssists.json")
+        val restoredReadRecords = fileToListT<ReadRecord>(path, "readRecord.json")
+        val restoredServers = File(path, "servers.json").takeIf {
+            !lanTransfer && it.exists()
+        }?.runCatching {
+            var json = readText()
+            if (!json.isJsonArray()) {
+                json = aes.decryptStr(json)
             }
-            it.filter { book -> book.isLocal }
-                .forEach { book ->
-                    book.coverUrl = LocalBook.getCoverPath(book)
+            GSON.fromJsonArray<Server>(json).getOrNull()
+        }?.onFailure {
+            AppLog.put("恢复服务器配置出错\n${it.localizedMessage}", it)
+        }?.getOrNull()
+        val legacyBookSourceJson = if (restoredBookSources == null) {
+            File(path, "bookSource.json").takeIf { it.exists() }?.readText()
+        } else null
+        val highlightJsonText = if (restoredHighlights != null) {
+            File(path, "highlight.json").takeIf { it.exists() }?.readText()
+        } else null
+
+        var replaceRuleInsertedIds: List<Long>? = null
+        appDb.runInTransaction {
+            restoredBooks?.let {
+                it.forEach { book ->
+                    if (lanTransfer) book.variable = null
+                    book.upType()
+                    book.normalizeLegacyPersistedCover()
+                    book.customCoverUrl = book.customCoverUrl?.let { coverPath ->
+                        remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
+                    }
+                    book.persistedCoverUrl = book.persistedCoverUrl?.let { coverPath ->
+                        remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
+                    }
                 }
-            val newBooks = arrayListOf<Book>()
-            val ignoreLocalBook = BackupConfig.ignoreLocalBook
-            appDb.runInTransaction {
+                it.filter { book -> book.isLocal }
+                    .forEach { book ->
+                        book.coverUrl = LocalBook.getCoverPath(book)
+                    }
+                val newBooks = arrayListOf<Book>()
+                val ignoreLocalBook = BackupConfig.ignoreLocalBook
                 it.forEach { book ->
                     if (ignoreLocalBook && book.isLocal) {
                         return@forEach
@@ -313,88 +358,81 @@ object Restore {
                     appDb.bookDao.insert(*newBooks.toTypedArray())
                 }
             }
-        }
-        fileToListT<BookMemo>(path, "bookMemo.json")?.let { memos ->
-            appDb.bookMemoDao.restore(memos.filter { it.bookUrl in restoredBookUrls })
-        }
-        fileToListT<Bookmark>(path, "bookmark.json")?.let {
-            appDb.bookmarkDao.insert(*it.toTypedArray())
-        }
-        fileToListT<BookHighlight>(path, "highlight.json")?.let { highlights ->
-            kotlin.runCatching {
-                applyLegacyHighlightStyles(File(path, "highlight.json").readText(), highlights)
-                applyLegacyHighlightOwners(highlights)
-                appDb.bookHighlightDao.insert(*highlights.toTypedArray())
-            }.onFailure {
-                AppLog.put("恢复高亮出错\n${it.localizedMessage}", it)
+            restoredMemos?.let { memos ->
+                appDb.bookMemoDao.restore(memos.filter { it.bookUrl in restoredBookUrls })
             }
-        }
-        fileToListT<HighlightRule>(path, "highlightRule.json")?.let { rules ->
-            kotlin.runCatching {
-                appDb.highlightRuleDao.replaceAll(rules.map(HighlightRule::normalizeForRestore))
-            }.onFailure {
-                AppLog.put("恢复高亮规则出错\n${it.localizedMessage}", it)
+            restoredBookmarks?.let {
+                appDb.bookmarkDao.insert(*it.toTypedArray())
             }
-        }
-        fileToListT<BookGroup>(path, "bookGroup.json")?.let { groups ->
-            groups.forEach { group ->
-                group.cover = group.cover?.let { coverPath ->
-                    remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
+            restoredHighlights?.let { highlights ->
+                kotlin.runCatching {
+                    highlightJsonText?.let { json -> applyLegacyHighlightStyles(json, highlights) }
+                    applyLegacyHighlightOwners(highlights)
+                    appDb.bookHighlightDao.insert(*highlights.toTypedArray())
+                }.onFailure {
+                    AppLog.put("恢复高亮出错\n${it.localizedMessage}", it)
                 }
             }
-            appDb.bookGroupDao.insert(*groups.toTypedArray())
-        }
-        fileToListT<BookSource>(path, "bookSource.json")?.let {
-            appDb.bookSourceDao.insert(*it.toTypedArray())
-        } ?: run {
-            val bookSourceFile = File(path, "bookSource.json")
-            if (bookSourceFile.exists()) {
-                val json = bookSourceFile.readText()
-                ImportOldData.importOldSource(json)
-            }
-        }
-        fileToListT<RssSource>(path, "rssSources.json")?.let {
-            appDb.rssSourceDao.insert(*it.toTypedArray())
-        }
-        fileToListT<RssStar>(path, "rssStar.json")?.let {
-            appDb.rssStarDao.insert(*it.toTypedArray())
-        }
-        fileToListT<ReplaceRule>(path, "replaceRule.json")?.let {
-            val insertedIds = appDb.replaceRuleDao.insert(*it.toTypedArray())
-            ReplacePreviewConfig.saveImportedSamples(it, insertedIds, clearMissing = true)
-        }
-        fileToListT<SearchKeyword>(path, "searchHistory.json")?.let {
-            appDb.searchKeywordDao.insert(*it.toTypedArray())
-        }
-        fileToListT<RuleSub>(path, "sourceSub.json")?.let {
-            appDb.ruleSubDao.insert(*it.toTypedArray())
-        }
-        fileToListT<TxtTocRule>(path, "txtTocRule.json")?.let {
-            appDb.txtTocRuleDao.insert(*it.toTypedArray())
-        }
-        fileToListT<HttpTTS>(path, "httpTTS.json")?.let {
-            appDb.httpTTSDao.insert(*it.toTypedArray())
-        }
-        fileToListT<DictRule>(path, "dictRule.json")?.let {
-            appDb.dictRuleDao.insert(*it.toTypedArray())
-        }
-        fileToListT<KeyboardAssist>(path, "keyboardAssists.json")?.let {
-            appDb.keyboardAssistsDao.replaceAll(it)
-        }
-        fileToListT<ReadRecord>(path, "readRecord.json")?.let {
-            val preparedRecords = it.map { readRecord ->
-                // Older backups omitted the device id; treat them as local records.
-                val normalizedRecord = if (readRecord.deviceId.isBlank()) {
-                    readRecord.copy(deviceId = androidId)
-                } else {
-                    readRecord
+            restoredHighlightRules?.let { rules ->
+                kotlin.runCatching {
+                    appDb.highlightRuleDao.replaceAll(rules.map(HighlightRule::normalizeForRestore))
+                }.onFailure {
+                    AppLog.put("恢复高亮规则出错\n${it.localizedMessage}", it)
                 }
-                normalizedRecord.copy(coverUrl = remapReadRecordCover(
-                    normalizedRecord.coverUrl?.let { remapRestoredCoverPath(it, File(path), appCtx.externalFiles) },
-                    File(path), appCtx.externalFiles,
-                ))
             }
-            appDb.runInTransaction {
+            restoredGroups?.let { groups ->
+                groups.forEach { group ->
+                    group.cover = group.cover?.let { coverPath ->
+                        remapRestoredCoverPath(coverPath, backupRoot, appCtx.externalFiles)
+                    }
+                }
+                appDb.bookGroupDao.insert(*groups.toTypedArray())
+            }
+            if (restoredBookSources != null) {
+                appDb.bookSourceDao.insert(*restoredBookSources.toTypedArray())
+            } else if (legacyBookSourceJson != null) {
+                ImportOldData.importOldSource(legacyBookSourceJson)
+            }
+            restoredRssSources?.let {
+                appDb.rssSourceDao.insert(*it.toTypedArray())
+            }
+            restoredRssStars?.let {
+                appDb.rssStarDao.insert(*it.toTypedArray())
+            }
+            restoredReplaceRules?.let {
+                replaceRuleInsertedIds = appDb.replaceRuleDao.insert(*it.toTypedArray())
+            }
+            restoredSearchKeywords?.let {
+                appDb.searchKeywordDao.insert(*it.toTypedArray())
+            }
+            restoredRuleSubs?.let {
+                appDb.ruleSubDao.insert(*it.toTypedArray())
+            }
+            restoredTxtTocRules?.let {
+                appDb.txtTocRuleDao.insert(*it.toTypedArray())
+            }
+            restoredHttpTts?.let {
+                appDb.httpTTSDao.insert(*it.toTypedArray())
+            }
+            restoredDictRules?.let {
+                appDb.dictRuleDao.insert(*it.toTypedArray())
+            }
+            restoredKeyboardAssists?.let {
+                appDb.keyboardAssistsDao.replaceAll(it)
+            }
+            restoredReadRecords?.let {
+                val preparedRecords = it.map { readRecord ->
+                    // Older backups omitted the device id; treat them as local records.
+                    val normalizedRecord = if (readRecord.deviceId.isBlank()) {
+                        readRecord.copy(deviceId = androidId)
+                    } else {
+                        readRecord
+                    }
+                    normalizedRecord.copy(coverUrl = remapReadRecordCover(
+                        normalizedRecord.coverUrl?.let { remapRestoredCoverPath(it, File(path), appCtx.externalFiles) },
+                        File(path), appCtx.externalFiles,
+                    ))
+                }
                 preparedRecords.forEach { restoredRecord ->
                     val current = appDb.readRecordDao.getRecord(restoredRecord.deviceId, restoredRecord.bookName, restoredRecord.author)
                     appDb.readRecordDao.insert(mergeRestoredReadRecord(
@@ -402,30 +440,25 @@ object Restore {
                     ))
                 }
             }
-        }
-        File(path, "servers.json").takeIf {
-            !lanTransfer && it.exists()
-        }?.runCatching {
-            var json = readText()
-            if (!json.isJsonArray()) {
-                json = aes.decryptStr(json)
-            }
-            GSON.fromJsonArray<Server>(json).getOrNull()?.let {
+            restoredServers?.let {
                 appDb.serverDao.insert(*it.toTypedArray())
             }
-        }?.onFailure {
-            AppLog.put("恢复服务器配置出错\n${it.localizedMessage}", it)
-        }
-        restoredCookies?.filter { cookie -> cookie.url.isNotBlank() }?.forEach { cookie ->
-            if ('|' in cookie.url) {
-                appDb.cookieDao.insert(cookie)
-            } else {
+            val directCookies = restoredCookies?.filter { cookie -> cookie.url.isNotBlank() && '|' in cookie.url }.orEmpty()
+            if (directCookies.isNotEmpty()) {
+                appDb.cookieDao.insert(*directCookies.toTypedArray())
+            }
+            restoredCookies?.filter { cookie -> cookie.url.isNotBlank() && '|' !in cookie.url }?.forEach { cookie ->
                 CookieStore.restoreCookie(cookie.url, cookie.cookie)
             }
+            restoredRuntimeSourceCaches?.takeIf { it.isNotEmpty() }?.let { caches ->
+                // REPLACE updates matching keys while leaving local-only runtime entries intact.
+                appDb.cacheDao.insert(*caches.toTypedArray())
+            }
         }
-        restoredRuntimeSourceCaches?.takeIf { it.isNotEmpty() }?.let { caches ->
-            // REPLACE updates matching keys while leaving local-only runtime entries intact.
-            appDb.cacheDao.insert(*caches.toTypedArray())
+        if (restoredReplaceRules != null && replaceRuleInsertedIds != null) {
+            ReplacePreviewConfig.saveImportedSamples(restoredReplaceRules, replaceRuleInsertedIds!!, clearMissing = true)
+        }
+        if (!restoredRuntimeSourceCaches.isNullOrEmpty()) {
             AppCacheManager.clearSourceVariables()
         }
         File(path, DirectLinkUpload.ruleFileName).takeIf {
@@ -586,7 +619,7 @@ object Restore {
             if (!BackupConfig.ignoreReadConfig && PreferKey.mangaRightToLeft !in map) {
                 edit.putBoolean(PreferKey.mangaRightToLeft, false)
             }
-            edit.apply()
+            edit.commit()
         }
         restoredVideoPreferences?.let { map ->
             appCtx.getSharedPreferences(VIDEO_PREF_NAME, Context.MODE_PRIVATE).edit().apply {
@@ -603,7 +636,7 @@ object Restore {
                         }
                     }
                 }
-                apply()
+                commit()
             }
         }
         ReadBookConfig.apply {
@@ -669,15 +702,22 @@ object Restore {
     }
 
     private fun applyLegacyHighlightOwners(highlights: List<BookHighlight>) {
+        val bookUrlCache = hashMapOf<Pair<String, String>, String>()
+        val chapterCache = hashMapOf<Pair<String, Int>, BookChapter?>()
         highlights.forEach { highlight ->
             val bookUrl = highlight.bookUrl.ifBlank {
-                appDb.bookDao.getBook(highlight.bookName, highlight.bookAuthor)?.bookUrl.orEmpty()
+                bookUrlCache.getOrPut(highlight.bookName to highlight.bookAuthor) {
+                    appDb.bookDao.getBook(highlight.bookName, highlight.bookAuthor)?.bookUrl.orEmpty()
+                }
             }
             val chapterUrl = highlight.chapterUrl.ifBlank {
-                appDb.bookChapterDao.getChapter(bookUrl, highlight.chapterIndex)
-                    ?.takeIf { it.title == highlight.chapterName }
-                    ?.url
-                    .orEmpty()
+                if (bookUrl.isBlank()) {
+                    ""
+                } else {
+                    chapterCache.getOrPut(bookUrl to highlight.chapterIndex) {
+                        appDb.bookChapterDao.getChapter(bookUrl, highlight.chapterIndex)
+                    }?.takeIf { it.title == highlight.chapterName }?.url.orEmpty()
+                }
             }
             highlight.bindLegacyOwner(bookUrl, chapterUrl)
         }

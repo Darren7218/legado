@@ -92,11 +92,11 @@ object AppWebDav {
                     WebDav(bookProgressUrl, mAuthorization).makeAsDir()
                     WebDav(exportsWebDavUrl, mAuthorization).makeAsDir()
                     WebDav(bgWebDavUrl, mAuthorization).makeAsDir()
-                    val rootBooksUrl = "${rootWebDavUrl}books/"
-                    WebDav(rootBooksUrl, mAuthorization).makeAsDir()
-                    defaultBookWebDav = RemoteBookWebDav(rootBooksUrl, mAuthorization)
+                    defaultBookWebDav = RemoteBookWebDav(exportsWebDavUrl, mAuthorization)
                     authorization = mAuthorization
                 }
+            }.onFailure {
+                AppLog.put("WebDav配置初始化失败\n${it.localizedMessage}", it)
             }
         }
     }
@@ -178,11 +178,11 @@ object AppWebDav {
      * @param fileName 备份文件名
      */
     @Throws(Exception::class)
-    suspend fun backUpWebDav(fileName: String) {
+    suspend fun backUpWebDav(fileName: String, localZipPath: String = Backup.zipFilePath) {
         val authorization = authorization ?: throw NoStackTraceException("webDav未配置或授权失败")
         if (!NetworkUtils.isAvailable()) throw NoStackTraceException("网络未连接")
         val putUrl = "$rootWebDavUrl${encodeWebDavPathSegment(fileName)}"
-        WebDav(putUrl, authorization).upload(Backup.zipFilePath)
+        WebDav(putUrl, authorization).upload(localZipPath)
         // 上传成功后清理同一设备的历史备份，只保留刚上传的这份
         kotlin.runCatching {
             pruneOldBackups(authorization, fileName)
@@ -347,7 +347,10 @@ object AppWebDav {
      * 获取书籍进度
      */
     suspend fun getBookProgress(book: Book): BookProgress? {
-        val url = getProgressUrl(book.name, book.author)
+        return getBookProgressByUrl(getProgressUrl(book.name, book.author))
+    }
+
+    private suspend fun getBookProgressByUrl(url: String): BookProgress? {
         kotlin.runCatching {
             val authorization = authorization ?: return null
             WebDav(url, authorization).download().let { byteArray ->
@@ -376,11 +379,11 @@ object AppWebDav {
             val webDavFile = map[progressDisplayName(book.name, book.author)]
                 ?: map[getProgressFileName(book.name, book.author)]
                 ?: return@forEach
-            if (webDavFile.lastModify <= book.syncTime) {
+            if (webDavFile.lastModify > 0L && webDavFile.lastModify <= book.syncTime) {
                 //本地同步时间大于上传时间不用同步
                 return@forEach
             }
-            getBookProgress(book)?.let { bookProgress ->
+            getBookProgressByUrl(webDavFile.path)?.let { bookProgress ->
                 if (bookProgress.durChapterIndex > book.durChapterIndex
                     || (bookProgress.durChapterIndex == book.durChapterIndex
                             && bookProgress.durChapterPos > book.durChapterPos)

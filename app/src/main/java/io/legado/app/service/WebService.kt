@@ -32,9 +32,11 @@ import io.legado.app.utils.stopService
 import io.legado.app.utils.toastOnUi
 import io.legado.app.web.HttpServer
 import io.legado.app.web.WebSocketServer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import splitties.systemservices.powerManager
 import splitties.systemservices.wifiManager
@@ -50,9 +52,11 @@ class WebService : BaseService() {
         var isRun = false
         @Volatile
         var hostAddress = ""
+        @Volatile
+        private var activeInstance: WebService? = null
 
         fun start(context: Context) {
-            context.startService<WebService>()
+            context.startForegroundServiceCompat(Intent(context, WebService::class.java))
         }
 
         fun startForeground(context: Context) {
@@ -62,8 +66,14 @@ class WebService : BaseService() {
 
         fun stop(context: Context) {
             if (isRun) {
-                context.startService<WebService> {
-                    action = IntentAction.stop
+                runCatching {
+                    context.startForegroundServiceCompat(
+                        Intent(context, WebService::class.java).apply {
+                            action = IntentAction.stop
+                        }
+                    )
+                }.onFailure {
+                    context.stopService<WebService>()
                 }
             } else {
                 context.stopService<WebService>()
@@ -71,11 +81,12 @@ class WebService : BaseService() {
         }
 
         fun serve() {
-            appCtx.startService<WebService> {
-                action = "serve"
-            }
+            activeInstance?.acquireLocksIfNeeded()
         }
     }
+
+    private val serverDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private var serverJob: Job? = null
 
     private val useWakeLock = appCtx.getPrefBoolean(PreferKey.webServiceWakeLock, false)
     private val wakeLockDelegate = lazy {
@@ -119,13 +130,21 @@ class WebService : BaseService() {
     }
 
     @SuppressLint("WakelockTimeout")
+    private fun acquireLocksIfNeeded() {
+        if (useWakeLock && !stopping) {
+            kotlin.runCatching {
+                wakeLock.acquire()
+                wifiLock?.acquire()
+            }
+        }
+    }
+
+    @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         stopping = false
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
+        acquireLocksIfNeeded()
         isRun = true
         upTile(true)
         networkChangedListener.register()
@@ -160,24 +179,29 @@ class WebService : BaseService() {
         when (intent?.action) {
             IntentAction.stop -> stopServiceWithNotification()
             "copyHostAddress" -> sendToClip(hostAddress)
-            "serve" -> if (useWakeLock) {
-                wakeLock.acquire()
-                wifiLock?.acquire()
-            }
+            "serve" -> acquireLocksIfNeeded()
 
             else -> {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
                 stopping = false
-                upWebServer()
+                serverJob?.cancel()
+                serverJob = lifecycleScope.launch {
+                    upWebServer()
+                }
             }
         }
         return startResult
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         terminalStopJob?.cancel()
         terminalStopJob = null
+        serverJob?.cancel()
+        serverJob = null
         stopping = true
         super.onDestroy()
         if (useWakeLock) {
@@ -185,7 +209,14 @@ class WebService : BaseService() {
         }
         kotlin.runCatching { networkChangedListener.unRegister() }
         isRun = false
-        stopServers()
+        val http = httpServer
+        val ws = webSocketServer
+        httpServer = null
+        webSocketServer = null
+        Thread {
+            kotlin.runCatching { if (http?.isAlive == true) http.stop() }
+            kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
+        }.start()
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")
         upTile(false)
@@ -194,7 +225,16 @@ class WebService : BaseService() {
     private fun stopServiceWithNotification() {
         if (stopping) return
         stopping = true
-        stopServers()
+        serverJob?.cancel()
+        serverJob = null
+        val http = httpServer
+        val ws = webSocketServer
+        httpServer = null
+        webSocketServer = null
+        lifecycleScope.launch(serverDispatcher) {
+            kotlin.runCatching { if (http?.isAlive == true) http.stop() }
+            kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
+        }
         isRun = false
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")
@@ -224,42 +264,50 @@ class WebService : BaseService() {
         webSocketServer = null
     }
 
-    private fun upWebServer() {
+    private suspend fun upWebServer() {
         if (stopping) return
-        if (httpServer?.isAlive == true) {
-            httpServer?.stop()
-        }
-        if (webSocketServer?.isAlive == true) {
-            webSocketServer?.stop()
-        }
-        val addressList = NetworkUtils.getLocalIPAddress()
-        if (addressList.any()) {
-            val port = getPort()
-            httpServer = HttpServer(port)
-            webSocketServer = WebSocketServer(port + 1)
-            try {
-                httpServer?.start()
-                webSocketServer?.start(1000 * 30) // 通信超时设置
-                val updated = addressList.map { address ->
-                    getString(
-                        R.string.http_ip,
-                        address.hostAddress,
-                        getPort()
-                    )
-                }
-                notificationList = updated
-                hostAddress = updated.first()
-                isRun = true
-                postEvent(EventBus.WEB_SERVICE, hostAddress)
-                startForegroundNotification()
-            } catch (e: IOException) {
-                stopServers()
-                toastOnUi(e.localizedMessage ?: "")
-                e.printOnDebug()
-                stopSelf()
+        val result = withContext(serverDispatcher) {
+            stopServers()
+            val addressList = NetworkUtils.getLocalIPAddress()
+            if (!addressList.any()) {
+                return@withContext Result.failure<List<String>>(IOException("web service cant start, no ip address"))
             }
-        } else {
-            toastOnUi("web service cant start, no ip address")
+            val port = getPort()
+            val newHttp = HttpServer(port)
+            val newWs = WebSocketServer(port + 1)
+            try {
+                newHttp.start()
+                newWs.start(1000 * 30) // 通信超时设置
+                httpServer = newHttp
+                webSocketServer = newWs
+                Result.success(
+                    addressList.map { address ->
+                        getString(
+                            R.string.http_ip,
+                            address.hostAddress,
+                            port
+                        )
+                    }
+                )
+            } catch (e: IOException) {
+                kotlin.runCatching { if (newHttp.isAlive) newHttp.stop() }
+                kotlin.runCatching { if (newWs.isAlive) newWs.stop() }
+                Result.failure(e)
+            }
+        }
+        if (stopping) {
+            withContext(serverDispatcher) { stopServers() }
+            return
+        }
+        result.onSuccess { updated ->
+            notificationList = updated
+            hostAddress = updated.first()
+            isRun = true
+            postEvent(EventBus.WEB_SERVICE, hostAddress)
+            startForegroundNotification()
+        }.onFailure { e ->
+            toastOnUi(e.localizedMessage ?: "")
+            e.printOnDebug()
             stopSelf()
         }
     }

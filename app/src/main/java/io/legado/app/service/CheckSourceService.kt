@@ -255,14 +255,14 @@ class CheckSourceService : BaseService() {
         }
         checkJob = job
         job.invokeOnCompletion {
-            stopSelf(latestStartId)
             checkJobFinished = true
-            finishCheckSessionIfComplete()
+            checkSessionId?.let(::finishCheckSession)
+            stopSelf(latestStartId)
         }
     }
 
     private fun finishCheckSessionIfComplete() {
-        if (checkJobFinished && serviceDestroyed) {
+        if (checkJobFinished || serviceDestroyed) {
             checkSessionId?.let(::finishCheckSession)
         }
     }

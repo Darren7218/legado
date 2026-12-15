@@ -79,15 +79,29 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
         cancelOwnedDebug()
     }
 
+    private suspend fun sendAndClose(
+        message: String? = null,
+        code: NanoWSD.WebSocketFrame.CloseCode = NanoWSD.WebSocketFrame.CloseCode.NormalClosure,
+        reason: String = "调试结束",
+    ) {
+        withContext(sendDispatcher) {
+            runCatching {
+                if (isOpen) {
+                    message?.let { send(it) }
+                    close(code, reason, false)
+                }
+            }
+        }
+    }
+
     override fun onMessage(message: NanoWSD.WebSocketFrame) {
         launch(IO) {
             kotlin.runCatching {
                 if (requestReceived.get()) return@launch
                 if (!message.textPayload.isJson()) {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                        "认证数据格式错误",
-                        false
+                    sendAndClose(
+                        code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                        reason = "认证数据格式错误",
                     )
                     return@launch
                 }
@@ -97,23 +111,16 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     val tag = debugBean["tag"]
                     val key = debugBean["key"]
                     if (tag.isNullOrBlank() || key.isNullOrBlank()) {
-                        send(appCtx.getString(R.string.cannot_empty))
-                        close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)
+                        sendAndClose(message = appCtx.getString(R.string.cannot_empty))
                         return@launch
                     }
                     val source = appDb.bookSourceDao.getBookSource(tag)
                     if (source == null) {
-                        send("书源不存在")
-                        close(NanoWSD.WebSocketFrame.CloseCode.NormalClosure, "调试结束", false)
+                        sendAndClose(message = "书源不存在")
                         return@launch
                     }
                     if (!Debug.tryAcquireCallback(this@BookSourceDebugWebSocket)) {
-                        send("调试通道占用中，请稍后重试")
-                        close(
-                            NanoWSD.WebSocketFrame.CloseCode.NormalClosure,
-                            "调试结束",
-                            false
-                        )
+                        sendAndClose(message = "调试通道占用中，请稍后重试")
                         return@launch
                     }
                     if (!requestReceived.compareAndSet(false, true)) {
@@ -122,10 +129,9 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     startHeartbeat()
                     Debug.startDebug(this, source, key)
                 } else {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                        "认证数据格式错误",
-                        false
+                    sendAndClose(
+                        code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                        reason = "认证数据格式错误",
                     )
                     return@launch
                 }
@@ -133,13 +139,10 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                 if (it is CancellationException) throw it
                 cancelOwnedDebug()
                 it.printOnDebug()
-                runCatching {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
-                        "调试失败",
-                        false
-                    )
-                }
+                sendAndClose(
+                    code = NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
+                    reason = "调试失败",
+                )
             }
         }
     }

@@ -159,6 +159,9 @@ interface BookDao {
     @Query("SELECT bookUrl, name, origin, originName, type FROM books")
     fun getCacheCleanupBooks(): List<BookCacheInfo>
 
+    @Query("SELECT coverUrl, customCoverUrl, persistedCoverUrl FROM books")
+    fun getAllCoverPaths(): List<BookCoverPaths>
+
     @Query("SELECT * FROM books WHERE (type & ${BookType.image}) > 0")
     fun getCacheCleanupImageBooks(): List<Book>
 
@@ -471,6 +474,12 @@ interface BookDao {
     @Query("select * from books where type & ${BookType.notShelf} > 0")
     fun getNotShelfBooks(): List<Book>
 }
+
+data class BookCoverPaths(
+    val coverUrl: String?,
+    val customCoverUrl: String?,
+    val persistedCoverUrl: String?,
+)
 
 internal fun String?.withAudioPlayMode(playMode: Int): String {
     return withAudioPlayPreference("playMode", playMode)

@@ -21,6 +21,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -30,12 +31,15 @@ import okhttp3.Response
 import org.intellij.lang.annotations.Language
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.MalformedURLException
 import java.net.URL
+import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -82,11 +86,14 @@ open class WebDav(
             </propfind>"""
 
         private const val DEFAULT_CONTENT_TYPE = "application/octet-stream"
+        private const val WEBDAV_RETRY_COUNT = 2
+        private const val MAX_ERROR_BODY_BYTES = 64 * 1024
+        private const val MAX_IN_MEMORY_DOWNLOAD_BYTES = 64 * 1024 * 1024
 
         private val strictWebDavBaseClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .writeTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .callTimeout(0, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
@@ -156,8 +163,9 @@ open class WebDav(
     @Throws(WebDavException::class)
     suspend fun listFiles(): List<WebDavFile> {
         propFindResponse()?.let { body ->
+            val selfNormalized = normalizeWebDavUrlForCompare(httpUrl ?: path)
             return parseBody(body).filter {
-                it.path != path
+                normalizeWebDavUrlForCompare(it.path) != selfNormalized
             }
         }
         return emptyList()
@@ -181,7 +189,7 @@ open class WebDav(
             String.format(DIR, requestProps.toString() + "\n")
         }
         val url = httpUrl ?: return null
-        return webDavClient.newCallResponse {
+        return webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
             url(url)
             addHeader("Depth", depth.toString())
             // 添加RequestBody对象，可以只返回的属性。如果设为null，则会返回全部属性
@@ -232,13 +240,8 @@ open class WebDav(
                     element.findNS("getcontentlength", ns)
                         .firstOrNull()?.text()?.toLong() ?: 0
                 }.getOrDefault(0)
-                val lastModify: Long = kotlin.runCatching {
-                    element.findNS("getlastmodified", ns)
-                        .firstOrNull()?.text()?.let {
-                            ZonedDateTime.parse(it, dateTimeFormatter)
-                                .toInstant().toEpochMilli()
-                        }
-                }.getOrNull() ?: 0
+                val lastModify: Long = element.findNS("getlastmodified", ns)
+                    .firstOrNull()?.text()?.let { parseWebDavTimestamp(it) } ?: 0L
                 var fullURL = NetworkUtils.getAbsoluteURL(baseUrl, href)
                 if (WebDavFile.isDir(contentType, resourceType) && !fullURL.endsWith("/")) {
                     fullURL += "/"
@@ -267,7 +270,7 @@ open class WebDav(
     suspend fun exists(): Boolean {
         val url = httpUrl ?: return false
         return kotlin.runCatching {
-            return webDavClient.newCallResponse {
+            return webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
                 url(url)
                 addHeader("Depth", "0")
                 val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
@@ -291,16 +294,16 @@ open class WebDav(
     suspend fun checkStatus(): CheckStatus {
         val requestUrl = httpUrl ?: return CheckStatus.NETWORK_ERROR
         return kotlin.runCatching {
-            webDavClient.newCallResponse {
+            webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
                 url(requestUrl)
                 addHeader("Depth", "0")
                 val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
                 method("PROPFIND", requestBody)
             }.use { response ->
-                if (response.code == 401 || response.code == 403) {
-                    CheckStatus.UNAUTHORIZED
-                } else {
-                    CheckStatus.OK
+                when {
+                    response.code == 401 || response.code == 403 -> CheckStatus.UNAUTHORIZED
+                    response.isSuccessful || response.code == 404 -> CheckStatus.OK
+                    else -> CheckStatus.NETWORK_ERROR
                 }
             }
         }.onFailure {
@@ -351,8 +354,20 @@ open class WebDav(
      */
     @Throws(WebDavException::class)
     suspend fun download(): ByteArray {
-        return downloadInputStream().use {
-            it.readBytes()
+        return downloadInputStream().use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                total += read
+                if (total > MAX_IN_MEMORY_DOWNLOAD_BYTES) {
+                    throw WebDavException("WebDav文件过大，超过内存下载上限")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
         }
     }
 
@@ -380,7 +395,7 @@ open class WebDav(
                 // 务必注意RequestBody不要嵌套，不然上传时内容可能会被追加多余的文件信息
                 val fileBody = file.asRequestBody(contentType.toMediaType())
                 val url = httpUrl ?: throw WebDavException("url不能为空")
-                webDavClient.newCallResponse {
+                webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
                     url(url)
                     if (!overwrite) addHeader("If-None-Match", "*")
                     put(fileBody)
@@ -405,7 +420,7 @@ open class WebDav(
             withContext(IO) {
                 val fileBody = byteArray.toRequestBody(contentType.toMediaType())
                 val url = httpUrl ?: throw NoStackTraceException("url不能为空")
-                webDavClient.newCallResponse {
+                webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
                     url(url)
                     put(fileBody)
                 }.use {
@@ -454,7 +469,7 @@ open class WebDav(
     @Throws(WebDavException::class)
     suspend fun downloadInputStream(): InputStream {
         val url = httpUrl ?: throw WebDavException("WebDav下载出错\nurl为空")
-        val response = webDavClient.newCallResponse {
+        val response = webDavClient.newCallResponse(retry = WEBDAV_RETRY_COUNT) {
             url(url)
         }
         try {
@@ -490,7 +505,7 @@ open class WebDav(
      */
     private fun checkResult(response: Response) {
         if (!response.isSuccessful) {
-            val body = response.body.string()
+            val body = readBoundedErrorBody(response)
             if (response.code == 401) {
                 val headers = response.headers("WWW-Authenticate")
                 val supportBasicAuth = headers.any {
@@ -501,28 +516,73 @@ open class WebDav(
                 }
             }
 
-            if (response.message.isNotBlank() || body.isBlank()) {
+            if (body.isNotBlank()) {
+                val document = kotlin.runCatching {
+                    Jsoup.parse(body, Parser.xmlParser())
+                }.getOrElse {
+                    Jsoup.parse(body)
+                }
+                val exception = document.getElementsByTag("s:exception").firstOrNull()?.text()
+                val message = document.getElementsByTag("s:message").firstOrNull()?.text()
+                if (exception == "ObjectNotFound") {
+                    throw ObjectNotFoundException(
+                        message ?: "$path doesn't exist. code:${response.code}",
+                        response.code,
+                    )
+                }
+                if (!message.isNullOrBlank()) {
+                    throw WebDavException(message, response.code)
+                }
+            }
+            if (response.message.isNotBlank()) {
                 throw WebDavException(
                     "${url}\n${response.code}:${response.message}",
                     response.code,
                 )
             }
-            val document = Jsoup.parse(body)
-            val exception = document.getElementsByTag("s:exception").firstOrNull()?.text()
-            val message = document.getElementsByTag("s:message").firstOrNull()?.text()
-            if (exception == "ObjectNotFound") {
-                throw ObjectNotFoundException(
-                    message ?: "$path doesn't exist. code:${response.code}",
-                    response.code,
-                )
-            }
             throw WebDavException(
-                message ?: "未知错误 code:${response.code}",
+                "未知错误 code:${response.code}",
                 response.code,
             )
         }
     }
 
+    private fun readBoundedErrorBody(response: Response): String {
+        return kotlin.runCatching {
+            response.body.byteStream().use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                var remaining = MAX_ERROR_BODY_BYTES
+                while (remaining > 0) {
+                    val read = input.read(buf, 0, minOf(buf.size, remaining))
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    remaining -= read
+                }
+                out.toString(Charsets.UTF_8.name())
+            }
+        }.getOrDefault("")
+    }
+
+}
+
+internal fun parseWebDavTimestamp(raw: String): Long {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return 0L
+    return kotlin.runCatching {
+        ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+    }.recoverCatching {
+        OffsetDateTime.parse(trimmed).toInstant().toEpochMilli()
+    }.recoverCatching {
+        Instant.parse(trimmed).toEpochMilli()
+    }.getOrDefault(0L)
+}
+
+internal fun normalizeWebDavUrlForCompare(raw: String): String {
+    val resolved = resolveWebDavHttpUrl(raw) ?: raw
+    val parsed = resolved.toHttpUrlOrNull() ?: return resolved.trimEnd('/')
+    val normalizedPath = parsed.encodedPath.trimEnd('/')
+    return "${parsed.scheme}://${parsed.host}:${parsed.port}$normalizedPath"
 }
 
 internal fun shouldForwardWebDavAuth(

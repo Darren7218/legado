@@ -16,6 +16,17 @@ class WebSocketServer(serverPort: Int) : NanoWSD(serverPort) {
                     "WebSocket route not found"
                 ).apply { addHeader("X-Content-Type-Options", "nosniff") }
             }
+            val origin = session.headers["origin"]
+            if (!origin.isNullOrBlank() && resolveAllowedCorsOrigin(origin, session.headers["host"]) == null) {
+                return newFixedLengthResponse(
+                    Response.Status.FORBIDDEN,
+                    "text/plain; charset=utf-8",
+                    "WebSocket origin not allowed"
+                ).apply {
+                    addHeader("Cache-Control", "no-store")
+                    addHeader("X-Content-Type-Options", "nosniff")
+                }
+            }
             if (!BookSourceController.hasValidJsSourceWebSocketProtocol(session.headers)) {
                 return newFixedLengthResponse(
                     Response.Status.FORBIDDEN,

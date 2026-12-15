@@ -435,7 +435,6 @@ object Backup {
                 paths.add(it.absolutePath)
             }
         }
-        FileUtils.delete(workingZipFile.absolutePath.replace("tmp_", ""))
         val backupFileName = if (AppConfig.onlyLatestBackup) {
             "backup.zip"
         } else {
@@ -457,11 +456,16 @@ object Backup {
                 }
             }
             if (uploadWebDav) {
-                AppWebDav.backUpWebDav(zipFileName)
+                AppWebDav.backUpWebDav(zipFileName, workingZipFile.absolutePath)
                 if (backupBackgrounds) {
-                    backgroundPaths.map {
-                        if (it.contains(File.separator)) File(it) else appCtx.externalFiles.getFile("bg", it)
-                    }.let { AppWebDav.upBgs(it.toTypedArray()) }
+                    kotlin.runCatching {
+                        backgroundPaths.map {
+                            if (it.contains(File.separator)) File(it) else appCtx.externalFiles.getFile("bg", it)
+                        }.let { AppWebDav.upBgs(it.toTypedArray()) }
+                    }.onFailure {
+                        currentCoroutineContext().ensureActive()
+                        AppLog.put("上传WebDAV背景图片失败\n${it.localizedMessage}", it)
+                    }
                 }
             }
             currentCoroutineContext().ensureActive()

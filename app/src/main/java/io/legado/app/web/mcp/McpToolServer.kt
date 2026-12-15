@@ -733,16 +733,24 @@ object McpToolServer {
             ),
             toolAnnotations = openWorldWriteToolAnnotations,
         ) { request ->
-            val urls = (request.arguments?.get("urls") as? JsonArray)
-                ?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-                ?.filter { it.isNotBlank() }
-                ?.distinct()
-                .orEmpty()
+            val urls = try {
+                (request.arguments?.get("urls") as? JsonArray)
+                    ?.mapNotNull { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
+                    ?.filter { it.isNotBlank() }
+                    ?.distinct()
+                    .orEmpty()
+            } catch (error: Exception) {
+                return@addTool err(error.localizedMessage ?: error.toString())
+            }
             if (urls.isEmpty()) return@addTool err("参数 urls 不能为空")
             if (urls.size > 50) return@addTool err("单批最多校验 50 个书源")
-            val parts = urls.map { url ->
-                appDb.bookSourceDao.getBookSourcePart(url)
-                    ?: return@addTool err("未找到书源：$url")
+            val parts = try {
+                urls.map { url ->
+                    appDb.bookSourceDao.getBookSourcePart(url)
+                        ?: return@addTool err("未找到书源：$url")
+                }
+            } catch (error: Exception) {
+                return@addTool err(error.localizedMessage ?: error.toString())
             }
             if (!debugMutex.tryLock()) {
                 return@addTool err("调试通道占用中，请稍后重试")
@@ -781,15 +789,27 @@ object McpToolServer {
                     return@addTool err("校验服务未能启动，请将应用置于前台后重试")
                 }
 
-                while (Debug.isChecking(checkSessionId)) {
-                    sendCheckProgress(
-                        sourcesByUrl,
-                        Debug.getCheckSnapshot(checkSessionId, urls).results,
-                        reportedUrls,
-                        urls.size,
-                        progressToken,
-                    )
-                    delay(250)
+                val maxWaitMs = (parts.size.toLong() * CheckSource.timeout.coerceAtLeast(10_000L) + 60_000L)
+                    .coerceAtMost(30L * 60_000L)
+                val completedInTime = withTimeoutOrNull(maxWaitMs) {
+                    while (Debug.isChecking(checkSessionId)) {
+                        sendCheckProgress(
+                            sourcesByUrl,
+                            Debug.getCheckSnapshot(checkSessionId, urls).results,
+                            reportedUrls,
+                            urls.size,
+                            progressToken,
+                        )
+                        delay(250)
+                    }
+                    true
+                } ?: false
+                if (!completedInTime && Debug.isChecking(checkSessionId)) {
+                    runCatching { CheckSource.stop(appCtx, checkSessionId) }
+                    withTimeoutOrNull(5_000L) {
+                        while (Debug.isChecking(checkSessionId)) delay(100)
+                    }
+                    Debug.finishChecking(checkSessionId)
                 }
                 val snapshot = Debug.takeCheckSnapshot(checkSessionId, urls)
                 sendCheckProgress(

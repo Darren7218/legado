@@ -28,6 +28,7 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import splitties.init.appCtx
 import java.io.File
 import java.net.InetAddress
@@ -63,7 +64,11 @@ object BookController {
         val bookUrl: String,
         val book: Book,
         val bookSource: BookSource?,
+        val cachedAt: Long = System.currentTimeMillis(),
     )
+
+    private const val IMAGE_CONTEXT_TTL_MS = 60_000L
+    private const val WEB_REQUEST_TIMEOUT_MS = 30_000L
 
     @Volatile
     private var cachedImageContext: ImageContext? = null
@@ -98,8 +103,8 @@ object BookController {
     fun getCover(parameters: Map<String, List<String>>): ReturnData {
         val returnData = ReturnData()
         val coverPath = parameters["path"]?.firstOrNull()
-        val knownCovers = appDb.bookDao.all.flatMapTo(HashSet()) {
-            listOfNotNull(it.coverUrl, it.customCoverUrl, it.persistedCoverUrl, it.getDisplayCover())
+        val knownCovers = appDb.bookDao.getAllCoverPaths().flatMapTo(HashSet()) {
+            listOfNotNull(it.coverUrl, it.customCoverUrl, it.persistedCoverUrl)
         }
         return try {
             if (!isAllowedCoverPath(coverPath, knownCovers)) {
@@ -160,16 +165,20 @@ object BookController {
         }
         val width = parameters["width"]?.firstOrNull()?.toIntOrNull()?.coerceIn(1, 4096) ?: 640
         val cachedContext = cachedImageContext
+        val now = System.currentTimeMillis()
         val imageContext = cachedContext?.takeIf { it.bookUrl == bookUrl }
+            ?.takeIf { now - it.cachedAt < IMAGE_CONTEXT_TTL_MS }
             ?: appDb.bookDao.getBook(bookUrl)?.let { book ->
                 val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
-                ImageContext(bookUrl, book, bookSource).also {
+                ImageContext(bookUrl, book, bookSource, now).also {
                     cachedImageContext = it
                 }
             } ?: return returnData.setErrorMsg("bookUrl不对")
         val bitmap = runBlocking {
-            ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
-            ImageProvider.getImage(imageContext.book, src, width)
+            withTimeout(WEB_REQUEST_TIMEOUT_MS) {
+                ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
+                ImageProvider.getImage(imageContext.book, src, width)
+            }
         }
         return returnData.setData(bitmap)
     }
@@ -195,10 +204,12 @@ object BookController {
                 val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
                     ?: return returnData.setErrorMsg("未找到对应书源,请换源")
                 val toc = runBlocking {
-                    if (book.tocUrl.isBlank()) {
-                        WebBook.getBookInfoAwait(bookSource, book)
+                    withTimeout(WEB_REQUEST_TIMEOUT_MS) {
+                        if (book.tocUrl.isBlank()) {
+                            WebBook.getBookInfoAwait(bookSource, book)
+                        }
+                        WebBook.getChapterListAwait(bookSource, book).getOrThrow()
                     }
-                    WebBook.getChapterListAwait(bookSource, book).getOrThrow()
                 }
                 appDb.bookChapterDao.replaceByBook(book.bookUrl, toc)
                 book.update()
@@ -255,15 +266,17 @@ object BookController {
             ?: return returnData.setErrorMsg("未找到书源")
         try {
             content = runBlocking {
-                WebBook.getContentAwait(bookSource, book, chapter).let {
-                    val contentProcessor = ContentProcessor.get(book.name, book.origin)
-                    contentProcessor.getContent(book, chapter, it, includeTitle = false)
-                        .toString()
+                withTimeout(WEB_REQUEST_TIMEOUT_MS) {
+                    WebBook.getContentAwait(bookSource, book, chapter).let {
+                        val contentProcessor = ContentProcessor.get(book.name, book.origin)
+                        contentProcessor.getContent(book, chapter, it, includeTitle = false)
+                            .toString()
+                    }
                 }
             }
             returnData.setData(content)
         } catch (e: Exception) {
-            returnData.setErrorMsg(e.stackTraceStr)
+            returnData.setErrorMsg(e.localizedMessage ?: "获取正文失败")
         }
         return returnData
     }
@@ -393,6 +406,9 @@ internal fun isSafeWebImageSrc(rawSrc: String): Boolean {
     ) {
         return false
     }
+    val isHexOrDecimalIp = host.startsWith("0x") && host.length > 2 &&
+        host.substring(2).all { it.isDigit() || it in 'a'..'f' }
+    if (isHexOrDecimalIp) return false
     val isIpLiteral = host.all { it.isDigit() || it == '.' } || host.contains(':')
     if (isIpLiteral) {
         val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false

@@ -21,7 +21,11 @@ class AssetsWeb(rootPath: String) {
 
     @Throws(IOException::class)
     fun getResponse(path: String): NanoHTTPD.Response {
-        val normalized = (rootPath + path).replace("/+".toRegex(), File.separator)
+        val normalized = resolveSafeAssetPath(rootPath, path) ?: return NanoHTTPD.newFixedLengthResponse(
+            NanoHTTPD.Response.Status.NOT_FOUND,
+            "text/plain; charset=utf-8",
+            "Not Found"
+        )
         val inputStream = try {
             assetManager.open(normalized)
         } catch (_: FileNotFoundException) {
@@ -64,4 +68,19 @@ class AssetsWeb(rootPath: String) {
             else -> "application/octet-stream"
         }
     }
+}
+
+internal fun resolveSafeAssetPath(rootPath: String, requestPath: String): String? {
+    if (requestPath.indexOf('\u0000') >= 0 || requestPath.indexOf('\\') >= 0) {
+        return null
+    }
+    val cleanRoot = rootPath.trim('/').ifEmpty { "web" }
+    val segments = requestPath.split('/').filter { it.isNotEmpty() }
+    if (segments.any { it == "." || it == ".." }) {
+        return null
+    }
+    if (segments.isEmpty()) {
+        return null
+    }
+    return (listOf(cleanRoot) + segments).joinToString("/")
 }

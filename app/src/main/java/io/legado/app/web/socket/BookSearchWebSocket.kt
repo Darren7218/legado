@@ -28,7 +28,11 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     SearchModel.CallBack {
 
     private val normalClosure = NanoWSD.WebSocketFrame.CloseCode.NormalClosure
+    @Volatile
     private var searchModel: SearchModel? = null
+    private val searchModelLock = Any()
+    @Volatile
+    private var closed = false
 
     private val sendDispatcher = IO.limitedParallelism(1)
     private val requestReceived = AtomicBoolean(false)
@@ -70,13 +74,36 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
         }
     }
 
+    private suspend fun sendAndClose(
+        message: String? = null,
+        code: NanoWSD.WebSocketFrame.CloseCode = normalClosure,
+        reason: String = SEARCH_FINISH,
+    ) {
+        withContext(sendDispatcher) {
+            runCatching {
+                if (isOpen) {
+                    message?.let { send(it) }
+                    close(code, reason, false)
+                }
+            }
+        }
+    }
+
+    private fun closeSearchModel() {
+        val model = synchronized(searchModelLock) {
+            closed = true
+            searchModel.also { searchModel = null }
+        }
+        model?.close()
+    }
+
     override fun onClose(
         code: NanoWSD.WebSocketFrame.CloseCode,
         reason: String,
         initiatedByRemote: Boolean
     ) {
         cancel()
-        searchModel?.close()
+        closeSearchModel()
     }
 
     override fun onMessage(message: NanoWSD.WebSocketFrame) {
@@ -84,10 +111,9 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
             kotlin.runCatching {
                 if (requestReceived.get()) return@launch
                 if (!message.textPayload.isJson()) {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                        "认证数据格式错误",
-                        false
+                    sendAndClose(
+                        code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                        reason = "认证数据格式错误",
                     )
                     return@launch
                 }
@@ -96,21 +122,21 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                 if (searchMap != null) {
                     val key = searchMap["key"]
                     if (key.isNullOrBlank()) {
-                        send(appCtx.getString(R.string.cannot_empty))
-                        close(normalClosure, SEARCH_FINISH, false)
+                        sendAndClose(message = appCtx.getString(R.string.cannot_empty))
                         return@launch
                     }
                     if (!requestReceived.compareAndSet(false, true)) return@launch
                     startHeartbeat()
-                    SearchModel(this@BookSearchWebSocket, this@BookSearchWebSocket).also {
-                        searchModel = it
-                        it.search(System.currentTimeMillis(), key)
-                    }
+                    val model = synchronized(searchModelLock) {
+                        if (closed || !isOpen) null else SearchModel(this@BookSearchWebSocket, this@BookSearchWebSocket).also {
+                            searchModel = it
+                        }
+                    } ?: return@launch
+                    model.search(System.currentTimeMillis(), key)
                 } else {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
-                        "认证数据格式错误",
-                        false
+                    sendAndClose(
+                        code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
+                        reason = "认证数据格式错误",
                     )
                 }
             }
@@ -123,7 +149,7 @@ class BookSearchWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
 
     override fun onException(exception: IOException) {
         cancel()
-        searchModel?.close()
+        closeSearchModel()
     }
 
     override fun getSearchScope(): SearchScope = SearchScope(AppConfig.searchScope)

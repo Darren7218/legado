@@ -12,6 +12,8 @@ import io.legado.app.api.controller.BookSourceController
 import io.modelcontextprotocol.kotlin.sdk.server.Server
 import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 
+private const val MAX_MCP_REQUEST_BODY_BYTES = 2L * 1024L * 1024L
+
 fun Application.configureMcp(
     tokenRequiredProvider: () -> Boolean,
     tokenProvider: () -> String?,
@@ -22,6 +24,15 @@ fun Application.configureMcp(
 ) {
     intercept(ApplicationCallPipeline.Plugins) {
         context.response.header(HttpHeaders.CacheControl, "no-store")
+        val contentLength = context.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        if (contentLength != null && (contentLength < 0 || contentLength > MAX_MCP_REQUEST_BODY_BYTES)) {
+            context.respondText(
+                text = "Request body too large",
+                status = HttpStatusCode.PayloadTooLarge,
+            )
+            finish()
+            return@intercept
+        }
         if (
             tokenRequiredProvider() &&
             !BookSourceController.matchesJsSourceApiToken(

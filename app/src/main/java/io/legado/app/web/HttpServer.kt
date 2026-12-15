@@ -65,7 +65,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                             closeConnection(true)
                         }
                     }
-                    val requestError = when {
+                    val authError = when {
                         uri == "/saveJsSource" -> {
                             BookSourceController.validateJsSourceRequest(session.headers)
                         }
@@ -75,8 +75,9 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                             ReturnData().setErrorMsg("Web 书源访问令牌未配置或不正确")
                         }
 
-                        else -> validatePostBodySize(uri, session.headers)
+                        else -> null
                     }
+                    val requestError = authError ?: validatePostBodySize(uri, session.headers)
                     if (requestError != null) {
                         returnData = requestError
                         shouldCloseConnection = true
@@ -308,15 +309,22 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             "/image",
         )
 
-        private fun validatePostBodySize(uri: String, headers: Map<String, String>): ReturnData? {
+        internal fun validatePostBodySize(uri: String, headers: Map<String, String>): ReturnData? {
             val maxBytes = if (uri == "/addLocalBook") {
                 MAX_LOCAL_BOOK_UPLOAD_BYTES
             } else {
                 MAX_POST_JSON_BYTES
             }
-            val contentLength = headers["content-length"]?.toLongOrNull() ?: return null
-            if (contentLength < 0 || contentLength > maxBytes) {
-                return ReturnData().setErrorMsg("请求体过大")
+            if (!headers["transfer-encoding"].isNullOrBlank()) {
+                return ReturnData().setErrorMsg("不支持分块传输请求")
+            }
+            val rawLength = headers["content-length"]
+            if (rawLength != null) {
+                val contentLength = rawLength.toLongOrNull()
+                    ?: return ReturnData().setErrorMsg("请求体长度无效")
+                if (contentLength < 0 || contentLength > maxBytes) {
+                    return ReturnData().setErrorMsg("请求体过大")
+                }
             }
             return null
         }
