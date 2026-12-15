@@ -119,7 +119,11 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ItemViewHolder {
-        return ItemViewHolder(getViewBinding(parent))
+        val binding = getViewBinding(parent)
+        return ItemViewHolder(binding).also { holder ->
+            registerListener(holder, binding)
+            registerItemListener(holder)
+        }
     }
 
     protected abstract fun getViewBinding(parent: ViewGroup): VB
@@ -136,10 +140,8 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
         position: Int,
         payloads: MutableList<Any>
     ) {
-        registerListener(holder, (holder.binding as VB))
-        registerItemListener(holder)
         getItem(holder.layoutPosition)?.let {
-            convert(holder, holder.binding, it, payloads)
+            convert(holder, holder.binding as VB, it, payloads)
         }
     }
 

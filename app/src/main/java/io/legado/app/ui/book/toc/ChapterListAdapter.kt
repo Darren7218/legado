@@ -32,6 +32,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ChapterListAdapter(context: Context, val callback: Callback) :
     DiffRecyclerAdapter<TocListItem, ItemChapterListBinding>(context) {
@@ -40,6 +42,8 @@ class ChapterListAdapter(context: Context, val callback: Callback) :
     val audioCacheKeys = hashSetOf<AudioCacheKey>()
     @Volatile
     private var displayTitleMap = ConcurrentHashMap<String, String>()
+    private val pendingDisplayTitleUpdates = ConcurrentLinkedQueue<Pair<Int, String>>()
+    private val displayTitleFlushScheduled = AtomicBoolean(false)
     private val handler = Handler(Looper.getMainLooper())
     private val baseStartPadding = 12.dpToPx()
     private val depthIndent = 10.dpToPx()
@@ -107,11 +111,15 @@ class ChapterListAdapter(context: Context, val callback: Callback) :
     fun release() {
         released = true
         upDisplayTitleJob?.cancel()
+        pendingDisplayTitleUpdates.clear()
+        displayTitleFlushScheduled.set(false)
         handler.removeCallbacksAndMessages(null)
     }
 
     fun clearDisplayTitle() {
         upDisplayTitleJob?.cancel()
+        pendingDisplayTitleUpdates.clear()
+        displayTitleFlushScheduled.set(false)
         displayTitleMap = ConcurrentHashMap()
     }
 
@@ -166,11 +174,21 @@ class ChapterListAdapter(context: Context, val callback: Callback) :
         )
         currentCoroutineContext().ensureActive()
         displayTitleMap[item.key] = displayTitle
-        handler.post {
-            if (displayTitleMap === this.displayTitleMap &&
-                !released && getItem(index)?.key == item.key
-            ) {
-                notifyItemChanged(index, true)
+        if (displayTitle == item.chapter.title) return
+        pendingDisplayTitleUpdates.add(index to item.key)
+        if (displayTitleFlushScheduled.compareAndSet(false, true)) {
+            handler.post {
+                displayTitleFlushScheduled.set(false)
+                if (!(displayTitleMap === this.displayTitleMap) || released) {
+                    pendingDisplayTitleUpdates.clear()
+                    return@post
+                }
+                while (true) {
+                    val (updatedIndex, updatedKey) = pendingDisplayTitleUpdates.poll() ?: break
+                    if (getItem(updatedIndex)?.key == updatedKey) {
+                        notifyItemChanged(updatedIndex, true)
+                    }
+                }
             }
         }
     }

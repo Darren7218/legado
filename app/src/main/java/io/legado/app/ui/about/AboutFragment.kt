@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.annotation.StringRes
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.legado.app.R
@@ -30,6 +31,7 @@ import io.legado.app.utils.sendToClip
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import splitties.init.appCtx
 import java.io.File
 
@@ -73,8 +75,15 @@ class AboutFragment : PreferenceFragmentCompat() {
      * 显示md文件
      */
     private fun showMdFile(title: String, fileName: String) {
-        val mdText = requireContext().assets.open(fileName).use { String(it.readBytes()) }
-        showDialogFragment(TextDialog(title, mdText, TextDialog.Mode.MD))
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val mdText = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                appContext.assets.open(fileName).use { String(it.readBytes()) }
+            }
+            if (isAdded) {
+                showDialogFragment(TextDialog(title, mdText, TextDialog.Mode.MD))
+            }
+        }
     }
 
     /**
@@ -96,7 +105,7 @@ class AboutFragment : PreferenceFragmentCompat() {
     }
 
     private fun saveLog() {
-        Coroutine.async {
+        Coroutine.async(viewLifecycleOwner.lifecycleScope) {
             val backupPath = AppConfig.backupPath ?: let {
                 appCtx.toastOnUi("未设置备份目录")
                 return@async
@@ -115,7 +124,7 @@ class AboutFragment : PreferenceFragmentCompat() {
     }
 
     private fun createHeapDump() {
-        Coroutine.async {
+        Coroutine.async(viewLifecycleOwner.lifecycleScope) {
             val backupPath = AppConfig.backupPath ?: let {
                 appCtx.toastOnUi("未设置备份目录")
                 return@async

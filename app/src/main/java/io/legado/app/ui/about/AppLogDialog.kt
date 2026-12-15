@@ -6,7 +6,9 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import kotlinx.coroutines.launch
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.base.adapter.ItemViewHolder
@@ -97,12 +99,18 @@ class AppLogDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
             requireContext().share(text, getString(R.string.log))
             return
         }
-        runCatching {
-            val file = File(requireContext().cacheDir, "applog.txt")
-            file.writeText(text)
-            requireContext().share(file, "text/plain")
-        }.onFailure {
-            toastOnUi(R.string.can_not_share)
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    File(appContext.cacheDir, "applog.txt").also { it.writeText(text) }
+                }.getOrNull()
+            }
+            if (file != null && isAdded) {
+                requireContext().share(file, "text/plain")
+            } else if (file == null) {
+                toastOnUi(R.string.can_not_share)
+            }
         }
     }
 

@@ -207,21 +207,30 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
             }
 
             override fun onQueryTextChange(newText: String?): Boolean {
-                initData(newText)
+                initData(newText, debounceMs = 200L)
                 return false
             }
         })
     }
 
-    private fun initData(searchKey: String? = searchView.query?.toString()) {
+    private fun initData(
+        searchKey: String? = searchView.query?.toString(),
+        debounceMs: Long = 0L,
+    ) {
         dataJob?.cancel()
         dataJob = lifecycleScope.launch {
+            if (debounceMs > 0L) {
+                kotlinx.coroutines.delay(debounceMs)
+            }
             val (allRecords, readRecords, books) = withContext(IO) {
                 val bookshelf = appDb.bookDao.all.sortedBy { it.durChapterTime }
                     .associateBy { it.name to it.author }
                 val all = appDb.readRecordDao.allShow
-                val filtered = if (searchKey.isNullOrBlank()) all
-                    else appDb.readRecordDao.search(searchKey)
+                val filtered = if (searchKey.isNullOrBlank()) {
+                    all
+                } else {
+                    all.filter { it.bookName.contains(searchKey, ignoreCase = true) }
+                }
                 val sorted = sortReadRecords(filtered, sortMode)
                 Triple(all, sorted, bookshelf)
             }

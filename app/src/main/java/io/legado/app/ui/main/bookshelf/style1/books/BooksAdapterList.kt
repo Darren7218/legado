@@ -37,7 +37,7 @@ class BooksAdapterList(
             tvAuthor.text = item.author
             tvRead.text = item.durChapterTitle
             tvLast.text = item.latestChapterTitle
-            ivCover.load(item, false)
+            ivCover.load(item, false, fragment, lifecycle)
             upRefresh(binding, item)
             upLastUpdateTime(binding, item)
         } else {

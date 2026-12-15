@@ -229,6 +229,15 @@ class CoverImageView @JvmOverloads constructor(
             fontCacheKey,
         )
     }
+    private var pendingLayoutListener: android.view.View.OnLayoutChangeListener? = null
+
+    private fun clearPendingLayoutListener() {
+        pendingLayoutListener?.let {
+            removeOnLayoutChangeListener(it)
+            pendingLayoutListener = null
+        }
+    }
+
     private fun generateCoverAsync(
         name: String,
         author: String?,
@@ -243,7 +252,45 @@ class CoverImageView @JvmOverloads constructor(
         fontCacheKey: String,
     ) {
         currentJob?.cancel()
+        clearPendingLayoutListener()
+        if (width <= 0 || height <= 0) {
+            val listener = object : android.view.View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    v: android.view.View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int,
+                ) {
+                    if (v.width > 0 && v.height > 0) {
+                        clearPendingLayoutListener()
+                        generateCoverAsync(
+                            name,
+                            author,
+                            backgroundColor,
+                            accentColor,
+                            horizontal,
+                            drawAuthor,
+                            adaptiveTitle,
+                            asyncAwait,
+                            fontSizes,
+                            fontTypeface,
+                            fontCacheKey,
+                        )
+                    }
+                }
+            }
+            pendingLayoutListener = listener
+            addOnLayoutChangeListener(listener)
+            return
+        }
         val requestedBitmapPath = bitmapPath
+        val renderWidth = width
+        val renderHeight = height
         currentJob = CoroutineScope(Dispatchers.Default).launch {
             try {
                 if (asyncAwait) {
@@ -252,16 +299,7 @@ class CoverImageView @JvmOverloads constructor(
                     }
                     ensureActive()
                 }
-                if (width == 0) {
-                    var attempts = 0
-                    do {
-                        delay(1L)
-                        attempts++
-                    } while (width == 0 && attempts < 2000)
-                }
                 ensureActive()
-                val renderWidth = width
-                val renderHeight = height
                 if (renderWidth <= 0 || renderHeight <= 0) return@launch
                 val cacheKey = coverBitmapCacheKey(
                     name,
@@ -677,6 +715,7 @@ class CoverImageView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        clearPendingLayoutListener()
         currentJob?.cancel()
         currentJob = null
         super.onDetachedFromWindow()

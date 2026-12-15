@@ -74,7 +74,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
                 BooksAdapterList2(requireContext(), this, this, viewLifecycleOwner.lifecycle)
             }
             else -> {
-                BooksAdapterGrid(requireContext(), this)
+                BooksAdapterGrid(requireContext(), this, this, viewLifecycleOwner.lifecycle)
             }
         }
     }

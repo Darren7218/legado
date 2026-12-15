@@ -43,6 +43,7 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.FileUtils
@@ -764,26 +765,25 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             }
             return
         }
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                    ".9.png"
-                } else {
-                    "." + fileDoc.name.substringAfterLast(".")
-                }
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + suffix
-                }
-                file = FileUtils.createFileIfNotExist(file, "bg", fileName)
-                FileOutputStream(file).use { outputStream ->
-                    inputStream.copyTo(outputStream)
-                }
-                ReadBookConfig.durConfig.setCurBg(2, fileName)
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1))
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
+        val appContext = requireContext().applicationContext
+        readUriAsync(uri, onError = {
+            appCtx.toastOnUi(it.localizedMessage)
+        }) { fileDoc, inputStream ->
+            var file = appContext.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
             }
+            val fileName = uri.inputStream(appContext).getOrThrow().use {
+                MD5Utils.md5Encode(it) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, "bg", fileName)
+            FileOutputStream(file).use { outputStream ->
+                inputStream.copyTo(outputStream)
+            }
+            ReadBookConfig.durConfig.setCurBg(2, fileName)
+            postEvent(EventBus.UP_CONFIG, arrayListOf(1))
         }
     }
 }

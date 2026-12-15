@@ -3,6 +3,8 @@ package io.legado.app.ui.main.bookshelf.style1.books
 import android.content.Context
 import android.os.Bundle
 import android.view.ViewGroup
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.viewbinding.ViewBinding
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.data.entities.Book
@@ -16,7 +18,12 @@ import io.legado.app.utils.invisible
 import io.legado.app.utils.visible
 import splitties.views.onLongClick
 
-class BooksAdapterGrid(context: Context, private val callBack: CallBack) :
+class BooksAdapterGrid(
+    context: Context,
+    private val callBack: CallBack,
+    private val fragment: Fragment? = null,
+    private val lifecycle: Lifecycle? = null,
+) :
     BaseBooksAdapter<ViewBinding>(context) {
     private val showBookname = AppConfig.showBookname
     override fun getViewBinding(parent: ViewGroup): ViewBinding {
@@ -41,7 +48,7 @@ class BooksAdapterGrid(context: Context, private val callBack: CallBack) :
                     } else {
                         tvName.gone()
                     }
-                    ivCover.load(item, false)
+                    ivCover.load(item, false, fragment, lifecycle)
                     upRefresh(binding, item)
                 } else {
                     for (i in payloads.indices) {
@@ -51,7 +58,9 @@ class BooksAdapterGrid(context: Context, private val callBack: CallBack) :
                                 "name" -> tvName.text = item.name
                                 "cover" -> ivCover.load(
                                     item,
-                                    false
+                                    false,
+                                    fragment,
+                                    lifecycle
                                 )
 
                                 "refresh" -> upRefresh(binding, item)
@@ -63,7 +72,7 @@ class BooksAdapterGrid(context: Context, private val callBack: CallBack) :
             is ItemBookshelfGrid2Binding -> binding.run {
                 if (payloads.isEmpty()) {
                     tvName.text = item.name
-                    ivCover.load(item, false)
+                    ivCover.load(item, false, fragment, lifecycle)
                     upRefresh(binding, item)
                 } else {
                     for (i in payloads.indices) {
@@ -73,7 +82,9 @@ class BooksAdapterGrid(context: Context, private val callBack: CallBack) :
                                 "name" -> tvName.text = item.name
                                 "cover" -> ivCover.load(
                                     item,
-                                    false
+                                    false,
+                                    fragment,
+                                    lifecycle
                                 )
 
                                 "refresh" -> upRefresh(binding, item)

@@ -190,9 +190,7 @@ class ExploreAdapter(context: Context, val callBack: CallBack) :
         kotlin.runCatching {
             flexbox.visible()
             val source by lazy {
-                cachedSources[sourceUrl] ?: appDb.bookSourceDao.getBookSource(sourceUrl)?.also {
-                    cachedSources.put(sourceUrl, it)
-                }
+                cachedSources[sourceUrl]
             }
             val infoMap by lazy {
                 exploreInfoMapList[sourceUrl] ?:  InfoMap(sourceUrl).also {

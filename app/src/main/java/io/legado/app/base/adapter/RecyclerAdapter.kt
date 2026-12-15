@@ -410,8 +410,18 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
         }
 
         else -> {
-            ItemViewHolder(getViewBinding(parent))
+            val binding = getViewBinding(parent)
+            ItemViewHolder(binding).also { holder ->
+                registerListener(holder, binding)
+                registerItemListener(holder)
+            }
         }
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        diffJob?.cancel()
+        diffJob = null
+        super.onDetachedFromRecyclerView(recyclerView)
     }
 
     protected abstract fun getViewBinding(parent: ViewGroup): VB
@@ -425,10 +435,8 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
         payloads: MutableList<Any>
     ) {
         if (!isHeader(holder.layoutPosition) && !isFooter(holder.layoutPosition)) {
-            registerListener(holder, (holder.binding as VB))
-            registerItemListener(holder)
             getItemByLayoutPosition(holder.layoutPosition)?.let { item ->
-                convert(holder, holder.binding, item, payloads)
+                convert(holder, holder.binding as VB, item, payloads)
             }
         }
     }

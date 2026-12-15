@@ -24,10 +24,10 @@ class FontSelectionStyleTest {
         assertTrue(layout.contains("<LinearLayout"))
         assertTrue(layout.contains("@+id/root_card"))
         assertTrue(layout.contains("android:foreground=\"?android:attr/selectableItemBackground\""))
-        assertTrue(adapter.contains("rootCard.background = GradientDrawable().apply"))
+        assertTrue(adapter.contains("GradientDrawable()"))
         assertTrue(adapter.contains("setColor(Color.TRANSPARENT)"))
-        assertTrue(adapter.contains("setStroke(2.dpToPx(), context.accentColor)"))
-        assertTrue(adapter.contains("val selected = doc.toString() == curFilePath"))
+        assertTrue(adapter.contains("selectedStrokeColor = context.accentColor"))
+        assertTrue(adapter.contains("val selected = cacheKey == curFilePath"))
         assertTrue(adapter.contains("R.string.font_item_private"))
         assertTrue(adapter.contains("R.string.font_item_external"))
     }
@@ -37,7 +37,8 @@ class FontSelectionStyleTest {
         val adapter = readProjectFile("src/main/java/io/legado/app/ui/font/FontAdapter.kt")
             .substringAfter("override fun convert")
 
-        assertTrue(adapter.contains("tvFont.typeface = kotlin.runCatching"))
+        assertTrue(adapter.contains("tvFont.typeface = Typeface.DEFAULT"))
+        assertTrue(adapter.contains("loadTypeface(doc)"))
         assertTrue(adapter.contains("}.getOrNull() ?: Typeface.DEFAULT"))
     }
 

@@ -26,7 +26,7 @@ import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.inputStream
 import io.legado.app.utils.putPrefString
-import io.legado.app.utils.readUri
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.removePref
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.toastOnUi
@@ -250,27 +250,26 @@ class WelcomeConfigFragment : PreferenceFragment(),
             }
             return
         }
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                    ".9.png"
-                } else {
-                    "." + fileDoc.name.substringAfterLast(".")
-                }
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + suffix
-                }
-                file = FileUtils.createFileIfNotExist(file, "covers", fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
-                val oldPath = getPrefString(preferenceKey)
-                putPrefString(preferenceKey, file.absolutePath)
-                if (oldPath != file.absolutePath) deleteStoredImage(oldPath)
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
+        val appContext = requireContext().applicationContext
+        readUriAsync(uri, onError = {
+            appCtx.toastOnUi(it.localizedMessage)
+        }) { fileDoc, inputStream ->
+            var file = appContext.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
             }
+            val fileName = uri.inputStream(appContext).getOrThrow().use {
+                MD5Utils.md5Encode(it) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, "covers", fileName)
+            FileOutputStream(file).use {
+                inputStream.copyTo(it)
+            }
+            val oldPath = getPrefString(preferenceKey)
+            putPrefString(preferenceKey, file.absolutePath)
+            if (oldPath != file.absolutePath) deleteStoredImage(oldPath)
         }
     }
 

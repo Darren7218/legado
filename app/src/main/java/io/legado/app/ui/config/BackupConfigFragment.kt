@@ -108,7 +108,7 @@ class BackupConfigFragment : PreferenceFragment(),
         it.uri?.let { uri ->
             waitDialog.setText("恢复中…")
             waitDialog.show()
-            val task = Coroutine.async {
+            val task = Coroutine.async(viewLifecycleOwner.lifecycleScope) {
                 Restore.restore(appCtx, uri)
             }.onFinally {
                 waitDialog.dismiss()

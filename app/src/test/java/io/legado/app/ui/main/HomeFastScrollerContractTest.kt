@@ -47,7 +47,7 @@ class HomeFastScrollerContractTest {
                 "observeEvent<String>(EventBus.BOOKSHELF_REFRESH) {",
                 "override fun onDestroyView() {",
             ),
-            "booksAdapter.notifyDataSetChanged()",
+            "booksAdapter.notifyItemRangeChanged(0, count)",
             "upFastScrollerBar()",
         )
         assertDetachBeforeSuper(

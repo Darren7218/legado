@@ -371,10 +371,13 @@ class BookSourceEditActivity :
         binding.recyclerView.layoutManager = NoChildScrollLinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
         binding.fieldNav.bindFieldNavigation(binding.recyclerView)
-        binding.recyclerView.viewTreeObserver.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
-            (oldFocus as? CodeView)?.keepSelectionVisible = false
-            (newFocus as? CodeView)?.keepSelectionVisible = true
-        }
+        globalFocusChangeListener =
+            android.view.ViewTreeObserver.OnGlobalFocusChangeListener { oldFocus, newFocus ->
+                (oldFocus as? CodeView)?.keepSelectionVisible = false
+                (newFocus as? CodeView)?.keepSelectionVisible = true
+            }.also {
+                binding.recyclerView.viewTreeObserver.addOnGlobalFocusChangeListener(it)
+            }
         binding.recyclerView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             (binding.recyclerView.findFocus() as? CodeView)?.requestSelectionVisible()
         }
@@ -476,7 +479,14 @@ class BookSourceEditActivity :
         }
     }
 
+    private var globalFocusChangeListener: android.view.ViewTreeObserver.OnGlobalFocusChangeListener? = null
+
     override fun onDestroy() {
+        globalFocusChangeListener?.let { listener ->
+            binding.recyclerView.viewTreeObserver.takeIf { it.isAlive }
+                ?.removeOnGlobalFocusChangeListener(listener)
+        }
+        globalFocusChangeListener = null
         super.onDestroy()
         softKeyboardTool.detachFromWindow()
         softKeyboardTool.dismiss()

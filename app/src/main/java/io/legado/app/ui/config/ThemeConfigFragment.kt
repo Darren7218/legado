@@ -43,6 +43,7 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.readUriAsync
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.inputStream
@@ -444,25 +445,28 @@ class ThemeConfigFragment : PreferenceFragment(),
             }
             return
         }
-        readUri(uri) { fileDoc, inputStream ->
-            kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = if (fileDoc.name.contains(".9.png", true)) {
-                    ".9.png"
-                } else {
-                    "." + fileDoc.name.substringAfterLast(".")
+        val appContext = requireContext().applicationContext
+        readUriAsync(uri, onError = {
+            appCtx.toastOnUi(it.localizedMessage)
+        }) { fileDoc, inputStream ->
+            var file = appContext.externalFiles
+            val suffix = if (fileDoc.name.contains(".9.png", true)) {
+                ".9.png"
+            } else {
+                "." + fileDoc.name.substringAfterLast(".")
+            }
+            val fileName = uri.inputStream(appContext).getOrThrow().use {
+                MD5Utils.md5Encode(it) + suffix
+            }
+            file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
+            FileOutputStream(file).use {
+                inputStream.copyTo(it)
+            }
+            putPrefString(preferenceKey, file.absolutePath)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (isAdded) {
+                    success()
                 }
-                val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + suffix
-                }
-                file = FileUtils.createFileIfNotExist(file, preferenceKey, fileName)
-                FileOutputStream(file).use {
-                    inputStream.copyTo(it)
-                }
-                putPrefString(preferenceKey, file.absolutePath)
-                success()
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
             }
         }
     }

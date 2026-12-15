@@ -346,14 +346,16 @@ class BookshelfFragment2() : BaseBookshelfFragment(R.layout.fragment_bookshelf2)
         return groupItems + books
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     override fun observeLiveBus() {
         super.observeLiveBus()
         observeEvent<String>(EventBus.UP_BOOKSHELF) {
             booksAdapter.notification(it)
         }
         observeEvent<String>(EventBus.BOOKSHELF_REFRESH) {
-            booksAdapter.notifyDataSetChanged()
+            val count = booksAdapter.itemCount
+            if (count > 0) {
+                booksAdapter.notifyItemRangeChanged(0, count)
+            }
             upFastScrollerBar()
         }
     }

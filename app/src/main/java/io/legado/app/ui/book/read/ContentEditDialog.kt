@@ -20,6 +20,7 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.base.BaseViewModel
@@ -526,7 +527,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
             okButton {
                 val title = alertBinding.editView.text.toString()
                 chapter.title = title
-                Coroutine.async {
+                Coroutine.async(viewLifecycleOwner.lifecycleScope) {
                     chapter.update()
                     val displayTitle = chapter.getDisplayTitle()
                     withContext(Main) {
@@ -559,7 +560,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
 
     private fun save() {
         val content = viewModel.draftText ?: return
-        Coroutine.async {
+        Coroutine.async(viewModel.viewModelScope) {
             val book = ReadBook.book?.takeIf { it.bookUrl == editTarget.bookUrl }
                 ?: appDb.bookDao.getBook(editTarget.bookUrl)
                 ?: return@async

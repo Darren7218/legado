@@ -790,6 +790,9 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
         renderJob?.cancel()
         renderJob = null
         isRenderingLoginUi = false
+        if (initHandler) {
+            handler.removeCallbacksAndMessages(null)
+        }
         super.onDestroyView()
     }
 
