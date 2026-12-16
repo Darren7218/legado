@@ -2,12 +2,19 @@ package io.legado.app.data.entities
 
 import android.os.Parcelable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.parcelize.Parcelize
 
 
 @Parcelize
-@Entity(tableName = "search_keywords")
+@Entity(
+    tableName = "search_keywords",
+    indices = [
+        Index(value = ["lastUseTime"]),
+        Index(value = ["usage"])
+    ]
+)
 data class SearchKeyword(
     /** 搜索关键词 */
     @PrimaryKey

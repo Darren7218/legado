@@ -153,10 +153,14 @@ interface RssSourceDao {
     @Query("update rssSources set enabled = :enable where sourceUrl = :sourceUrl")
     fun enable(sourceUrl: String, enable: Boolean)
 
+    @Query("update rssSources set enabled = :enable where sourceUrl in (:urls)")
+    fun enableByUrls(urls: List<String>, enable: Boolean)
+
     @Transaction
     fun enable(enable: Boolean, sources: List<RssSource>) {
-        for (source in sources) {
-            enable(source.sourceUrl, enable)
+        if (sources.isEmpty()) return
+        sources.map { it.sourceUrl }.distinct().chunked(900).forEach {
+            enableByUrls(it, enable)
         }
     }
 

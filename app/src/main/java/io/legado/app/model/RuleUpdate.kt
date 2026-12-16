@@ -50,50 +50,61 @@ object RuleUpdate {
                     if (source.bookSourceUrl.isEmpty()) {
                         throw NoStackTraceException("不是书源")
                     }
+                    val localByUrl = lists.map { item -> item.bookSourceUrl }.distinct()
+                        .chunked(900)
+                        .flatMap { chunk -> appDb.bookSourceDao.getBookSourceParts(chunk) }
+                        .associateBy { part -> part.bookSourceUrl }
+                    val toInsert = arrayListOf<BookSource>()
                     lists.forEach { list ->
-                        val localSource = appDb.bookSourceDao.getBookSourcePart(list.bookSourceUrl)
+                        val localSource = localByUrl[list.bookSourceUrl]
                         if (localSource == null || localSource.lastUpdateTime < list.lastUpdateTime) {
                             if (silentUpdate) {
                                 if (localSource != null) {
                                     list.bookSourceGroup = localSource.bookSourceGroup
                                 }
-                                SourceHelp.insertBookSource(list)
+                                toInsert.add(list)
                                 upRules = true
-                            }
-                            else {
+                            } else {
                                 cacheBookSourceMap[url] = lists
                                 return true
                             }
                         }
                     }
+                    if (toInsert.isNotEmpty()) {
+                        SourceHelp.insertBookSource(*toInsert.toTypedArray())
+                    }
                 }
                 1 -> GSON.fromJsonArray<RssSource>(it).getOrThrow().let { lists ->
                     lists.forEach { source -> source.requireSourceUrl() }
+                    val localByUrl = appDb.rssSourceDao.all.associateBy { item -> item.sourceUrl }
+                    val toInsert = arrayListOf<RssSource>()
                     lists.forEach { list ->
-                        val localSource = appDb.rssSourceDao.getByKey(list.sourceUrl)
+                        val localSource = localByUrl[list.sourceUrl]
                         if (localSource == null || localSource.lastUpdateTime < list.lastUpdateTime) {
                             if (silentUpdate) {
                                 if (localSource != null) {
                                     list.sourceGroup = localSource.sourceGroup
                                 }
-                                SourceHelp.insertRssSource(list)
-                            }
-                            else {
+                                toInsert.add(list)
+                            } else {
                                 cacheRssSourceMap[url] = lists
                                 return true
                             }
                         }
                     }
+                    if (toInsert.isNotEmpty()) {
+                        SourceHelp.insertRssSource(*toInsert.toTypedArray())
+                    }
                 }
                 2 -> GSON.fromJsonArray<ReplaceRule>(it).getOrThrow().let { lists ->
+                    val oldById = appDb.replaceRuleDao.all.associateBy { item -> item.id }
                     lists.forEach { list ->
-                        val oldRule = appDb.replaceRuleDao.findById(list.id)
+                        val oldRule = oldById[list.id]
                         val contentChanged = oldRule != null &&
                             (list.pattern != oldRule.pattern || list.replacement != oldRule.replacement)
                         val previewChanged = list.previewText != null &&
                             list.previewText != ReplacePreviewConfig.sample(list.id)
-                        if (oldRule == null || contentChanged || previewChanged
-                        ) {
+                        if (oldRule == null || contentChanged || previewChanged) {
                             if (silentUpdate) {
                                 val insertedId = appDb.replaceRuleDao.insert(list).firstOrNull()
                                 if (insertedId != null) {
@@ -104,8 +115,7 @@ object RuleUpdate {
                                     )
                                 }
                                 upRules = true
-                            }
-                            else {
+                            } else {
                                 cacheReplaceRuleMap[url] = lists
                                 return true
                             }

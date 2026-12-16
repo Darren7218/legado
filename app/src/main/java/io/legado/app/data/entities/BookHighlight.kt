@@ -15,7 +15,7 @@ import kotlinx.parcelize.Parcelize
 @Parcelize
 @Entity(
     tableName = "highlights",
-    indices = [Index(value = ["bookUrl"])]
+    indices = [Index(value = ["bookUrl", "chapterIndex", "chapterPos", "time"])]
 )
 data class BookHighlight(
     @PrimaryKey

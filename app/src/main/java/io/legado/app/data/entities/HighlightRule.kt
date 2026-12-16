@@ -18,7 +18,11 @@ import java.util.regex.PatternSyntaxException
 @Parcelize
 @Entity(
     tableName = "highlightRules",
-    indices = [Index(value = ["uuid"], unique = true)]
+    indices = [
+        Index(value = ["uuid"], unique = true),
+        Index(value = ["isEnabled", "sortOrder"]),
+        Index(value = ["sortOrder"])
+    ]
 )
 data class HighlightRule(
     @PrimaryKey(autoGenerate = true)

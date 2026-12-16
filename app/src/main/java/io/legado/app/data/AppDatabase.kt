@@ -77,7 +77,7 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 115,
+    version = 116,
     exportSchema = true,
     entities = [Book::class, BookGroup::class, BookSource::class, BookChapter::class,
         ReplaceRule::class, SearchBook::class, SearchKeyword::class, Cookie::class,
@@ -202,87 +202,77 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
-                @Language("sql")
-                val insertBookGroupAllSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdAll}, '全部', -10, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdAll})
-                """.trimIndent()
-                db.execSQL(insertBookGroupAllSql)
-                @Language("sql")
-                val insertBookGroupLocalSql = """
-                    insert into book_groups(groupId, groupName, 'order', enableRefresh, show) 
-                    select ${BookGroup.IdLocal}, '本地', -9, 0, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdLocal})
-                """.trimIndent()
-                db.execSQL(insertBookGroupLocalSql)
-                @Language("sql")
-                val insertBookGroupMusicSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdAudio}, '音频', -8, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdAudio})
-                """.trimIndent()
-                db.execSQL(insertBookGroupMusicSql)
-                @Language("sql")
-                val insertBookGroupNetNoneGroupSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdNetNone}, '网络未分组', -7, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdNetNone})
-                """.trimIndent()
-                db.execSQL(insertBookGroupNetNoneGroupSql)
-                @Language("sql")
-                val insertBookGroupLocalNoneGroupSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdLocalNone}, '本地未分组', -6, 0
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdLocalNone})
-                """.trimIndent()
-                db.execSQL(insertBookGroupLocalNoneGroupSql)
-                @Language("sql")
-                val insertBookGroupVideoSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdVideo}, '视频', -5, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdVideo})
+                db.beginTransaction()
+                try {
+                    @Language("sql")
+                    val insertBookGroupAllSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdAll}, '全部', -10, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdAll})
                     """.trimIndent()
-                db.execSQL(insertBookGroupVideoSql)
-                @Language("sql")
-                val insertBookGroupErrorSql = """
-                    insert into book_groups(groupId, groupName, 'order', show) 
-                    select ${BookGroup.IdError}, '更新失败', -1, 1
-                    where not exists (select * from book_groups where groupId = ${BookGroup.IdError})
-                """.trimIndent()
-                db.execSQL(insertBookGroupErrorSql)
-                @Language("sql")
-                val upBookSourceLoginUiSql =
-                    "update book_sources set loginUi = null where loginUi = 'null'"
-                db.execSQL(upBookSourceLoginUiSql)
-                @Language("sql")
-                val upRssSourceLoginUiSql =
-                    "update rssSources set loginUi = null where loginUi = 'null'"
-                db.execSQL(upRssSourceLoginUiSql)
-                @Language("sql")
-                val upHttpTtsLoginUiSql =
-                    "update httpTTS set loginUi = null where loginUi = 'null'"
-                db.execSQL(upHttpTtsLoginUiSql)
-                @Language("sql")
-                val upHttpTtsConcurrentRateSql =
-                    "update httpTTS set concurrentRate = '0' where concurrentRate is null"
-                db.execSQL(upHttpTtsConcurrentRateSql)
-                db.query("select * from keyboardAssists order by serialNo").use {
-                    if (it.count == 0) {
-                        DefaultData.keyboardAssists.forEach { keyboardAssist ->
-                            val contentValues = ContentValues().apply {
-                                put("type", keyboardAssist.type)
-                                put("key", keyboardAssist.key)
-                                put("value", keyboardAssist.value)
-                                put("serialNo", keyboardAssist.serialNo)
+                    db.execSQL(insertBookGroupAllSql)
+                    @Language("sql")
+                    val insertBookGroupLocalSql = """
+                        insert into book_groups(groupId, groupName, 'order', enableRefresh, show) 
+                        select ${BookGroup.IdLocal}, '本地', -9, 0, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdLocal})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupLocalSql)
+                    @Language("sql")
+                    val insertBookGroupMusicSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdAudio}, '音频', -8, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdAudio})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupMusicSql)
+                    @Language("sql")
+                    val insertBookGroupNetNoneGroupSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdNetNone}, '网络未分组', -7, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdNetNone})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupNetNoneGroupSql)
+                    @Language("sql")
+                    val insertBookGroupLocalNoneGroupSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdLocalNone}, '本地未分组', -6, 0
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdLocalNone})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupLocalNoneGroupSql)
+                    @Language("sql")
+                    val insertBookGroupVideoSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdVideo}, '视频', -5, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdVideo})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupVideoSql)
+                    @Language("sql")
+                    val insertBookGroupErrorSql = """
+                        insert into book_groups(groupId, groupName, 'order', show) 
+                        select ${BookGroup.IdError}, '更新失败', -1, 1
+                        where not exists (select 1 from book_groups where groupId = ${BookGroup.IdError})
+                    """.trimIndent()
+                    db.execSQL(insertBookGroupErrorSql)
+                    db.query("select 1 from keyboardAssists limit 1").use {
+                        if (!it.moveToFirst()) {
+                            DefaultData.keyboardAssists.forEach { keyboardAssist ->
+                                val contentValues = ContentValues().apply {
+                                    put("type", keyboardAssist.type)
+                                    put("key", keyboardAssist.key)
+                                    put("value", keyboardAssist.value)
+                                    put("serialNo", keyboardAssist.serialNo)
+                                }
+                                db.insert(
+                                    "keyboardAssists",
+                                    SQLiteDatabase.CONFLICT_REPLACE,
+                                    contentValues
+                                )
                             }
-                            db.insert(
-                                "keyboardAssists",
-                                SQLiteDatabase.CONFLICT_REPLACE,
-                                contentValues
-                            )
                         }
                     }
+                    db.setTransactionSuccessful()
+                } finally {
+                    db.endTransaction()
                 }
             }
         }

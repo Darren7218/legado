@@ -51,7 +51,8 @@ interface BookDao {
 
     @Query(
         """
-        select * from books where type & ${BookType.text} > 0
+        select * from books where type & ${BookType.notShelf} = 0
+        and type & ${BookType.text} > 0
         and type & ${BookType.local} = 0
         and ((SELECT coalesce(sum(groupId), 0) FROM book_groups where groupId > 0) & `group`) = 0
         and (select show from book_groups where groupId = ${BookGroup.IdNetNone}) != 1
@@ -59,7 +60,7 @@ interface BookDao {
     )
     fun flowRoot(): Flow<List<Book>>
 
-    @Query("SELECT * FROM books order by durChapterTime desc")
+    @Query("SELECT * FROM books WHERE type & ${BookType.notShelf} = 0 order by durChapterTime desc")
     fun flowAll(): Flow<List<Book>>
 
     @Query(
@@ -76,18 +77,19 @@ interface BookDao {
     @Query("SELECT origin FROM books WHERE type & ${BookType.notShelf} = 0 AND type & ${BookType.local} = 0")
     fun flowBookshelfSourceOrigins(): Flow<List<String>>
 
-    @Query("SELECT * FROM books WHERE type & ${BookType.audio} > 0")
+    @Query("SELECT * FROM books WHERE type & ${BookType.notShelf} = 0 AND type & ${BookType.audio} > 0")
     fun flowAudio(): Flow<List<Book>>
 
-    @Query("SELECT * FROM books WHERE type & ${BookType.video} > 0")
+    @Query("SELECT * FROM books WHERE type & ${BookType.notShelf} = 0 AND type & ${BookType.video} > 0")
     fun flowVideo(): Flow<List<Book>>
 
-    @Query("SELECT * FROM books WHERE type & ${BookType.local} > 0")
+    @Query("SELECT * FROM books WHERE type & ${BookType.notShelf} = 0 AND type & ${BookType.local} > 0")
     fun flowLocal(): Flow<List<Book>>
 
     @Query(
         """
-        select * from books where type & ${BookType.audio} = 0 and type & ${BookType.local} = 0 and type & ${BookType.video} = 0
+        select * from books where type & ${BookType.notShelf} = 0
+        and type & ${BookType.audio} = 0 and type & ${BookType.local} = 0 and type & ${BookType.video} = 0
         and ((SELECT coalesce(sum(groupId), 0) FROM book_groups where groupId > 0) & `group`) = 0
         """
     )
@@ -95,19 +97,20 @@ interface BookDao {
 
     @Query(
         """
-        select * from books where type & ${BookType.local} > 0
+        select * from books where type & ${BookType.notShelf} = 0
+        and type & ${BookType.local} > 0
         and ((SELECT coalesce(sum(groupId), 0) FROM book_groups where groupId > 0) & `group`) = 0
         """
     )
     fun flowLocalNoGroup(): Flow<List<Book>>
 
-    @Query("SELECT * FROM books WHERE (`group` & :group) > 0")
+    @Query("SELECT * FROM books WHERE type & ${BookType.notShelf} = 0 AND (`group` & :group) > 0")
     fun flowByUserGroup(group: Long): Flow<List<Book>>
 
     @Query("SELECT * FROM books WHERE name like '%'||:key||'%' or author like '%'||:key||'%'")
     fun flowSearch(key: String): Flow<List<Book>>
 
-    @Query("SELECT * FROM books where type & ${BookType.updateError} > 0 order by durChapterTime desc")
+    @Query("SELECT * FROM books where type & ${BookType.notShelf} = 0 and type & ${BookType.updateError} > 0 order by durChapterTime desc")
     fun flowUpdateError(): Flow<List<Book>>
 
     @Query("SELECT * FROM books WHERE (`group` & :group) > 0")

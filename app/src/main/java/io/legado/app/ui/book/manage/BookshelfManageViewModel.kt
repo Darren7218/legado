@@ -99,11 +99,15 @@ class BookshelfManageViewModel(application: Application) : BaseViewModel(applica
         execute {
             books.forEach { it.saveReadRecordSnapshot() }
             appDb.bookDao.delete(*books.toTypedArray())
+            val remoteOrigins = books.filterNot { it.isLocal }.map { it.origin }.distinct()
+            val sourcesByOrigin = remoteOrigins.chunked(900)
+                .flatMap { appDb.bookSourceDao.getBookSources(it) }
+                .associateBy { it.bookSourceUrl }
             books.forEach {
                 if (it.isLocal) {
                     LocalBook.deleteBook(it, deleteOriginal)
                 } else {
-                    val source = appDb.bookSourceDao.getBookSource(it.origin)
+                    val source = sourcesByOrigin[it.origin]
                     SourceCallBack.callBackBook(SourceCallBack.DEL_BOOK_SHELF, source, it)
                 }
             }

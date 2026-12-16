@@ -34,7 +34,13 @@ import kotlin.math.max
 @TypeConverters(Book.Converters::class)
 @Entity(
     tableName = "books",
-    indices = [Index(value = ["name", "author"], unique = true)]
+    indices = [
+        Index(value = ["name", "author"], unique = true),
+        Index(value = ["durChapterTime"]),
+        Index(value = ["originName"]),
+        Index(value = ["origin"]),
+        Index(value = ["order"])
+    ]
 )
 data class Book(
     // 详情页Url(本地书源存储完整文件路径)

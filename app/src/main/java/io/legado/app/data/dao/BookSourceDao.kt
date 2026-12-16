@@ -233,16 +233,14 @@ interface BookSourceDao {
     val allLogin: List<BookSource>
 
     @get:Query(
-        """select bp.*
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
-        where b.enabled = 1 and b.bookSourceType = 0 order by b.customOrder"""
+        """select * from book_sources_part
+        where enabled = 1 and bookSourceType = 0 order by customOrder"""
     )
     val allTextEnabledPart: List<BookSourcePart>
 
     @get:Query(
-        """select bp.*
-        from book_sources b join book_sources_part bp on b.bookSourceUrl = bp.bookSourceUrl 
-        where b.enabled = 1 and b.bookSourceType = 2 order by b.customOrder"""
+        """select * from book_sources_part
+        where enabled = 1 and bookSourceType = 2 order by customOrder"""
     )
     val allImageEnabledPart: List<BookSourcePart>
 

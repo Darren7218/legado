@@ -50,9 +50,9 @@ interface ReadRecordDao {
         join readRecord snapshot on snapshot.rowid = (select rowid from readRecord
                 where displayBookName = history.displayBookName and displayAuthor = history.displayAuthor
                 order by lastRead desc, deviceId, bookName, author limit 1)
-        group by history.displayBookName, history.displayAuthor
-        having history.displayBookName like '%' || :searchKey || '%'
+        where history.displayBookName like '%' || :searchKey || '%'
             or history.displayAuthor like '%' || :searchKey || '%'
+        group by history.displayBookName, history.displayAuthor
         order by history.displayBookName collate localized, author collate localized"""
     )
     fun search(searchKey: String): List<ReadRecordShow>

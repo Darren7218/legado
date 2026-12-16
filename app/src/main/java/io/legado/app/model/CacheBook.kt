@@ -301,12 +301,22 @@ object CacheBook {
             val requestBook = book
             val source = bookSource
             if (source.supportContentBatch()) {
-                val chapters = downloads.waitingIndexes().asSequence()
+                val batchSize = source.contentBatchSize()
+                val candidateIndexes = downloads.waitingIndexes()
                     .filter { downloads.canBatch(it) }
-                    .mapNotNull { appDb.bookChapterDao.getChapter(requestBook.bookUrl, it) }
+                    .take((batchSize * 4).coerceAtLeast(batchSize))
+                val chaptersByIndex = if (candidateIndexes.isEmpty()) {
+                    emptyMap()
+                } else {
+                    candidateIndexes.chunked(900)
+                        .flatMap { appDb.bookChapterDao.getChapters(requestBook.bookUrl, it) }
+                        .associateBy { it.index }
+                }
+                val chapters = candidateIndexes.asSequence()
+                    .mapNotNull { chaptersByIndex[it] }
                     .filter { !it.isVolume && !BookHelp.hasContent(requestBook, it) }
                     .filterNot { needsResourceRefresh(requestBook, it) }
-                    .take(source.contentBatchSize()).toList()
+                    .take(batchSize).toList()
                 if (chapters.size >= 2) {
                     val tickets = downloads.claimBatch(chapters.map { it.index }, manual = true)
                     if (tickets.size >= 2) {

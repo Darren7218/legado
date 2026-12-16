@@ -25,8 +25,65 @@ object DatabaseMigrations {
             migration_39_40, migration_40_41, migration_41_42, migration_42_43,
             migration_100_101, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_112_113,
-            migration_113_114, migration_114_115,
+            migration_113_114, migration_114_115, migration_115_116,
         )
+    }
+
+    internal val migration_115_116 = object : Migration(115, 116) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // One-time legacy data repairs (moved out of per-launch onOpen).
+            db.execSQL("UPDATE `book_sources` SET `loginUi` = NULL WHERE `loginUi` = 'null'")
+            db.execSQL("UPDATE `rssSources` SET `loginUi` = NULL WHERE `loginUi` = 'null'")
+            db.execSQL("UPDATE `httpTTS` SET `loginUi` = NULL WHERE `loginUi` = 'null'")
+            db.execSQL("UPDATE `httpTTS` SET `concurrentRate` = '0' WHERE `concurrentRate` IS NULL")
+
+            // Drop redundant prefix indexes replaced by covering composite indexes.
+            db.execSQL("DROP INDEX IF EXISTS `index_highlights_bookUrl`")
+            db.execSQL("DROP INDEX IF EXISTS `index_bookmarks_bookName_bookAuthor`")
+
+            // BookSource indexes
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_book_sources_enabledExplore_customOrder` ON `book_sources` (`enabledExplore`, `customOrder`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_book_sources_customOrder` ON `book_sources` (`customOrder`)"
+            )
+            // Book indexes
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_books_durChapterTime` ON `books` (`durChapterTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_books_originName` ON `books` (`originName`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_books_origin` ON `books` (`origin`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_books_order` ON `books` (`order`)"
+            )
+            // BookHighlight covering composite index
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_highlights_bookUrl_chapterIndex_chapterPos_time` ON `highlights` (`bookUrl`, `chapterIndex`, `chapterPos`, `time`)"
+            )
+            // Bookmark covering composite index
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_bookmarks_bookName_bookAuthor_chapterIndex_chapterPos` ON `bookmarks` (`bookName`, `bookAuthor`, `chapterIndex`, `chapterPos`)"
+            )
+            // HighlightRule indexes
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_highlightRules_isEnabled_sortOrder` ON `highlightRules` (`isEnabled`, `sortOrder`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_highlightRules_sortOrder` ON `highlightRules` (`sortOrder`)"
+            )
+            // SearchKeyword indexes
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_search_keywords_lastUseTime` ON `search_keywords` (`lastUseTime`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_search_keywords_usage` ON `search_keywords` (`usage`)"
+            )
+        }
     }
 
     internal val migration_114_115 = object : Migration(114, 115) {
