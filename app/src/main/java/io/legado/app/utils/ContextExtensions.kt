@@ -395,12 +395,12 @@ fun Context.openFileUri(uri: Uri, type: String? = null) {
     }
 }
 
-@Suppress("DEPRECATION")
 val Context.isWifiConnect: Boolean
     @SuppressLint("MissingPermission")
     get() {
-        val info = connectivityManager.getNetworkInfo(ConnectivityManager.TYPE_WIFI)
-        return info?.isConnected == true
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
     }
 
 val Context.isPad: Boolean

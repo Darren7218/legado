@@ -18,8 +18,12 @@
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -237,17 +241,14 @@
         <!-- 关于界面 -->
         <activity
             android:name=".ui.about.AboutActivity"
-            android:launchMode="singleTask"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTask" />
         <!-- 书源管理 -->
         <activity
             android:name=".ui.book.source.manage.BookSourceActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <activity
             android:name=".ui.autoTask.AutoTaskActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <activity
             android:name=".ui.autoTask.AutoTaskEditActivity"
             android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
@@ -255,48 +256,39 @@
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
             android:name=".ui.autoTask.AutoTaskDebugActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 订阅源管理 -->
         <activity
             android:name=".ui.rss.source.manage.RssSourceActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- txt目录规则管理 -->
         <activity
             android:name=".ui.book.toc.rule.TxtTocRuleActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 替换规则界面 -->
         <activity
             android:name=".ui.replace.ReplaceRuleActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- Highlight rules -->
         <activity
             android:name=".ui.highlight.HighlightRuleActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 书籍管理 -->
         <activity
             android:name=".ui.book.manage.BookshelfManageActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 书源调试 -->
         <activity
             android:name=".ui.book.source.debug.BookSourceDebugActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 目录 -->
         <activity
             android:name=".ui.book.toc.TocActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- 正文搜索 -->
         <activity
             android:name=".ui.book.searchContent.SearchContentActivity"
-            android:launchMode="singleTop"
-            android:screenOrientation="behind" />
+            android:launchMode="singleTop" />
         <!-- RSS条目 -->
         <activity
             android:name=".ui.rss.article.RssSortActivity"
@@ -550,7 +542,11 @@
             android:foregroundServiceType="dataSync" />
         <service
             android:name=".service.WebService"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="local_network_web_bookshelf_service" />
+        </service>
         <service
             android:name=".service.McpService"
             android:foregroundServiceType="specialUse">

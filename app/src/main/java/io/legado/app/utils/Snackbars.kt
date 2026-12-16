@@ -1,7 +1,8 @@
-@file:Suppress("unused")
+@file:Suppress("unused", "ShowToast")
 
 package io.legado.app.utils
 
+import android.annotation.SuppressLint
 import android.view.View
 import androidx.annotation.StringRes
 import com.google.android.material.snackbar.Snackbar

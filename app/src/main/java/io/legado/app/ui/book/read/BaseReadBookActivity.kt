@@ -211,8 +211,9 @@ abstract class BaseReadBookActivity :
                     show(WindowInsets.Type.statusBars())
                 }
             }
+        } else {
+            upSystemUiVisibilityO(isInMultiWindow, toolBarHide)
         }
-        upSystemUiVisibilityO(isInMultiWindow, toolBarHide)
         if (toolBarHide) {
             setLightStatusBar(ReadBookConfig.durConfig.curStatusIconDark())
         } else {

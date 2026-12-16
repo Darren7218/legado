@@ -97,8 +97,13 @@ class WebService : BaseService() {
     }
     private val wakeLock: PowerManager.WakeLock by wakeLockDelegate
     private val wifiLockDelegate = lazy {
-        @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "legado:WebService")
+        val lockType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiManager?.createWifiLock(lockType, "legado:WebService")
             ?.apply {
                 setReferenceCounted(false)
             }

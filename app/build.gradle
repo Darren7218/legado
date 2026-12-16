@@ -149,7 +149,6 @@ android {
         jniLibs {
             // These dependencies already ship stripped; skip redundant strip attempts.
             keepDebugSymbols += [
-                    '**/libandroidx.graphics.path.so',
                     '**/libarchive-jni.so',
                     '**/libdatastore_shared_counter.so',
                     '**/libimage_processing_util_jni.so',

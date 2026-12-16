@@ -26,8 +26,7 @@ import io.legado.app.ui.widget.dialog.TextDialog
 inline fun <reified T : DialogFragment> AppCompatActivity.showDialogFragment(
     arguments: Bundle.() -> Unit = {}
 ) {
-    @Suppress("DEPRECATION")
-    val dialog = T::class.java.newInstance()
+    val dialog = T::class.java.getDeclaredConstructor().newInstance()
     val bundle = Bundle()
     bundle.apply(arguments)
     dialog.arguments = bundle
@@ -57,13 +56,8 @@ val WindowManager.windowSize: DisplayMetrics
                 )
             val windowWidth = windowMetrics.bounds.width()
             val windowHeight = windowMetrics.bounds.height()
-            var insetsWidth = insets.left + insets.right
-            var insetsHeight = insets.top + insets.bottom
-            if (windowWidth > windowHeight) {
-                val tmp = insetsWidth
-                insetsWidth = insetsHeight
-                insetsHeight = tmp
-            }
+            val insetsWidth = insets.left + insets.right
+            val insetsHeight = insets.top + insets.bottom
             displayMetrics.widthPixels = windowWidth - insetsWidth
             displayMetrics.heightPixels = windowHeight - insetsHeight
         } else {
@@ -73,13 +67,15 @@ val WindowManager.windowSize: DisplayMetrics
         return displayMetrics
     }
 
-@Suppress("DEPRECATION")
 fun Activity.fullScreen() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        window.setDecorFitsSystemWindows(true)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+    } else {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
     }
-    window.decorView.systemUiVisibility =
-        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    @Suppress("DEPRECATION")
     window.clearFlags(
         WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
                 or WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION

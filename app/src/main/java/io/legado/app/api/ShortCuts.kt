@@ -60,4 +60,8 @@ object ShortCuts {
         )
     }
 
+    fun reportShortcutUsed(context: Context, shortcutId: String) {
+        ShortcutManagerCompat.reportShortcutUsed(context, shortcutId)
+    }
+
 }

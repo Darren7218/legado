@@ -62,24 +62,31 @@ object AppConst {
 
     val appInfo: AppInfo by lazy {
         val appInfo = AppInfo()
-        @Suppress("DEPRECATION")
-        appCtx.packageManager.getPackageInfo(appCtx.packageName, PackageManager.GET_ACTIVITIES)
-            ?.let {
-                appInfo.versionName = it.versionName!!
-                appInfo.appVariant = when {
-                    it.packageName.contains("releaseA") -> AppVariant.BETA_RELEASEA
-                    isBeta -> AppVariant.BETA_RELEASE
-                    isOfficial -> AppVariant.OFFICIAL
-                    else -> AppVariant.UNKNOWN
-                }
-
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    appInfo.versionCode = it.longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    appInfo.versionCode = it.versionCode.toLong()
-                }
+        val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            appCtx.packageManager.getPackageInfo(
+                appCtx.packageName,
+                PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appCtx.packageManager.getPackageInfo(appCtx.packageName, 0)
+        }
+        packageInfo?.let {
+            appInfo.versionName = it.versionName!!
+            appInfo.appVariant = when {
+                it.packageName.contains("releaseA") -> AppVariant.BETA_RELEASEA
+                isBeta -> AppVariant.BETA_RELEASE
+                isOfficial -> AppVariant.OFFICIAL
+                else -> AppVariant.UNKNOWN
             }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                appInfo.versionCode = it.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                appInfo.versionCode = it.versionCode.toLong()
+            }
+        }
         appInfo
     }
 

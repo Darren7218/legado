@@ -364,7 +364,12 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
             }
         }
         dialog.window?.let { window ->
-            window.decorView.systemUiVisibility = activity?.window?.decorView?.systemUiVisibility ?: 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = activity?.window?.decorView?.systemUiVisibility ?: 0
+            }
             window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         }
         return dialog

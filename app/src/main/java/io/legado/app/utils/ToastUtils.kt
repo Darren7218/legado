@@ -27,6 +27,13 @@ fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT
     runOnUI {
         kotlin.runCatching {
             toast?.cancel()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+                this !is android.app.Activity
+            ) {
+                toast = Toast.makeText(this, message ?: "", duration)
+                toast?.show()
+                return@runCatching
+            }
             toast = Toast(this)
             val isLight = ColorUtils.isColorLight(bottomBackground)
             ViewToastBinding.inflate(layoutInflater).run {

@@ -133,7 +133,7 @@ class ReaderInfoBarView @JvmOverloads constructor(
             context,
             timeReceiver,
             IntentFilter(Intent.ACTION_TIME_TICK),
-            ContextCompat.RECEIVER_EXPORTED,
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 

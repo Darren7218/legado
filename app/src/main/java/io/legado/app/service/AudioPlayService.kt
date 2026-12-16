@@ -138,8 +138,13 @@ class AudioPlayService : BaseService(),
     }
     private val wakeLock by wakeLockDelegate
     private val wifiLockDelegate = lazy {
-        @Suppress("DEPRECATION")
-        wifiManager?.createWifiLock(WIFI_MODE_FULL_HIGH_PERF, "legado:AudioPlayService")?.apply {
+        val lockType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            @Suppress("DEPRECATION")
+            WIFI_MODE_FULL_HIGH_PERF
+        }
+        wifiManager?.createWifiLock(lockType, "legado:AudioPlayService")?.apply {
             setReferenceCounted(false)
         }
     }
