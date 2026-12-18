@@ -51,8 +51,8 @@ class ForegroundServicesHardeningTest {
         val audioOnDestroy = audioSource.substringAfter("override fun onDestroy()")
             .substringBefore("private fun play(")
         assertTrue(
-            audioOnDestroy.indexOf("upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)") in
-                0 until audioOnDestroy.indexOf("mediaSessionCompat.release()")
+            audioOnDestroy.indexOf("upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)") in
+                0 until audioOnDestroy.indexOf("mediaSession.release()")
         )
         assertTrue(audioSource.contains("wakeLockDelegate.isInitialized()"))
         assertTrue(audioSource.contains("if (wakeLock.isHeld) wakeLock.release()"))

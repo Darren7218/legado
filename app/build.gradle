@@ -263,7 +263,7 @@ dependencies {
     implementation(libs.lifecycle.service)
 
     //media
-    implementation(libs.media.media)
+    implementation(libs.media3.session)
     // For media playback using ExoPlayer
     implementation(libs.media3.exoplayer)
     // For loading data using the OkHttp network stack

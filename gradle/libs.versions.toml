@@ -23,7 +23,6 @@ coroutines = "1.11.0"
 liveeventbus = "1.8.14"
 markwon = "4.6.2"
 material = "1.14.0"
-media = "1.8.0"
 danmaku = "0.9.25"
 nanoHttpd = "2.3.1"
 okhttp = "5.4.0"
@@ -116,9 +115,9 @@ lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.r
 lyricViewx = { module = "com.github.Moriafly:LyricViewX", version.ref = "lyricViewx" }
 
 
-media-media = { module = "androidx.media:media", version.ref = "media" }
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 gsyVideoPlayer-java = { module = "io.github.carguo:gsyvideoplayer-java", version.ref = "gsyvideoplayer" }
 gsyVideoPlayer-exo2 = { module = "io.github.carguo:gsyvideoplayer-exo2", version.ref = "gsyvideoplayer" }

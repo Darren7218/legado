@@ -1,63 +1,70 @@
 package io.legado.app.help
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.support.v4.media.session.PlaybackStateCompat
-import androidx.media.AudioAttributesCompat
-import androidx.media.AudioFocusRequestCompat
-import androidx.media.AudioManagerCompat
+import android.os.Build
 import io.legado.app.R
 import splitties.systemservices.audioManager
 
+enum class MediaPlaybackState {
+    STOPPED,
+    BUFFERING,
+    PAUSED,
+    PLAYING,
+}
+
+class AudioFocusHandle internal constructor(
+    val listener: AudioManager.OnAudioFocusChangeListener,
+    val request: AudioFocusRequest?,
+)
+
 object MediaHelp {
 
-    const val MEDIA_SESSION_ACTIONS = (PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-            or PlaybackStateCompat.ACTION_REWIND
-            or PlaybackStateCompat.ACTION_PLAY
-            or PlaybackStateCompat.ACTION_PLAY_PAUSE
-            or PlaybackStateCompat.ACTION_PAUSE
-            or PlaybackStateCompat.ACTION_STOP
-            or PlaybackStateCompat.ACTION_FAST_FORWARD
-            or PlaybackStateCompat.ACTION_SKIP_TO_NEXT
-            or PlaybackStateCompat.ACTION_SEEK_TO
-            or PlaybackStateCompat.ACTION_SET_RATING
-            or PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID
-            or PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH
-            or PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM
-            or PlaybackStateCompat.ACTION_PLAY_FROM_URI
-            or PlaybackStateCompat.ACTION_PREPARE
-            or PlaybackStateCompat.ACTION_PREPARE_FROM_MEDIA_ID
-            or PlaybackStateCompat.ACTION_PREPARE_FROM_SEARCH
-            or PlaybackStateCompat.ACTION_PREPARE_FROM_URI
-            or PlaybackStateCompat.ACTION_SET_REPEAT_MODE
-            or PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE
-            or PlaybackStateCompat.ACTION_SET_CAPTIONING_ENABLED)
-
-    fun buildAudioFocusRequestCompat(
-        audioFocusChangeListener: AudioManager.OnAudioFocusChangeListener
-    ): AudioFocusRequestCompat {
-        val mPlaybackAttributes = AudioAttributesCompat.Builder()
-            .setUsage(AudioAttributesCompat.USAGE_MEDIA)
-            .setContentType(AudioAttributesCompat.CONTENT_TYPE_MUSIC)
-            .build()
-        return AudioFocusRequestCompat.Builder(AudioManagerCompat.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(mPlaybackAttributes)
-            .setOnAudioFocusChangeListener(audioFocusChangeListener)
-            .build()
+    fun buildAudioFocusRequest(
+        audioFocusChangeListener: AudioManager.OnAudioFocusChangeListener,
+    ): AudioFocusHandle {
+        val request = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+        } else {
+            null
+        }
+        return AudioFocusHandle(audioFocusChangeListener, request)
     }
-
 
     /**
      * @return 音频焦点
      */
-    fun requestFocus(focusRequest: AudioFocusRequestCompat): Boolean {
-        val request = AudioManagerCompat.requestAudioFocus(audioManager, focusRequest)
-        return request == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    fun requestFocus(focusRequest: AudioFocusHandle): Boolean {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest.request != null) {
+            audioManager.requestAudioFocus(focusRequest.request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                focusRequest.listener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN,
+            )
+        }
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
-    fun abandonFocus(focusRequest: AudioFocusRequestCompat) {
-        AudioManagerCompat.abandonAudioFocusRequest(audioManager, focusRequest)
+    fun abandonFocus(focusRequest: AudioFocusHandle) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest.request != null) {
+            audioManager.abandonAudioFocusRequest(focusRequest.request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(focusRequest.listener)
+        }
     }
 
     /**

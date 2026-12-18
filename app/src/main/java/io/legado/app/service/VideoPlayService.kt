@@ -15,9 +15,6 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.support.v4.media.MediaMetadataCompat
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -35,6 +32,8 @@ import androidx.dynamicanimation.animation.SpringForce
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
 import com.bumptech.glide.Glide
 import com.shuyu.gsyvideoplayer.listener.GSYSampleCallBack
 import io.legado.app.R
@@ -43,15 +42,17 @@ import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.IntentAction
 import io.legado.app.constant.NotificationId
+import io.legado.app.help.AudioFocusHandle
 import io.legado.app.help.MediaHelp
+import io.legado.app.help.MediaPlaybackState
+import io.legado.app.help.RemoteControlPlayer
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.gsyVideo.FloatingPlayer
 import io.legado.app.model.VideoPlay
-import io.legado.app.receiver.MediaButtonReceiver
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.activityPendingIntent
-import io.legado.app.utils.broadcastPendingIntent
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.servicePendingIntent
 import kotlinx.coroutines.CancellationException
@@ -68,7 +69,7 @@ import kotlin.math.abs
 /**
  * 视频悬浮窗服务
  */
-class VideoPlayService : BaseService() {
+class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener {
     companion object {
         @JvmStatic
         var pause = true
@@ -77,9 +78,36 @@ class VideoPlayService : BaseService() {
     }
     private lateinit var windowManager: WindowManager
     private lateinit var params: WindowManager.LayoutParams
-    private val mediaSessionCompat by lazy {
-        MediaSessionCompat(this, "videoPlayService")
+    private val mFocusRequestDelegate = lazy {
+        MediaHelp.buildAudioFocusRequest(this)
     }
+    private val mFocusRequest: AudioFocusHandle by mFocusRequestDelegate
+    private var needResumeOnAudioFocusGain = false
+    @OptIn(UnstableApi::class)
+    private val remotePlayerDelegate = lazy {
+        RemoteControlPlayer(
+            mediaId = "videoPlay",
+            onPlay = { resume() },
+            onPause = { pause() },
+            onStop = { stop() },
+            onSkipToNext = { VideoPlay.upDurIndex(1, playerView) },
+            onSkipToPrevious = { VideoPlay.upDurIndex(-1, playerView) },
+            onSeekTo = { pos -> playerView.seekTo(pos) },
+        )
+    }
+    private val remotePlayer by remotePlayerDelegate
+    @OptIn(UnstableApi::class)
+    private val mediaSessionDelegate = lazy {
+        RemoteControlPlayer.buildMediaSession(
+            context = this,
+            id = "videoPlayService",
+            player = remotePlayer,
+            customActions = mapOf(
+                APP_ACTION_STOP to ::stop,
+            ),
+        )
+    }
+    private val mediaSession: MediaSession by mediaSessionDelegate
     private val floatingView by lazy {
         LayoutInflater.from(this).inflate(R.layout.floating_video_player, FrameLayout(this), false)
     }
@@ -279,38 +307,8 @@ class VideoPlayService : BaseService() {
         return startResult
     }
 
-    @SuppressLint("UnspecifiedImmutableFlag")
     private fun initMediaSession() {
-        mediaSessionCompat.setFlags(
-            MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
-                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
-        )
-        mediaSessionCompat.setCallback(object : MediaSessionCompat.Callback() {
-            override fun onSeekTo(pos: Long) = playerView.seekTo(pos)
-            override fun onPlay() = resume()
-            override fun onPause() = pause()
-            override fun onCustomAction(action: String?, extras: Bundle?) {
-                action ?: return
-                when (action) {
-                    APP_ACTION_STOP -> stop()
-                }
-            }
-            override fun onSkipToPrevious() {
-                super.onSkipToPrevious()
-                VideoPlay.upDurIndex(-1, playerView)
-            }
-            override fun onSkipToNext() {
-                super.onSkipToNext()
-                VideoPlay.upDurIndex(1, playerView)
-            }
-        })
-        mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(
-                Intent.ACTION_MEDIA_BUTTON,
-                mutable = true,
-            )
-        )
-        mediaSessionCompat.isActive = true
+        mediaSession
     }
 
     private fun upVideoPlayNotification() {
@@ -367,17 +365,65 @@ class VideoPlayService : BaseService() {
         )
     }
 
+    override fun onAudioFocusChange(focusChange: Int) {
+        if (AppConfig.ignoreAudioFocus) {
+            AppLog.put("忽略音频焦点处理(视频)")
+            return
+        }
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                if (needResumeOnAudioFocusGain) {
+                    AppLog.put("音频焦点获得,继续播放视频")
+                    resume()
+                }
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                AppLog.put("音频焦点丢失,暂停播放视频")
+                needResumeOnAudioFocusGain = false
+                pause()
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                AppLog.put("音频焦点暂时丢失,暂停播放视频")
+                if (!pause) {
+                    needResumeOnAudioFocusGain = true
+                    pause(abandonFocus = false)
+                }
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                AppLog.put("音频焦点短暂丢失,不做处理")
+            }
+        }
+    }
+
+    private fun requestFocus(): Boolean {
+        if (AppConfig.ignoreAudioFocus) {
+            return true
+        }
+        return MediaHelp.requestFocus(mFocusRequest)
+    }
+
+    private fun abandonFocus() {
+        MediaHelp.abandonFocus(mFocusRequest)
+    }
+
     /**
      * 暂停播放
      */
-    private fun pause(fromCB: Boolean = false) {
+    private fun pause(fromCB: Boolean = false, abandonFocus: Boolean = true) {
         try {
             pause = true
+            if (abandonFocus) {
+                needResumeOnAudioFocusGain = false
+                abandonFocus()
+            }
             upPlayProgressJob?.cancel()
             if (!fromCB) {
                 playerView.onVideoPause()
             }
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
+            upMediaSessionPlaybackState(MediaPlaybackState.PAUSED)
             upVideoPlayNotification()
         } catch (e: Exception) {
             e.printOnDebug()
@@ -390,6 +436,11 @@ class VideoPlayService : BaseService() {
     @SuppressLint("WakelockTimeout")
     private fun resume(fromCB: Boolean = false) {
         try {
+            needResumeOnAudioFocusGain = false
+            if (!requestFocus()) {
+                pause(fromCB = false, abandonFocus = false)
+                return
+            }
             pause = false
             if (!fromCB) {
                 playerView.onVideoResume()
@@ -409,25 +460,21 @@ class VideoPlayService : BaseService() {
         upPlayProgressJob?.cancel()
         upPlayProgressJob = lifecycleScope.launch {
             while (isActive) {
-                upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                upMediaSessionPlaybackState(MediaPlaybackState.PLAYING)
                 pause = false
                 delay(500)
             }
         }
     }
 
-    private fun upMediaSessionPlaybackState(state: Int) {
+    @OptIn(UnstableApi::class)
+    private fun upMediaSessionPlaybackState(state: MediaPlaybackState) {
         val position = if (playerInitialized) playerView.getCurrentPositionWhenPlaying() else 0L
-        mediaSessionCompat.setPlaybackState(
-            PlaybackStateCompat.Builder()
-                .setActions(MediaHelp.MEDIA_SESSION_ACTIONS)
-                .setState(state, position, 1f)
-                .addCustomAction(
-                    APP_ACTION_STOP,
-                    getString(R.string.stop),
-                    R.drawable.ic_stop_black_24dp
-                )
-                .build()
+        val duration = if (playerInitialized) playerView.getDuration() else 0L
+        remotePlayer.updatePlaybackState(
+            state = state,
+            positionMs = position,
+            durationMs = duration,
         )
     }
 
@@ -474,13 +521,17 @@ class VideoPlayService : BaseService() {
             getString(R.string.stop),
             servicePendingIntent<VideoPlayService>(IntentAction.stop)
         )
-        builder.setStyle(
-            androidx.media.app.NotificationCompat.MediaStyle()
-                .setShowActionsInCompactView(0, 1, 2)
-                .setMediaSession(mediaSessionCompat.sessionToken)
-        )
+        applyMediaStyle(builder)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         return builder
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyMediaStyle(builder: NotificationCompat.Builder) {
+        builder.setStyle(
+            MediaStyleNotificationHelper.MediaStyle(mediaSession)
+                .setShowActionsInCompactView(0, 1, 2)
+        )
     }
 
     @OptIn(UnstableApi::class)
@@ -579,8 +630,12 @@ class VideoPlayService : BaseService() {
         playerView.setVideoAllCallBack(object : GSYSampleCallBack() {
             override fun onPrepared(url: String?, vararg objects: Any?) {
                 mediaNotificationReady = true
+                if (!requestFocus()) {
+                    pause(fromCB = false, abandonFocus = false)
+                } else {
+                    upPlayProgress()
+                }
                 upMediaMetadata()
-                upPlayProgress()
                 upVideoPlayNotification()
                 //根据实际视频比例再次调整悬浮窗高度,来适配竖屏视频。如果是全屏切换过来的时候不会触发
                 val videoWidth = playerView.currentVideoWidth
@@ -636,15 +691,16 @@ class VideoPlayService : BaseService() {
     }
 
 
+    @OptIn(UnstableApi::class)
     private fun upMediaMetadata() {
-        val metadata = MediaMetadataCompat.Builder()
-            .putBitmap(MediaMetadataCompat.METADATA_KEY_ART, cover)
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, VideoPlay.videoTitle ?: "null")
-            .putText(MediaMetadataCompat.METADATA_KEY_ARTIST, VideoPlay.book?.name ?: "视频播放")
-            .putText(MediaMetadataCompat.METADATA_KEY_ALBUM, VideoPlay.book?.author ?: "null")
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, playerView.getDuration())
-            .build()
-        mediaSessionCompat.setMetadata(metadata)
+        val duration = if (playerInitialized) playerView.getDuration() else 0L
+        remotePlayer.updateMetadata(
+            title = VideoPlay.videoTitle ?: "null",
+            artist = VideoPlay.book?.name ?: "视频播放",
+            album = VideoPlay.book?.author ?: "null",
+            artwork = cover,
+            durationMs = duration,
+        )
     }
 
     override fun onDestroy() {
@@ -658,8 +714,22 @@ class VideoPlayService : BaseService() {
                 windowManager.removeView(floatingView)
             }
         }
-        runCatching { upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED) }
-        runCatching { mediaSessionCompat.release() }
+        runCatching {
+            if (mFocusRequestDelegate.isInitialized()) {
+                abandonFocus()
+            }
+        }
+        runCatching {
+            if (mediaSessionDelegate.isInitialized()) {
+                upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)
+                mediaSession.release()
+            }
+        }
+        runCatching {
+            if (remotePlayerDelegate.isInitialized()) {
+                remotePlayer.release()
+            }
+        }
         runCatching { broadcastReceiver?.let { unregisterReceiver(it) } }
         runCatching { application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks) }
         runCatching {

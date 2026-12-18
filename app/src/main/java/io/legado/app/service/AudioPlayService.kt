@@ -11,22 +11,19 @@ import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
 import android.os.Build
-import android.os.Bundle
 import android.os.PowerManager
-import android.support.v4.media.MediaMetadataCompat
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
-import androidx.media.AudioFocusRequestCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
 import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.base.BaseService
@@ -38,7 +35,10 @@ import io.legado.app.constant.NotificationId
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.Status
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.AudioFocusHandle
 import io.legado.app.help.MediaHelp
+import io.legado.app.help.MediaPlaybackState
+import io.legado.app.help.RemoteControlPlayer
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.ExoPlayerHelper
@@ -49,7 +49,6 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl.Companion.getMediaItem
 import io.legado.app.receiver.MediaButtonReceiver
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.utils.activityPendingIntent
-import io.legado.app.utils.broadcastPendingIntent
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.isForegroundServiceStartDenied
 import io.legado.app.utils.isJsonArray
@@ -109,13 +108,6 @@ class AudioPlayService : BaseService(),
         var url: String = ""
             private set
 
-        private const val MEDIA_SESSION_ACTIONS = (PlaybackStateCompat.ACTION_PLAY
-                or PlaybackStateCompat.ACTION_PAUSE
-                or PlaybackStateCompat.ACTION_PLAY_PAUSE
-                or PlaybackStateCompat.ACTION_SEEK_TO
-                or PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
-                or PlaybackStateCompat.ACTION_SKIP_TO_NEXT)
-
         private const val APP_ACTION_STOP = "Stop"
         private const val APP_ACTION_TIMER = "Timer"
 
@@ -163,17 +155,44 @@ class AudioPlayService : BaseService(),
         }
     }
     private val mFocusRequestDelegate = lazy {
-        MediaHelp.buildAudioFocusRequestCompat(this)
+        MediaHelp.buildAudioFocusRequest(this)
     }
-    private val mFocusRequest: AudioFocusRequestCompat by mFocusRequestDelegate
+    private val mFocusRequest: AudioFocusHandle by mFocusRequestDelegate
     private val exoPlayerDelegate = lazy {
         ExoPlayerHelper.createHttpExoPlayer(this)
     }
     private val exoPlayer: ExoPlayer by exoPlayerDelegate
-    private val mediaSessionCompatDelegate = lazy {
-        MediaSessionCompat(this, "readAloud")
+    @OptIn(UnstableApi::class)
+    private val remotePlayerDelegate = lazy {
+        RemoteControlPlayer(
+            mediaId = "audioPlay",
+            onPlay = ::resume,
+            onPause = { pause() },
+            onStop = ::stopSelf,
+            onSkipToNext = AudioPlay::next,
+            onSkipToPrevious = AudioPlay::prev,
+            onSeekTo = { pos ->
+                position = pos.toInt()
+                AudioPlay.playPositionChanged(position)
+                exoPlayer.seekTo(pos)
+            },
+        )
     }
-    private val mediaSessionCompat by mediaSessionCompatDelegate
+    private val remotePlayer by remotePlayerDelegate
+    @OptIn(UnstableApi::class)
+    private val mediaSessionDelegate = lazy {
+        RemoteControlPlayer.buildMediaSession(
+            context = this,
+            id = "readAloud",
+            player = remotePlayer,
+            customActions = mapOf(
+                APP_ACTION_STOP to ::stopSelf,
+                APP_ACTION_TIMER to ::addTimer,
+            ),
+            onMediaButtonEvent = { MediaButtonReceiver.handleIntent(this@AudioPlayService, it) },
+        )
+    }
+    private val mediaSession: MediaSession by mediaSessionDelegate
     private var broadcastReceiver: BroadcastReceiver? = null
     private var needResumeOnAudioFocusGain = false
     private var position = AudioPlay.book?.durChapterPos ?: 0
@@ -201,7 +220,7 @@ class AudioPlayService : BaseService(),
         AudioPlay.registerService(this)
         initMediaSession()
         initBroadcastReceiver()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+        upMediaSessionPlaybackState(MediaPlaybackState.PLAYING)
         doDs()
         execute {
             val book = AudioPlay.book
@@ -253,7 +272,7 @@ class AudioPlayService : BaseService(),
                     if (playSpeed != 1f) {
                         upSpeed(playSpeed)
                     }
-                    upMediaSessionPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
+                    upMediaSessionPlaybackState(MediaPlaybackState.BUFFERING)
                     play(generation = generation)
                 }
 
@@ -263,7 +282,7 @@ class AudioPlayService : BaseService(),
                     exoPlayer.stop()
                     upPlayProgressJob?.cancel()
                     AudioPlay.status = Status.STOP
-                    upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+                    upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)
                     postEvent(EventBus.AUDIO_STATE, Status.STOP)
                     pause = true
                     upAudioPlayNotification()
@@ -310,15 +329,18 @@ class AudioPlayService : BaseService(),
         if (mFocusRequestDelegate.isInitialized()) {
             abandonFocus()
         }
+        if (mediaSessionDelegate.isInitialized()) {
+            upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)
+            mediaSession.release()
+        }
+        if (remotePlayerDelegate.isInitialized()) {
+            remotePlayer.release()
+        }
         if (exoPlayerDelegate.isInitialized()) {
             playerListener?.let(exoPlayer::removeListener)
             exoPlayer.release()
         }
         playerListener = null
-        if (mediaSessionCompatDelegate.isInitialized()) {
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
-            mediaSessionCompat.release()
-        }
         broadcastReceiver?.let { receiver ->
             kotlin.runCatching { unregisterReceiver(receiver) }
         }
@@ -435,7 +457,7 @@ class AudioPlayService : BaseService(),
             position = exoPlayer.currentPosition.toInt()
             AudioPlay.playPositionChanged(position)
             if (exoPlayer.isPlaying) exoPlayer.pause()
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
+            upMediaSessionPlaybackState(MediaPlaybackState.PAUSED)
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
             upAudioPlayNotification()
@@ -609,15 +631,16 @@ class AudioPlayService : BaseService(),
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun upMediaMetadata() {
-        val metadata = MediaMetadataCompat.Builder()
-            .putBitmap(MediaMetadataCompat.METADATA_KEY_ART, cover)
-            .putText(MediaMetadataCompat.METADATA_KEY_TITLE, AudioPlay.durChapter?.title ?: "null")
-            .putText(MediaMetadataCompat.METADATA_KEY_ARTIST, AudioPlay.book?.name ?: "null")
-            .putText(MediaMetadataCompat.METADATA_KEY_ALBUM, AudioPlay.book?.author ?: "null")
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, exoPlayer.duration)
-            .build()
-        mediaSessionCompat.setMetadata(metadata)
+        val duration = if (exoPlayerDelegate.isInitialized()) exoPlayer.duration else 0L
+        remotePlayer.updateMetadata(
+            title = AudioPlay.durChapter?.title ?: "null",
+            artist = AudioPlay.book?.name ?: "null",
+            album = AudioPlay.book?.author ?: "null",
+            artwork = cover,
+            durationMs = duration,
+        )
     }
 
     private fun resetAudioSkipState(generation: Long) {
@@ -785,7 +808,7 @@ class AudioPlayService : BaseService(),
                     postEvent(EventBus.AUDIO_BUFFER_PROGRESS, exoPlayer.bufferedPosition.toInt())
                     postEvent(EventBus.AUDIO_PROGRESS, AudioPlay.durChapterPos)
                     postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())
-                    upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+                    upMediaSessionPlaybackState(MediaPlaybackState.PLAYING)
                     //更新歌词
                     AudioPlay.callback?.upLyricP(durP.toInt())
                     chapterCompleted = tryAutoSkipOutro(durP, generation)
@@ -799,77 +822,24 @@ class AudioPlayService : BaseService(),
     /**
      * 更新媒体状态
      */
-    private fun upMediaSessionPlaybackState(state: Int) {
-        mediaSessionCompat.setPlaybackState(
-            PlaybackStateCompat.Builder()
-                .setActions(MEDIA_SESSION_ACTIONS)
-                .setState(state, exoPlayer.currentPosition, 1f)
-                .setBufferedPosition(exoPlayer.bufferedPosition)
-                .addCustomAction(
-                    APP_ACTION_STOP,
-                    getString(R.string.stop),
-                    R.drawable.ic_stop_black_24dp
-                )
-                .addCustomAction(
-                    APP_ACTION_TIMER,
-                    getString(R.string.set_timer),
-                    R.drawable.ic_time_add_24dp
-                )
-                .build()
+    @OptIn(UnstableApi::class)
+    private fun upMediaSessionPlaybackState(state: MediaPlaybackState) {
+        val positionMs = if (exoPlayerDelegate.isInitialized()) exoPlayer.currentPosition else position.toLong()
+        val bufferedMs = if (exoPlayerDelegate.isInitialized()) exoPlayer.bufferedPosition else positionMs
+        val durationMs = if (exoPlayerDelegate.isInitialized()) exoPlayer.duration else 0L
+        remotePlayer.updatePlaybackState(
+            state = state,
+            positionMs = positionMs,
+            bufferedPositionMs = bufferedMs,
+            durationMs = durationMs,
         )
     }
 
     /**
      * 初始化MediaSession, 注册多媒体按钮
      */
-    @SuppressLint("UnspecifiedImmutableFlag")
     private fun initMediaSession() {
-        mediaSessionCompat.setFlags(
-            MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
-                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
-        )
-        mediaSessionCompat.setCallback(object : MediaSessionCompat.Callback() {
-            override fun onSeekTo(pos: Long) {
-                position = pos.toInt()
-                AudioPlay.playPositionChanged(position)
-                exoPlayer.seekTo(pos)
-            }
-
-            override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
-                return MediaButtonReceiver.handleIntent(this@AudioPlayService, mediaButtonEvent)
-            }
-
-            override fun onPlay() = resume()
-
-            override fun onPause() = pause()
-
-            override fun onCustomAction(action: String?, extras: Bundle?) {
-                action ?: return
-
-                when (action) {
-                    APP_ACTION_STOP -> stopSelf()
-                    APP_ACTION_TIMER -> addTimer()
-                }
-            }
-
-            override fun onSkipToPrevious() {
-                super.onSkipToPrevious()
-                AudioPlay.prev()
-            }
-
-            override fun onSkipToNext() {
-                super.onSkipToNext()
-                AudioPlay.next()
-            }
-
-        })
-        mediaSessionCompat.setMediaButtonReceiver(
-            broadcastPendingIntent<MediaButtonReceiver>(
-                Intent.ACTION_MEDIA_BUTTON,
-                mutable = true,
-            )
-        )
-        mediaSessionCompat.isActive = true
+        mediaSession
     }
 
     /**
@@ -996,13 +966,17 @@ class AudioPlayService : BaseService(),
             getString(R.string.set_timer),
             servicePendingIntent<AudioPlayService>(IntentAction.addTimer)
         )
-        builder.setStyle(
-            androidx.media.app.NotificationCompat.MediaStyle()
-                .setShowActionsInCompactView(0, 1, 2)
-                .setMediaSession(mediaSessionCompat.sessionToken)
-        )
+        applyMediaStyle(builder)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         return builder
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun applyMediaStyle(builder: NotificationCompat.Builder) {
+        builder.setStyle(
+            MediaStyleNotificationHelper.MediaStyle(mediaSession)
+                .setShowActionsInCompactView(0, 1, 2)
+        )
     }
 
     private fun upAudioPlayNotification() {

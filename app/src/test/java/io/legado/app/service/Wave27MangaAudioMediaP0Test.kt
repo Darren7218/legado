@@ -45,7 +45,7 @@ class Wave27MangaAudioMediaP0Test {
     fun `AudioPlayService and BaseReadAloudService fix focus gain and lazy teardown`() {
         val audio = readSource("io/legado/app/service/AudioPlayService.kt")
         assertTrue(audio.contains("if (exoPlayerDelegate.isInitialized())"))
-        assertTrue(audio.contains("if (mediaSessionCompatDelegate.isInitialized())"))
+        assertTrue(audio.contains("if (mediaSessionDelegate.isInitialized())"))
         assertTrue(audio.contains("if (mFocusRequestDelegate.isInitialized())"))
 
         val readAloud = readSource("io/legado/app/service/BaseReadAloudService.kt")

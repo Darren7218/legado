@@ -21,8 +21,8 @@ class Phase15PlatformServicesImportTest {
 
         val videoDestroy = videoService.substringAfter("override fun onDestroy()")
         assertTrue(
-            videoDestroy.indexOf("upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)") in
-                0 until videoDestroy.indexOf("mediaSessionCompat.release()")
+            videoDestroy.indexOf("upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)") in
+                0 until videoDestroy.indexOf("mediaSession.release()")
         )
         assertTrue(videoDestroy.contains("if (playerInitialized)"))
         assertTrue(videoDestroy.contains("cancelAnimator()"))
@@ -44,7 +44,7 @@ class Phase15PlatformServicesImportTest {
             .substringBefore("fun Context.startForegroundServiceCompat")
         assertTrue(pendingIntentSection.contains("FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE"))
         assertTrue(pendingIntentSection.contains("mutable: Boolean = false"))
-        assertTrue(readAloudService.contains("mutable = true"))
+        assertTrue(readAloudService.contains("MediaStyleNotificationHelper.MediaStyle(mediaSession)"))
         assertTrue(readAloudService.contains("TelephonyCallback.CallStateListener"))
         assertTrue(readAloudService.contains("ContextCompat.RECEIVER_NOT_EXPORTED"))
         assertTrue(freezeMonitor.contains("ContextCompat.RECEIVER_NOT_EXPORTED"))
