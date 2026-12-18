@@ -183,6 +183,9 @@ class EpubFile(var book: Book) : AutoCloseable {
         fun clear(bookUrl: String) {
             cache.clearIf { it.openedBookUrl == bookUrl }
         }
+
+        private val COVER_PAGE_REGEX = Regex("^(?:cover|bookcover|frontcover)(?:[_-]?\\d+)?\\.(?:x?html?)$")
+        private val XML_ENCODING_REGEX = Regex("<?xml[^>]*encoding=['\"]([^'\"]+)['\"]", RegexOption.IGNORE_CASE)
     }
 
     private val openedBookUrl = book.bookUrl
@@ -325,14 +328,14 @@ class EpubFile(var book: Book) : AutoCloseable {
          * ...titlepage.xhtml
          * 大多数epub文件的封面页都会带有cover，可以一定程度上解决封面读取问题
          */
-        if (res.href.contains("titlepage.xhtml") ||
-            res.href.contains("cover")
-        ) {
+        val fileName = res.href.substringAfterLast('/').lowercase()
+        if (fileName == "titlepage.xhtml" || COVER_PAGE_REGEX.matches(fileName)) {
             return Jsoup.parseBodyFragment("<img src=\"cover.jpeg\" />")
         }
 
+        val resourceCharset = resolveResourceCharset(res, mCharset)
         // Jsoup可能会修复不规范的xhtml文件 解析处理后再获取
-        var bodyElement = Jsoup.parse(String(res.data, mCharset)).body()
+        var bodyElement = Jsoup.parse(String(res.data, resourceCharset)).body()
         bodyElement.children().run {
             select("script").remove()
             select("style").remove()
@@ -352,16 +355,24 @@ class EpubFile(var book: Book) : AutoCloseable {
          * <p>....</p>
          * 先找到FragmentId对应的Element 然后直接截取之间的html
          */
+        var startOffset = 0
         if (!startFragmentId.isNullOrBlank()) {
             bodyElement.getElementById(startFragmentId)?.outerHtml()?.let {
                 val tagStart = it.substringBefore("\n")
-                bodyString = tagStart + bodyString.substringAfter(tagStart)
+                val idx = bodyString.indexOf(tagStart)
+                if (idx >= 0) {
+                    bodyString = bodyString.substring(idx)
+                    startOffset = tagStart.length
+                }
             }
         }
         if (!endFragmentId.isNullOrBlank() && endFragmentId != startFragmentId) {
             bodyElement.getElementById(endFragmentId)?.outerHtml()?.let {
                 val tagStart = it.substringBefore("\n")
-                bodyString = bodyString.substringBefore(tagStart)
+                val idx = bodyString.indexOf(tagStart, startIndex = startOffset.coerceAtMost(bodyString.length))
+                if (idx >= 0) {
+                    bodyString = bodyString.substring(0, idx)
+                }
             }
         }
         //截取过再重新解析
@@ -386,6 +397,19 @@ class EpubFile(var book: Book) : AutoCloseable {
             it.attr("src", resolvedHref)
         }
         return bodyElement
+    }
+
+    private fun resolveResourceCharset(res: Resource, fallback: Charset): Charset {
+        val declared = res.inputEncoding?.takeIf { it.isNotBlank() }?.let {
+            runCatching { Charset.forName(it) }.getOrNull()
+        }
+        if (declared != null) return declared
+        val head = String(res.data, 0, res.data.size.coerceAtMost(256), Charsets.ISO_8859_1)
+        val xmlEnc = XML_ENCODING_REGEX.find(head)?.groupValues?.getOrNull(1)
+        if (!xmlEnc.isNullOrBlank()) {
+            runCatching { Charset.forName(xmlEnc) }.getOrNull()?.let { return it }
+        }
+        return fallback
     }
 
     private fun getImage(href: String): InputStream? {

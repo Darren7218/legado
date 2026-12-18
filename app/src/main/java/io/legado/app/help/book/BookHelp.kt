@@ -256,9 +256,13 @@ object BookHelp {
                 includeImageBooks = AppConfig.imageRetainNum > 0,
             )
             cleanupSnapshot.imageBooks.forEach(::clearComicCache)
+            val epubDir = downloadDir.getFile(cacheEpubFolderName)
             cleanupSnapshot.books.forEach {
                 bookFolderNames.add(it.getFolderName())
-                if (it.isEpub) originNames.add(it.originName)
+                if (it.isEpub) {
+                    originNames.add(it.originName)
+                    originNames.add(resolveEpubCacheFile(epubDir, it.originName, it.bookUrl).name)
+                }
             }
             downloadDir.getFile(cacheFolderName)
                 .listFiles()?.forEach { bookFile ->
@@ -266,7 +270,7 @@ object BookHelp {
                         FileUtils.delete(bookFile.absolutePath)
                     }
                 }
-            downloadDir.getFile(cacheEpubFolderName)
+            epubDir
                 .listFiles()?.forEach { epubFile ->
                     if (!originNames.contains(epubFile.name)) {
                         FileUtils.delete(epubFile.absolutePath)

@@ -35,7 +35,8 @@ class LocalBookParsersSafetyTest {
             .readText()
             .replace("\r\n", "\n")
         assertFalse(mobiSource.contains("error(\"impossible condition\")"))
-        assertTrue(mobiSource.contains("BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@let"))
+        assertTrue(mobiSource.contains("inJustDecodeBounds = true"))
+        assertTrue(mobiSource.contains("BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return@let"))
         assertTrue(mobiSource.contains("bitmap.recycle()"))
         assertTrue(mobiSource.contains("if (!saved)"))
 

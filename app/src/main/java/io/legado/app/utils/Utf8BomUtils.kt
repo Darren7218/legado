@@ -6,7 +6,7 @@ object Utf8BomUtils {
 
     fun removeUTF8BOM(xmlText: String): String {
         val bytes = xmlText.toByteArray()
-        val containsBOM = (bytes.size > 3
+        val containsBOM = (bytes.size >= 3
                 && bytes[0] == UTF8_BOM_BYTES[0]
                 && bytes[1] == UTF8_BOM_BYTES[1]
                 && bytes[2] == UTF8_BOM_BYTES[2])
@@ -17,7 +17,7 @@ object Utf8BomUtils {
     }
 
     fun removeUTF8BOM(bytes: ByteArray): ByteArray {
-        val containsBOM = (bytes.size > 3
+        val containsBOM = (bytes.size >= 3
                 && bytes[0] == UTF8_BOM_BYTES[0]
                 && bytes[1] == UTF8_BOM_BYTES[1]
                 && bytes[2] == UTF8_BOM_BYTES[2])
@@ -30,7 +30,7 @@ object Utf8BomUtils {
     }
 
     fun hasBom(bytes: ByteArray): Boolean {
-        return (bytes.size > 3
+        return (bytes.size >= 3
                 && bytes[0] == UTF8_BOM_BYTES[0]
                 && bytes[1] == UTF8_BOM_BYTES[1]
                 && bytes[2] == UTF8_BOM_BYTES[2])

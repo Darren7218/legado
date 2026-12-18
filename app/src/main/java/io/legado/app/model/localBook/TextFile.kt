@@ -184,26 +184,21 @@ class TextFile(private var book: Book) {
             val buffer = ByteArray(bufferSize)
             val head = readUpTo(bis, 3)
             head.copyInto(buffer)
-            var bufferStart: Int
-            if (head.size == 3 && Utf8BomUtils.hasBom(buffer)) {
-                bufferStart = 0
-                curOffset = 3
-            } else {
-                bufferStart = head.size
+            val bomBytes = stripTextBom(head, charset)
+            var bufferStart = head.size - bomBytes
+            if (bomBytes > 0) {
+                buffer.copyInto(buffer, 0, bomBytes, head.size)
+                curOffset = bomBytes.toLong()
             }
             //获取文件中的数据到buffer，直到没有数据为止
             while (true) {
                 val bytesRead = bis.read(buffer, bufferStart, bufferSize - bufferStart)
                 val totalBytes = bufferStart + if (bytesRead > 0) bytesRead else 0
                 if (totalBytes <= 0) break
-                var end = totalBytes
-                if (bytesRead > 0 && end == bufferSize) {
-                    for (i in totalBytes - 1 downTo 0) {
-                        if (buffer[i] == blank) {
-                            end = i + 1
-                            break
-                        }
-                    }
+                val end = if (bytesRead > 0 && totalBytes == bufferSize) {
+                    findSafeChunkEnd(buffer, totalBytes, charset, blank)
+                } else {
+                    totalBytes
                 }
                 //将数据转换成String, 不能超过length
                 blockContent = String(buffer, 0, end, charset)
@@ -290,7 +285,11 @@ class TextFile(private var book: Book) {
                                 matcher.group(),
                                 jsStr,
                                 toc
-                            ).takeIf { it.isNotEmpty() } ?: continue
+                            ).takeIf { it.isNotEmpty() } ?: run {
+                                seekPos += chapterContentLength + matcher.group().length
+                                blockByteOffset += chapterLength + titleLength
+                                continue
+                            }
                             //创建当前章节
                             val curChapter = BookChapter()
                             curChapter.title = title
@@ -306,7 +305,11 @@ class TextFile(private var book: Book) {
                                 toc,
                                 lastChapter.title,
                                 chapterContentLength
-                            ).takeIf { it.isNotEmpty() } ?: continue
+                            ).takeIf { it.isNotEmpty() } ?: run {
+                                seekPos += chapterContentLength + matcher.group().length
+                                blockByteOffset += chapterLength + titleLength
+                                continue
+                            }
                             if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
                                 lastChapter.isVolume = true
                                 lastVolumeTitle.value = lastChapter.title
@@ -338,7 +341,11 @@ class TextFile(private var book: Book) {
                                 lastChapter.title,
                                 chapterContentLength
                             ).takeIf { it.isNotEmpty() }
-                                ?: continue
+                                ?: run {
+                                    seekPos += chapterContentLength + matcher.group().length
+                                    blockByteOffset += chapterLength + titleLength
+                                    continue
+                                }
                             if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
                                 lastChapter.isVolume = true
                                 lastVolumeTitle.value = lastChapter.title
@@ -357,7 +364,11 @@ class TextFile(private var book: Book) {
                             toc.add(curChapter)
                         } else { //如果章节不存在则创建章节
                             val title = replacement(matcher.group(), jsStr, toc).takeIf { it.isNotEmpty() }
-                                ?: continue
+                                ?: run {
+                                    seekPos += chapterContentLength + matcher.group().length
+                                    blockByteOffset += chapterLength + titleLength
+                                    continue
+                                }
                             val curChapter = BookChapter()
                             curChapter.title = title
                             curChapter.start = curOffset + titleLength
@@ -404,8 +415,6 @@ class TextFile(private var book: Book) {
                 }
             }
         }
-        System.gc()
-        System.runFinalization()
         return toc to bookWordCount
     }
 
@@ -687,4 +696,84 @@ internal fun readFully(input: InputStream, target: ByteArray): Int {
         offset += readCount
     }
     return offset
+}
+
+internal fun stripTextBom(head: ByteArray, charset: Charset): Int {
+    if (head.size >= 3 && Utf8BomUtils.hasBom(head)) {
+        return 3
+    }
+    if (head.size >= 2) {
+        val b0 = head[0].toInt() and 0xFF
+        val b1 = head[1].toInt() and 0xFF
+        if (charset == Charsets.UTF_16LE && b0 == 0xFF && b1 == 0xFE) {
+            return 2
+        }
+        if (charset == Charsets.UTF_16BE && b0 == 0xFE && b1 == 0xFF) {
+            return 2
+        }
+        if (charset == Charsets.UTF_16 && ((b0 == 0xFF && b1 == 0xFE) || (b0 == 0xFE && b1 == 0xFF))) {
+            return 2
+        }
+    }
+    return 0
+}
+
+internal fun findSafeChunkEnd(
+    buffer: ByteArray,
+    totalBytes: Int,
+    charset: Charset,
+    blank: Byte = 0x0a,
+): Int {
+    if (totalBytes <= 0) return 0
+    when (charset) {
+        Charsets.UTF_16LE -> {
+            val alignedEnd = totalBytes and 1.inv()
+            var i = alignedEnd - 2
+            while (i >= 0) {
+                if (buffer[i] == blank && buffer[i + 1] == 0.toByte()) {
+                    return i + 2
+                }
+                i -= 2
+            }
+            return alignedEnd.coerceAtLeast(totalBytes)
+        }
+        Charsets.UTF_16BE, Charsets.UTF_16 -> {
+            val alignedEnd = totalBytes and 1.inv()
+            var i = alignedEnd - 2
+            while (i >= 0) {
+                if (buffer[i] == 0.toByte() && buffer[i + 1] == blank) {
+                    return i + 2
+                }
+                i -= 2
+            }
+            return alignedEnd.coerceAtLeast(totalBytes)
+        }
+        else -> {
+            for (i in totalBytes - 1 downTo 0) {
+                if (buffer[i] == blank) {
+                    return i + 1
+                }
+            }
+            // Avoid splitting a trailing UTF-8 multi-byte character across chunks.
+            if (charset == Charsets.UTF_8) {
+                var back = totalBytes
+                while (back > 0 && (buffer[back - 1].toInt() and 0xC0) == 0x80) {
+                    back--
+                }
+                if (back > 0 && back < totalBytes) {
+                    val lead = buffer[back - 1].toInt() and 0xFF
+                    val expectedLen = when {
+                        lead and 0xE0 == 0xC0 -> 2
+                        lead and 0xF0 == 0xE0 -> 3
+                        lead and 0xF8 == 0xF0 -> 4
+                        else -> 1
+                    }
+                    if (totalBytes - (back - 1) < expectedLen) {
+                        return (back - 1).coerceAtLeast(1)
+                    }
+                }
+            }
+            return totalBytes
+        }
+    }
 }

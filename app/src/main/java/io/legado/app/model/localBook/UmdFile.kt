@@ -54,6 +54,11 @@ class UmdFile(var book: Book) {
                 uFile = null
             }
         }
+
+        @Synchronized
+        fun clear() {
+            uFile = null
+        }
     }
 
     private val openedBookUrl = book.bookUrl

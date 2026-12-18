@@ -104,6 +104,17 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     private var prevBitmap: Bitmap? = null
     private var nextBitmap: Bitmap? = null
     private var canvas: Canvas = Canvas()
+    private val mTouchPoint = PointF()
+
+    private fun releaseBitmaps() {
+        canvas.setBitmap(null)
+        curBitmap?.recycle()
+        curBitmap = null
+        prevBitmap?.recycle()
+        prevBitmap = null
+        nextBitmap?.recycle()
+        nextBitmap = null
+    }
 
     init {
         //设置颜色数组
@@ -242,6 +253,14 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         if (!isCancel) {
             readView.fillPage(mDirection)
         }
+        releaseBitmaps()
+    }
+
+    override fun abortAnim() {
+        super.abortAnim()
+        if (!isRunning) {
+            releaseBitmaps()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -304,7 +323,12 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             canvas.clipPath(mPath1)
         } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            canvas.clipPath(mPath1)
+        } else {
+            @Suppress("DEPRECATION")
             canvas.clipPath(mPath1, Region.Op.INTERSECT)
+        }
         }
 
         mPaint.colorFilter = mColorMatrixFilter
@@ -368,7 +392,12 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         } else {
             canvas.clipPath(mPath0, Region.Op.XOR)
         }
-        canvas.clipPath(mPath1, Region.Op.INTERSECT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            canvas.clipPath(mPath1)
+        } else {
+            @Suppress("DEPRECATION")
+            canvas.clipPath(mPath1, Region.Op.INTERSECT)
+        }
 
         var leftX: Int
         var rightX: Int
@@ -474,7 +503,12 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             canvas.clipPath(mPath1)
         } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            canvas.clipPath(mPath1)
+        } else {
+            @Suppress("DEPRECATION")
             canvas.clipPath(mPath1, Region.Op.INTERSECT)
+        }
         }
         canvas.drawBitmap(bitmap, 0f, 0f, null)
         canvas.rotate(mDegrees, mBezierStart1.x, mBezierStart1.y)
@@ -552,31 +586,34 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
                     mBezierStart1.x = viewWidth - mBezierStart1.x
 
                 val f1 = abs(mCornerX - mTouchX)
-                val f2 = viewWidth * f1 / mBezierStart1.x
-                mTouchX = abs(mCornerX - f2)
+                if (f1 > 0.001f && abs(mBezierStart1.x) > 0.001f) {
+                    val f2 = viewWidth * f1 / mBezierStart1.x
+                    mTouchX = abs(mCornerX - f2)
 
-                val f3 = abs(mCornerX - mTouchX) * abs(mCornerY - mTouchY) / f1
-                mTouchY = abs(mCornerY - f3)
+                    val f3 = abs(mCornerX - mTouchX) * abs(mCornerY - mTouchY) / f1
+                    mTouchY = abs(mCornerY - f3)
 
-                mMiddleX = (mTouchX + mCornerX) / 2
-                mMiddleY = (mTouchY + mCornerY) / 2
+                    mMiddleX = (mTouchX + mCornerX) / 2
+                    mMiddleY = (mTouchY + mCornerY) / 2
 
-                mBezierControl1.x =
-                    mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / (mCornerX - mMiddleX)
-                mBezierControl1.y = mCornerY.toFloat()
+                    val dxSafe = (mCornerX - mMiddleX).let { if (abs(it) < 0.001f) 0.1f else it }
+                    mBezierControl1.x =
+                        mMiddleX - (mCornerY - mMiddleY) * (mCornerY - mMiddleY) / dxSafe
+                    mBezierControl1.y = mCornerY.toFloat()
 
-                mBezierControl2.x = mCornerX.toFloat()
+                    mBezierControl2.x = mCornerX.toFloat()
 
-                val f5 = mCornerY - mMiddleY
-                if (f5 == 0f) {
-                    mBezierControl2.y =
-                        mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / 0.1f
-                } else {
-                    mBezierControl2.y =
-                        mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / (mCornerY - mMiddleY)
+                    val f5 = mCornerY - mMiddleY
+                    if (abs(f5) < 0.001f) {
+                        mBezierControl2.y =
+                            mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / 0.1f
+                    } else {
+                        mBezierControl2.y =
+                            mMiddleY - (mCornerX - mMiddleX) * (mCornerX - mMiddleX) / f5
+                    }
+
+                    mBezierStart1.x = mBezierControl1.x - (mCornerX - mBezierControl1.x) / 2
                 }
-
-                mBezierStart1.x = mBezierControl1.x - (mCornerX - mBezierControl1.x) / 2
             }
         }
         mBezierStart2.x = mCornerX.toFloat()
@@ -587,14 +624,9 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
             (mTouchY - mCornerY).toDouble()
         ).toFloat()
 
-        mBezierEnd1 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl1, mBezierStart1,
-            mBezierStart2
-        )
-        mBezierEnd2 = getCross(
-            PointF(mTouchX, mTouchY), mBezierControl2, mBezierStart1,
-            mBezierStart2
-        )
+        mTouchPoint.set(mTouchX, mTouchY)
+        getCross(mTouchPoint, mBezierControl1, mBezierStart1, mBezierStart2, mBezierEnd1)
+        getCross(mTouchPoint, mBezierControl2, mBezierStart1, mBezierStart2, mBezierEnd2)
 
         mBezierVertex1.x = (mBezierStart1.x + 2 * mBezierControl1.x + mBezierEnd1.x) / 4
         mBezierVertex1.y = (2 * mBezierControl1.y + mBezierStart1.y + mBezierEnd1.y) / 4
@@ -605,26 +637,27 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
     /**
      * 求解直线P1P2和直线P3P4的交点坐标
      */
-    private fun getCross(P1: PointF, P2: PointF, P3: PointF, P4: PointF): PointF {
-        val crossP = PointF()
-        // 二元函数通式： y=ax+b
-        val a1 = (P2.y - P1.y) / (P2.x - P1.x)
-        val b1 = (P1.x * P2.y - P2.x * P1.y) / (P1.x - P2.x)
-        val a2 = (P4.y - P3.y) / (P4.x - P3.x)
-        val b2 = (P3.x * P4.y - P4.x * P3.y) / (P3.x - P4.x)
-        crossP.x = (b2 - b1) / (a1 - a2)
-        crossP.y = a1 * crossP.x + b1
-        return crossP
+    private fun getCross(P1: PointF, P2: PointF, P3: PointF, P4: PointF, out: PointF): PointF {
+        val dx1 = P2.x - P1.x
+        val dx2 = P4.x - P3.x
+        val d = dx1 * (P4.y - P3.y) - (P2.y - P1.y) * dx2
+        if (abs(d) < 1e-4f) {
+            out.set(P1.x, P1.y)
+            return out
+        }
+        val t = ((P3.x - P1.x) * (P4.y - P3.y) - (P3.y - P1.y) * dx2) / d
+        val cx = P1.x + t * dx1
+        val cy = P1.y + t * (P2.y - P1.y)
+        if (cx.isFinite() && cy.isFinite()) {
+            out.set(cx, cy)
+        } else {
+            out.set(P1.x, P1.y)
+        }
+        return out
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        canvas.setBitmap(null)
-        curBitmap?.recycle()
-        curBitmap = null
-        prevBitmap?.recycle()
-        prevBitmap = null
-        nextBitmap?.recycle()
-        nextBitmap = null
+        releaseBitmaps()
     }
 }

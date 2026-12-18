@@ -133,7 +133,9 @@ data class TextLine(
         set(value) {
             if (field == value) return
             invalidate()
-            columns.filterIsInstance<TextBaseColumn>().forEach { it.isReadAloud = value }
+            for (i in columns.indices) {
+                (columns[i] as? TextBaseColumn)?.isReadAloud = value
+            }
             if (value) {
                 textPage.hasReadAloudSpan = true
             }
@@ -267,18 +269,21 @@ data class TextLine(
     private fun highlightUnderlineRenderBottom(): Float {
         if (styledColumnCount == 0) return height
         val baseline = lineBase - lineTop
-        return columns.asSequence()
-            .mapNotNull { (it as? TextBaseColumn)?.highlightStyle?.underline?.normalized() }
-            .filter { it.width > 0f }
-            .map {
-                HighlightGeometry.underlineRenderBottom(
-                    baseline = baseline,
-                    distancePx = it.distance.dpToPx(),
-                    strokeWidthPx = it.width.dpToPx(),
-                    kind = it.kind
-                )
+        var maxBottom = Float.NEGATIVE_INFINITY
+        for (i in columns.indices) {
+            val underline = (columns[i] as? TextBaseColumn)?.highlightStyle?.underline?.normalized() ?: continue
+            if (underline.width <= 0f) continue
+            val candidate = HighlightGeometry.underlineRenderBottom(
+                baseline = baseline,
+                distancePx = underline.distance.dpToPx(),
+                strokeWidthPx = underline.width.dpToPx(),
+                kind = underline.kind
+            )
+            if (candidate > maxBottom) {
+                maxBottom = candidate
             }
-            .maxOrNull() ?: height
+        }
+        return if (maxBottom.isFinite()) maxBottom else height
     }
 
     private fun activeUnderlineMode(): Int? {
@@ -302,7 +307,17 @@ data class TextLine(
         if (styledColumnCount > 0) {
             drawHighlightRuns(canvas, underlineBeforeText = true)
         }
-        if (checkFastDraw() && (!isReadAloud || columns.filterIsInstance<TextBaseColumn>().all { it.isReadAloud })) {
+        var allReadAloud = true
+        if (isReadAloud) {
+            for (i in columns.indices) {
+                val col = columns[i]
+                if (col is TextBaseColumn && !col.isReadAloud) {
+                    allReadAloud = false
+                    break
+                }
+            }
+        }
+        if (checkFastDraw() && (!isReadAloud || allReadAloud)) {
             fastDrawTextLine(view, canvas)
         } else {
             for (i in columns.indices) {
@@ -322,8 +337,11 @@ data class TextLine(
             if (searchResultColumnCount > 0) {
                 canvas.drawLine(lineStart + indentWidth, lineY, lineEnd, lineY, underlinePaint)
             } else {
-                columns.filterIsInstance<TextBaseColumn>().filter { it.isReadAloud }.forEach {
-                    canvas.drawLine(it.start, lineY, it.end, lineY, underlinePaint)
+                for (i in columns.indices) {
+                    val col = columns[i]
+                    if (col is TextBaseColumn && col.isReadAloud) {
+                        canvas.drawLine(col.start, lineY, col.end, lineY, underlinePaint)
+                    }
                 }
             }
             PaintPool.recycle(underlinePaint)
@@ -464,7 +482,7 @@ data class TextLine(
             2f.dpToPx()
         )
         if (points.size < 4) return
-        val path = Path()
+        val path = scratchPath.get()!!.apply { reset() }
         path.moveTo(points[0], points[1])
         var index = 2
         while (index < points.size) {
@@ -480,7 +498,7 @@ data class TextLine(
         val baseline = lineBase - lineTop
         var left = Float.POSITIVE_INFINITY
         var right = Float.NEGATIVE_INFINITY
-        val ink = Rect()
+        val ink = scratchRect.get()!!.apply { setEmpty() }
         val base = PaintPool.obtain()
         try {
             for (index in start until end) {
@@ -573,7 +591,7 @@ data class TextLine(
                         break
                     }
                 }
-                val ink = Rect()
+                val ink = scratchRect.get()!!.apply { setEmpty() }
                 val border = 1f.dpToPx()
                 val basePaint = PaintPool.obtain()
                 for (i in index until endIndex) {
@@ -661,9 +679,16 @@ data class TextLine(
             val fallbackColor = style.textColor.takeIf { it != 0 } ?: textColor
             val metricScale = textSize / baseTextSize
             val customMetrics = if (style.changesTextMetrics) {
-                val base = Paint(textPaint).apply { this.textSize = (first as? TextHtmlColumn)?.mTextSize ?: baseTextSize }
+                val base = PaintPool.obtain()
+                base.set(textPaint)
+                base.textSize = (first as? TextHtmlColumn)?.mTextSize ?: baseTextSize
                 val paint = HighlightDraw.obtainTextPaint(base, style, fallbackColor, first.charData)
-                try { paint.fontMetrics } finally { HighlightDraw.recycleTextPaint(paint) }
+                try {
+                    paint.fontMetrics
+                } finally {
+                    HighlightDraw.recycleTextPaint(paint)
+                    PaintPool.recycle(base)
+                }
             } else null
             val explicitEdges = style.resolvedHorizontalPadding?.let { highlightInkEdges(index, endIndex, style) }
             HighlightDraw.drawRun(
@@ -713,6 +738,12 @@ data class TextLine(
     @SuppressLint("NewApi")
     companion object {
         val emptyTextLine = TextLine()
+        private val scratchPath = object : ThreadLocal<Path>() {
+            override fun initialValue(): Path = Path()
+        }
+        private val scratchRect = object : ThreadLocal<Rect>() {
+            override fun initialValue(): Rect = Rect()
+        }
         private val atLeastApi26 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         val atLeastApi28 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         private val atLeastApi35 = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM

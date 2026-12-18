@@ -291,7 +291,18 @@ class MobiFile(var book: Book) : AutoCloseable {
                     return
                 }
                 it.getCover()?.let { bytes ->
-                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@let
+                    val boundsOpts = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                    }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+                    var sampleSize = 1
+                    while (boundsOpts.outWidth / sampleSize > 1080 || boundsOpts.outHeight / sampleSize > 1080) {
+                        sampleSize *= 2
+                    }
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                    }
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return@let
                     val file = FileUtils.createFileIfNotExist(coverPath)
                     val saved = try {
                         FileOutputStream(file).use { out ->
@@ -307,6 +318,9 @@ class MobiFile(var book: Book) : AutoCloseable {
                     }
                 }
             }
+        } catch (e: OutOfMemoryError) {
+            AppLog.put("加载书籍封面内存不足\n${e.localizedMessage}", e)
+            e.printOnDebug()
         } catch (e: Exception) {
             AppLog.put("加载书籍封面失败\n${e.localizedMessage}", e)
             e.printOnDebug()

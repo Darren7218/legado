@@ -60,6 +60,7 @@ import io.legado.app.utils.find
 import io.legado.app.utils.list
 import io.legado.app.utils.mapAsync
 import io.legado.app.utils.mapAsyncIndexed
+import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.openOutputStream
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
@@ -423,27 +424,36 @@ class ExportBookService : BaseService() {
 
     private suspend fun exportTxt(fileDoc: FileDoc, book: Book) {
         val filename = book.getExportFileName("txt")
-        fileDoc.find(filename)?.delete()
-
-        val bookDoc = fileDoc.createFileIfNotExist(filename)
+        val fileStem = filename.substringBeforeLast('.', filename)
+        val nonce = System.nanoTime().toString(16)
+        val stagingName = ".$fileStem.$nonce.pending.txt"
+        val backupName = ".$fileStem.$nonce.previous.txt"
+        val safeBookDir = "${book.name}_${book.author}".normalizeFileName()
+        val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
         val charset = runCatching { Charset.forName(AppConfig.exportCharset) }.getOrDefault(Charsets.UTF_8)
-        bookDoc.openOutputStream().getOrThrow().bufferedWriter(charset).use { bw ->
-            getAllContents(book) { text, srcList ->
-                bw.write(text)
-                srcList?.forEach {
-                    val vFile = BookHelp.getImage(book, it.src)
-                    if (vFile.exists()) {
-                        fileDoc.createFileIfNotExist(
-                            "${it.index}-${MD5Utils.md5Encode16(it.src)}.jpg",
-                            subDirs = arrayOf(
-                                "${book.name}_${book.author}",
-                                "images",
-                                it.chapterTitle
-                            )
-                        ).writeFile(vFile)
+        val bookDoc = try {
+            stagingDoc.openOutputStream().getOrThrow().bufferedWriter(charset).use { bw ->
+                getAllContents(book) { text, srcList ->
+                    bw.write(text)
+                    srcList?.forEach {
+                        val vFile = BookHelp.getImage(book, it.src)
+                        if (vFile.exists()) {
+                            fileDoc.createFileIfNotExist(
+                                "${it.index}-${MD5Utils.md5Encode16(it.src)}.jpg",
+                                subDirs = arrayOf(
+                                    safeBookDir,
+                                    "images",
+                                    it.chapterTitle.normalizeFileName()
+                                )
+                            ).writeFile(vFile)
+                        }
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
+            installPdfExport(fileDoc, stagingDoc, filename, backupName)
+        } finally {
+            cleanupExportFile(stagingDoc, "TXT 临时文件")
         }
         if (AppConfig.exportToWebDav) {
             // 导出到webdav
@@ -862,7 +872,10 @@ class ExportBookService : BaseService() {
 
     private suspend fun exportEpub(fileDoc: FileDoc, book: Book) {
         val filename = book.getExportFileName("epub")
-        fileDoc.find(filename)?.delete()
+        val fileStem = filename.substringBeforeLast('.', filename)
+        val nonce = System.nanoTime().toString(16)
+        val stagingName = ".$fileStem.$nonce.pending.epub"
+        val backupName = ".$fileStem.$nonce.previous.epub"
 
         val epubBook = EpubBook()
         epubBook.version = "2.0"
@@ -876,9 +889,15 @@ class ExportBookService : BaseService() {
         //设置正文
         setEpubContent(contentModel, book, epubBook)
 
-        val bookDoc = fileDoc.createFileIfNotExist(filename)
-        bookDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
-            EpubWriter().write(epubBook, bookOs)
+        val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
+        val bookDoc = try {
+            stagingDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
+                EpubWriter().write(epubBook, bookOs)
+            }
+            currentCoroutineContext().ensureActive()
+            installPdfExport(fileDoc, stagingDoc, filename, backupName)
+        } finally {
+            cleanupExportFile(stagingDoc, "EPUB 临时文件")
         }
 
         if (AppConfig.exportToWebDav) {
@@ -1122,25 +1141,30 @@ class ExportBookService : BaseService() {
         val data = StringBuilder("")
         val resources = arrayListOf<Resource>()
         content.split("\n").forEach { text ->
-            var text1 = text
+            val lineBuilder = StringBuilder(text.length)
+            var lastEnd = 0
             val matcher = AppPattern.imgPattern.matcher(text)
             while (matcher.find()) {
-                matcher.group(1)?.let {
-                    val src = NetworkUtils.getAbsoluteURL(chapter.url, it)
-                    val originalHref =
-                        "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val href =
-                        "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
-                    val vFile = BookHelp.getImage(book, src)
-                    val fp = FileResourceProvider(vFile.parent)
-                    if (vFile.exists()) {
-                        val img = LazyResource(fp, href, originalHref)
-                        resources.add(img)
-                    }
-                    text1 = text1.replace(it, "../${href}")
+                val rawSrc = matcher.group(1) ?: continue
+                val src = NetworkUtils.getAbsoluteURL(chapter.url, rawSrc)
+                val originalHref =
+                    "${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
+                val href =
+                    "Images/${MD5Utils.md5Encode16(src)}.${BookHelp.getImageSuffix(src)}"
+                val vFile = BookHelp.getImage(book, src)
+                val fp = FileResourceProvider(vFile.parent)
+                if (vFile.exists()) {
+                    val img = LazyResource(fp, href, originalHref)
+                    resources.add(img)
                 }
+                val start = matcher.start(1)
+                val end = matcher.end(1)
+                lineBuilder.append(text, lastEnd, start)
+                lineBuilder.append("../").append(href)
+                lastEnd = end
             }
-            data.append(text1).append("\n")
+            lineBuilder.append(text, lastEnd, text.length)
+            data.append(lineBuilder).append("\n")
         }
         return data.toString() to resources
     }
@@ -1192,17 +1216,25 @@ class ExportBookService : BaseService() {
             }
 
             val fileDoc = FileDoc.fromDir(path)
-
-            val (contentModel, epubList) = createEpubs(book, fileDoc)
+            val allChapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+                .filterIndexed { index, _ -> scope.contains(index) }
+            val partsCount = paresNumOfEpub(scope.size, size)
             var progressBar = 0.0
-            epubList.forEachIndexed { index, ep ->
-                val (filename, epubBook) = ep
+            for (index in 0 until partsCount) {
+                currentCoroutineContext().ensureActive()
+                val filename = book.getExportFileName("epub", index + 1)
+                val epubBook = EpubBook()
+                epubBook.version = "2.0"
+                setEpubMetadata(book, epubBook)
+                setCover(book, epubBook)
+                val contentModel = setAssets(fileDoc, book, epubBook)
                 //设置正文
                 setEpubContent(
                     contentModel,
                     book,
                     epubBook,
-                    index
+                    index,
+                    allChapters,
                 ) { _, _ ->
                     // 将章节写入内存时更新进度条
                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
@@ -1211,7 +1243,7 @@ class ExportBookService : BaseService() {
                 }
                 save2Drive(filename, epubBook, fileDoc) { total, _ ->
                     //写入硬盘时更新进度条
-                    progressBar += book.totalChapterNum.toDouble() / epubList.size / total / 2
+                    progressBar += book.totalChapterNum.toDouble() / partsCount / total / 2
                     postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
                     exportProgress[book.bookUrl] = progressBar.toInt()
                 }
@@ -1235,31 +1267,22 @@ class ExportBookService : BaseService() {
             book: Book,
             epubBook: EpubBook,
             epubBookIndex: Int,
-            updateProgress: (chapterList: MutableList<BookChapter>, index: Int) -> Unit
+            scopedChapters: List<BookChapter>,
+            updateProgress: (chapterList: List<BookChapter>, index: Int) -> Unit
         ) {
             //正文
             val useReplace = AppConfig.exportUseReplace && book.getUseReplaceRule()
             val contentProcessor = ContentProcessor.get(book.name, book.origin)
             val replaceBook = book.toReplaceBook()
-            var chapterList: MutableList<BookChapter> = ArrayList()
-            appDb.bookChapterDao.getChapterList(book.bookUrl).forEachIndexed { index, chapter ->
-                if (scope.contains(index)) {
-                    chapterList.add(chapter)
-                }
-                if (scope.size == chapterList.size) {
-                    return@forEachIndexed
-                }
-            }
-            // val totalChapterNum = book.totalChapterNum / scope.size
-            if (chapterList.isEmpty()) {
+            if (scopedChapters.isEmpty()) {
                 throw RuntimeException("书籍<${book.name}>(${epubBookIndex + 1})未找到章节信息")
             }
             val fromIndex = epubBookIndex * size
-            val toIndex = min(chapterList.size, (epubBookIndex + 1) * size)
+            val toIndex = min(scopedChapters.size, (epubBookIndex + 1) * size)
             if (fromIndex >= toIndex) {
                 return
             }
-            chapterList = chapterList.subList(fromIndex, toIndex)
+            val chapterList = scopedChapters.subList(fromIndex, toIndex)
             chapterList.forEachIndexed { index, chapter ->
                 currentCoroutineContext().ensureActive()
                 updateProgress(chapterList, index)
@@ -1343,15 +1366,25 @@ class ExportBookService : BaseService() {
             fileDoc: FileDoc,
             callback: (total: Int, progress: Int) -> Unit
         ) {
-            val bookDoc = fileDoc.createFileIfNotExist(filename)
-            bookDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
-                EpubWriter()
-                    .setCallback(object : EpubWriterProcessor.Callback {
-                        override fun onProgressing(total: Int, progress: Int) {
-                            callback(total, progress)
-                        }
-                    })
-                    .write(epubBook, bookOs)
+            val fileStem = filename.substringBeforeLast('.', filename)
+            val nonce = System.nanoTime().toString(16)
+            val stagingName = ".$fileStem.$nonce.pending.epub"
+            val backupName = ".$fileStem.$nonce.previous.epub"
+            val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
+            val bookDoc = try {
+                stagingDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
+                    EpubWriter()
+                        .setCallback(object : EpubWriterProcessor.Callback {
+                            override fun onProgressing(total: Int, progress: Int) {
+                                callback(total, progress)
+                            }
+                        })
+                        .write(epubBook, bookOs)
+                }
+                currentCoroutineContext().ensureActive()
+                installPdfExport(fileDoc, stagingDoc, filename, backupName)
+            } finally {
+                cleanupExportFile(stagingDoc, "EPUB 分卷临时文件")
             }
 
             if (AppConfig.exportToWebDav) {

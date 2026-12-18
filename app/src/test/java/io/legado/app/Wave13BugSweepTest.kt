@@ -101,7 +101,7 @@ class Wave13BugSweepTest {
         assertEquals(2, Regex("nextSectionTarget\\.isNotEmpty\\(\\) && section\\.href == nextSectionTarget").findAll(mobiFile).count())
 
         val textFile = readRepoFile("app/src/main/java/io/legado/app/model/localBook/TextFile.kt")
-        assertTrue(textFile.contains("end = i + 1"))
+        assertTrue(textFile.contains("findSafeChunkEnd(buffer, totalBytes, charset, blank)"))
         assertTrue(textFile.contains("if (bytesRead < 0 && bufferStart == 0) break"))
         val splitIdx = textFile.indexOf("val lastChapter = toc.lastOrNull()")
         val replaceIdx = textFile.indexOf("val title = replacement(")

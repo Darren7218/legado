@@ -30,7 +30,7 @@ class Wave20StorageDbWebBugSweepTest {
         val exportService = readRepoFile("app/src/main/java/io/legado/app/service/ExportBookService.kt")
         assertTrue(exportService.contains("runCatching { Charset.forName(AppConfig.exportCharset) }.getOrDefault(Charsets.UTF_8)"))
         val fixPic = exportService.substringAfter("private fun fixPic(").substringBefore("private fun setEpubMetadata(")
-        assertTrue(fixPic.contains("text1 = text1.replace(it, \"../\${href}\")"))
+        assertTrue(fixPic.contains("lineBuilder.append(\"../\").append(href)"))
         assertFalse(fixPic.contains("text1.replace(src,"))
     }
 

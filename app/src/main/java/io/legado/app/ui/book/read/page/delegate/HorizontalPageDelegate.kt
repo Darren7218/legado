@@ -44,7 +44,7 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
     }
 
     override fun onTouch(event: MotionEvent) {
-        when (event.action) {
+        when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 abortAnim()
             }
@@ -60,9 +60,7 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
     }
 
     private fun onScroll(event: MotionEvent) {
-        val action: Int = event.action
-        val pointerUp =
-            action and MotionEvent.ACTION_MASK == MotionEvent.ACTION_POINTER_UP
+        val pointerUp = event.actionMasked == MotionEvent.ACTION_POINTER_UP
         val skipIndex = if (pointerUp) event.actionIndex else -1
         // Determine focal point
         var sumX = 0f
@@ -74,6 +72,7 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             sumY += event.getY(i)
         }
         val div = if (pointerUp) count - 1 else count
+        if (div <= 0) return
         val focusX = sumX / div
         val focusY = sumY / div
         //判断是否移动了
