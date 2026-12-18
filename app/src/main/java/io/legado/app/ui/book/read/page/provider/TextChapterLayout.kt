@@ -775,23 +775,15 @@ class TextChapterLayout(
         if (textPaint.color != textColor) {
             textPaint.color = textColor
         }
-        val staticLayout = if (atLeastApi28) {
-            StaticLayout.Builder.obtain(measuredSpanned, 0, measuredSpanned.length, textPaint, layoutWidth)
-                .setIncludePad(true)
-                .setUseLineSpacingFromFallbacks(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            StaticLayout(
-                measuredSpanned,
-                textPaint,
-                layoutWidth,
-                Layout.Alignment.ALIGN_NORMAL,
-                1f,
-                0f,
-                true
-            )
-        }
+        val staticLayout = StaticLayout.Builder
+            .obtain(measuredSpanned, 0, measuredSpanned.length, textPaint, layoutWidth)
+            .setIncludePad(true)
+            .apply {
+                if (atLeastApi28) {
+                    setUseLineSpacingFromFallbacks(true)
+                }
+            }
+            .build()
         val tempPaint = TextPaint(textPaint)
         val clusterWidths = FloatArray(spanned.length)
         textPaint.getTextWidths(spanned, 0, spanned.length, clusterWidths)
@@ -1206,7 +1198,12 @@ class TextChapterLayout(
                 .setIndents(null, HangingLineWidth.rightIndents(textLayoutWidth, layoutWidth))
                 .build()
         } else {
-            StaticLayout(measuredText, textPaint, textLayoutWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            StaticLayout.Builder
+                .obtain(measuredText, 0, measuredText.length, textPaint, textLayoutWidth)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(0f, 0f)
+                .setIncludePad(true)
+                .build()
         }
         val lineMetrics = if (!highlightSpacing.hasTextMetrics) List(layout.lineCount) { fontMetrics }
         else (0 until layout.lineCount).map { line ->

@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import kotlinx.coroutines.launch
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
@@ -148,23 +150,25 @@ class HandleFileActivity :
                     }
 
                     10 -> checkPermissions {
-                        @Suppress("DEPRECATION")
-                        lifecycleScope.launchWhenResumed {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.DIR
-                            )
+                        lifecycleScope.launch {
+                            lifecycle.withResumed {
+                                FilePickerDialog.show(
+                                    supportFragmentManager,
+                                    mode = HandleFileContract.DIR
+                                )
+                            }
                         }
                     }
 
                     11 -> checkPermissions {
-                        @Suppress("DEPRECATION")
-                        lifecycleScope.launchWhenResumed {
-                            FilePickerDialog.show(
-                                supportFragmentManager,
-                                mode = HandleFileContract.FILE,
-                                allowExtensions = allowExtensions
-                            )
+                        lifecycleScope.launch {
+                            lifecycle.withResumed {
+                                FilePickerDialog.show(
+                                    supportFragmentManager,
+                                    mode = HandleFileContract.FILE,
+                                    allowExtensions = allowExtensions
+                                )
+                            }
                         }
                     }
 

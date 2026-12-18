@@ -151,6 +151,7 @@ class McpService : BaseService() {
                 runCatching { engineToStop.stop(500, 1_000) }
             }
         }
+        io.legado.app.web.mcp.McpToolServer.cancelDebugScope()
         super.onDestroy()
     }
 

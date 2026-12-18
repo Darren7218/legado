@@ -327,7 +327,10 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
             booksAdapter.notification(it)
         }
         observeEvent<String>(EventBus.BOOKSHELF_REFRESH) {
-            booksAdapter.notifyDataSetChanged()
+            val count = booksAdapter.itemCount
+            if (count > 0) {
+                booksAdapter.notifyItemRangeChanged(0, count)
+            }
             startLastUpdateTimeJob()
             upFastScrollerBar()
         }

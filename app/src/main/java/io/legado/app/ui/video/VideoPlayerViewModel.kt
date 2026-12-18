@@ -78,8 +78,9 @@ class VideoPlayerViewModel(application: Application) : BaseViewModel(application
     fun onButtonClick(activity: AppCompatActivity, name: String, click: String) {
         val source = VideoPlay.source ?: return
         val book = VideoPlay.book ?: return
+        val activityRef = java.lang.ref.WeakReference(activity)
         execute {
-            val java = SourceLoginJsExtensions(activity, source)
+            val java = SourceLoginJsExtensions(activityRef.get(), source)
             runScriptWithContext {
                 source.evalJS(click) {
                     put("result", null)

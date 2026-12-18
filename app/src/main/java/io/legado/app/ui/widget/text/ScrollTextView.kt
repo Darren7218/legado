@@ -305,13 +305,12 @@ class ScrollTextView(context: Context, attrs: AttributeSet?) :
             }
         }
 
-        @Suppress("DEPRECATION")
         fun postOnAnimation() {
             if (mEatRunOnAnimationRequest) {
                 mReSchedulePostAnimationCallback = true
             } else {
                 removeCallbacks(this)
-                ViewCompat.postOnAnimation(this@ScrollTextView, this)
+                this@ScrollTextView.postOnAnimation(this)
             }
         }
     }

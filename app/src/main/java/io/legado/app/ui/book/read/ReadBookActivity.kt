@@ -512,9 +512,14 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
 
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
-        editingHighlight = savedInstanceState?.getParcelable(STATE_EDITING_HIGHLIGHT)
+        editingHighlight = savedInstanceState?.let {
+            androidx.core.os.BundleCompat.getParcelable(
+                it,
+                STATE_EDITING_HIGHLIGHT,
+                io.legado.app.data.entities.BookHighlight::class.java,
+            )
+        }
         super.onCreate(savedInstanceState)
     }
 
@@ -605,9 +610,14 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
         }
         updateParagraphMode()
-        @Suppress("DEPRECATION")
         if (paragraphModeActive) {
-            pausedParagraphViewport = savedInstanceState?.getParcelable("pausedParagraphViewport")
+            pausedParagraphViewport = savedInstanceState?.let {
+                androidx.core.os.BundleCompat.getParcelable(
+                    it,
+                    "pausedParagraphViewport",
+                    io.legado.app.ui.book.read.paragraph.ParagraphReadView.Viewport::class.java,
+                )
+            }
             paragraphAloudOnPause = savedInstanceState?.getBoolean("paragraphAloudOnPause") == true
             paragraphBookOnPause = savedInstanceState?.getString("paragraphBookOnPause")
             savedInstanceState?.getBundle("pausedParagraphSpeech")?.let { state ->

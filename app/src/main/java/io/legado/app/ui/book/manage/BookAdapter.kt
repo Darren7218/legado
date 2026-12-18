@@ -107,7 +107,6 @@ class BookAdapter(context: Context, val callBack: CallBack) :
         }
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     fun selectAll(selectAll: Boolean) {
         if (selectAll) {
             getItems().forEach {
@@ -116,11 +115,13 @@ class BookAdapter(context: Context, val callBack: CallBack) :
         } else {
             selectedBookUrls.clear()
         }
-        notifyDataSetChanged()
+        val count = itemCount
+        if (count > 0) {
+            notifyItemRangeChanged(0, count, "selected")
+        }
         callBack.upSelectCount()
     }
 
-    @SuppressLint("NotifyDataSetChanged")
     fun revertSelection() {
         getItems().forEach {
             if (selectedBookUrls.contains(it.bookUrl)) {
@@ -129,7 +130,10 @@ class BookAdapter(context: Context, val callBack: CallBack) :
                 selectedBookUrls.add(it.bookUrl)
             }
         }
-        notifyDataSetChanged()
+        val count = itemCount
+        if (count > 0) {
+            notifyItemRangeChanged(0, count, "selected")
+        }
         callBack.upSelectCount()
     }
 

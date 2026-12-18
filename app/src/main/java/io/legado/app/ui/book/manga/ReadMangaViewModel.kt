@@ -305,7 +305,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
 
     fun removeFromBookshelf(success: (() -> Unit)?) {
         val book = ReadManga.book
-        Coroutine.async {
+        execute {
             book?.delete()
         }.onSuccess {
             success?.invoke()

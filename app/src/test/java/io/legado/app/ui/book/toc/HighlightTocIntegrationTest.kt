@@ -119,7 +119,7 @@ class HighlightTocIntegrationTest {
         assertTrue(fragment.contains("bookData.observe(viewLifecycleOwner)"))
         assertTrue(!fragment.contains("observe(this@ChapterListFragment)"))
         assertTrue(fragmentObserver.contains("observe(viewLifecycleOwner, o)"))
-        assertTrue(fragmentStickyObserver.contains("observeSticky(this, o)"))
+        assertTrue(fragmentStickyObserver.contains("observeSticky(viewLifecycleOwner, o)"))
     }
 
     @Test

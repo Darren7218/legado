@@ -647,7 +647,7 @@ class BackupConfigFragment : PreferenceFragment(),
     private fun restoreWebDav(name: String) {
         waitDialog.setText("恢复中…")
         waitDialog.show()
-        val task = Coroutine.async {
+        val task = Coroutine.async(viewLifecycleOwner.lifecycleScope) {
             AppWebDav.restoreWebDav(name)
         }.onError {
             AppLog.put("WebDav恢复出错\n${it.localizedMessage}", it)

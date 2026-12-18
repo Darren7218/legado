@@ -69,7 +69,7 @@ inline fun <reified EVENT> Fragment.observeEventSticky(
         observer(it)
     }
     tags.forEach {
-        eventObservable<EVENT>(it).observeSticky(this, o)
+        eventObservable<EVENT>(it).observeSticky(viewLifecycleOwner, o)
     }
 }
 

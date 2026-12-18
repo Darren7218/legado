@@ -285,13 +285,12 @@ open class ScrollMultiAutoCompleteTextView @JvmOverloads constructor(
             }
         }
 
-        @Suppress("DEPRECATION")
         fun postOnAnimation() {
             if (mEatRunOnAnimationRequest) {
                 mReSchedulePostAnimationCallback = true
             } else {
                 removeCallbacks(this)
-                ViewCompat.postOnAnimation(this@ScrollMultiAutoCompleteTextView, this)
+                this@ScrollMultiAutoCompleteTextView.postOnAnimation(this)
             }
         }
     }

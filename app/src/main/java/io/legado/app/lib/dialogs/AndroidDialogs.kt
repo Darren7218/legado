@@ -2,7 +2,6 @@
 
 package io.legado.app.lib.dialogs
 
-import android.app.ProgressDialog
 import android.content.Context
 import android.content.DialogInterface
 import androidx.appcompat.app.AlertDialog
@@ -59,71 +58,6 @@ fun Context.alert(init: AlertBuilder<AlertDialog>.() -> Unit): AlertDialog =
 
 inline fun Fragment.alert(noinline init: AlertBuilder<DialogInterface>.() -> Unit) =
     requireContext().alert(init)
-
-inline fun Fragment.progressDialog(
-    title: Int? = null,
-    message: Int? = null,
-    noinline init: (ProgressDialog.() -> Unit)? = null
-) = requireActivity().progressDialog(title, message, init)
-
-fun Context.progressDialog(
-    title: Int? = null,
-    message: Int? = null,
-    init: (ProgressDialog.() -> Unit)? = null
-) = progressDialog(title?.let { getString(it) }, message?.let { getString(it) }, false, init)
-
-
-inline fun Fragment.indeterminateProgressDialog(
-    title: Int? = null,
-    message: Int? = null,
-    noinline init: (ProgressDialog.() -> Unit)? = null
-) = requireActivity().indeterminateProgressDialog(title, message, init)
-
-fun Context.indeterminateProgressDialog(
-    title: Int? = null,
-    message: Int? = null,
-    init: (ProgressDialog.() -> Unit)? = null
-) = progressDialog(title?.let { getString(it) }, message?.let { getString(it) }, true, init)
-
-inline fun Fragment.progressDialog(
-    title: CharSequence? = null,
-    message: CharSequence? = null,
-    noinline init: (ProgressDialog.() -> Unit)? = null
-) = requireActivity().progressDialog(title, message, init)
-
-fun Context.progressDialog(
-    title: CharSequence? = null,
-    message: CharSequence? = null,
-    init: (ProgressDialog.() -> Unit)? = null
-) = progressDialog(title, message, false, init)
-
-
-inline fun Fragment.indeterminateProgressDialog(
-    title: CharSequence? = null,
-    message: CharSequence? = null,
-    noinline init: (ProgressDialog.() -> Unit)? = null
-) = requireActivity().indeterminateProgressDialog(title, message, init)
-
-fun Context.indeterminateProgressDialog(
-    title: CharSequence? = null,
-    message: CharSequence? = null,
-    init: (ProgressDialog.() -> Unit)? = null
-) = progressDialog(title, message, true, init)
-
-
-private fun Context.progressDialog(
-    title: CharSequence? = null,
-    message: CharSequence? = null,
-    indeterminate: Boolean,
-    init: (ProgressDialog.() -> Unit)? = null
-) = ProgressDialog(this).apply {
-    isIndeterminate = indeterminate
-    if (!indeterminate) setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
-    if (message != null) setMessage(message)
-    if (title != null) setTitle(title)
-    if (init != null) init()
-    show()
-}
 
 typealias AlertBuilderFactory<D> = (Context) -> AlertBuilder<D>
 

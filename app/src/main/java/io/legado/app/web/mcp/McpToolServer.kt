@@ -42,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -69,6 +70,10 @@ object McpToolServer {
     private const val NOTIFICATION_TIMEOUT_MS = 500L
     private val debugScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val debugMutex = Mutex()
+
+    fun cancelDebugScope() {
+        debugScope.coroutineContext.cancelChildren()
+    }
     private val localReadToolAnnotations = ToolAnnotations(
         readOnlyHint = true,
         openWorldHint = false,

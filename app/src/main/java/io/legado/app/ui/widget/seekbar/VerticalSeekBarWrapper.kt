@@ -18,9 +18,8 @@ class VerticalSeekBarWrapper @JvmOverloads constructor(
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        @Suppress("DEPRECATION")
         seekBar?.let {
-            ViewCompat.setLayoutDirection(it, ViewCompat.LAYOUT_DIRECTION_LTR)
+            it.layoutDirection = LAYOUT_DIRECTION_LTR
         }
     }
 

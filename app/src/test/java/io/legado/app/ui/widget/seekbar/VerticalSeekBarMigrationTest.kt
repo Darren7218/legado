@@ -38,7 +38,7 @@ class VerticalSeekBarMigrationTest {
             "src/main/java/io/legado/app/ui/book/read/ReadMenu.kt"
         ).readText()
 
-        assertTrue(source.contains("ViewCompat.LAYOUT_DIRECTION_LTR"))
+        assertTrue(source.contains("LAYOUT_DIRECTION_LTR"))
         assertTrue(source.contains("MeasureSpec.makeMeasureSpec(contentHeight"))
         assertTrue(source.contains("child.measuredHeight + paddingLeft + paddingRight"))
         assertTrue(readMenu.contains("seekBrightness.applyTint(context.accentColor)"))

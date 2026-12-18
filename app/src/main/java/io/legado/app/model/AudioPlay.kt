@@ -178,9 +178,9 @@ object AudioPlay : CoroutineScope by MainScope() {
 
     var playMode = PlayMode.LIST_END_STOP
     var status = Status.STOP
-    private var activityContext: Context? = null
-    private var serviceContext: Context? = null
-    private val context: Context get() = activityContext ?: serviceContext ?: appCtx
+    private var activityContextRef: java.lang.ref.WeakReference<Context>? = null
+    private var serviceContextRef: java.lang.ref.WeakReference<Context>? = null
+    private val context: Context get() = activityContextRef?.get() ?: serviceContextRef?.get() ?: appCtx
     var callback: CallBack? = null
     var book: Book? = null
     var chapterSize = 0
@@ -961,13 +961,13 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     fun register(context: Context) {
-        activityContext = context
+        activityContextRef = java.lang.ref.WeakReference(context)
         callback = context as CallBack
     }
 
     fun unregister(context: Context) {
-        if (activityContext === context) {
-            activityContext = null
+        if (activityContextRef?.get() === context) {
+            activityContextRef = null
             callback = null
             if (!AudioPlayService.isRun) {
                 coroutineContext.cancelChildren()
@@ -976,11 +976,11 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     fun registerService(context: Context) {
-        serviceContext = context
+        serviceContextRef = java.lang.ref.WeakReference(context)
     }
 
     fun unregisterService() {
-        serviceContext = null
+        serviceContextRef = null
     }
 
     interface CallBack {

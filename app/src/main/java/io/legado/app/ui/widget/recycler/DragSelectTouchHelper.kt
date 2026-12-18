@@ -199,7 +199,7 @@ class DragSelectTouchHelper(
             override fun run() {
                 if (mIsScrolling) {
                     scrollBy(mScrollDistance)
-                    ViewCompat.postOnAnimation(mRecyclerView!!, this)
+                    mRecyclerView?.postOnAnimation(this)
                 }
             }
         }
@@ -701,7 +701,7 @@ class DragSelectTouchHelper(
         if (!mIsScrolling) {
             mIsScrolling = true
             mRecyclerView!!.removeCallbacks(mScrollRunnable)
-            ViewCompat.postOnAnimation(mRecyclerView!!, mScrollRunnable)
+            mRecyclerView?.postOnAnimation(mScrollRunnable)
         }
     }
 

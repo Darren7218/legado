@@ -12,7 +12,7 @@ class ManualHighlightActivityTest {
             "src/main/java/io/legado/app/ui/book/read/ReadBookActivity.kt"
         )
         val onCreate = content.indexOf("override fun onCreate(savedInstanceState: Bundle?)")
-        val restore = content.indexOf("editingHighlight = savedInstanceState?.getParcelable", onCreate)
+        val restore = content.indexOf("BundleCompat.getParcelable", onCreate)
         val superOnCreate = content.indexOf("super.onCreate(savedInstanceState)", onCreate)
 
         assertTrue(onCreate >= 0)
