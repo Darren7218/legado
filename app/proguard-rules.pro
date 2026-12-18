@@ -153,9 +153,3 @@ cn.hutool.core.util.**{*;}
     public <init>();
 }
 -dontwarn com.shuyu.gsyvideoplayer.**
--keepclassmembers,allowoptimization,allowobfuscation class * extends android.view.View {
-    public <init>(android.content.Context);
-    public <init>(android.content.Context, java.lang.Boolean);
-    public <init>(android.content.Context, android.util.AttributeSet);
-    public <init>(android.content.Context, android.util.AttributeSet, int);
-}

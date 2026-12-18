@@ -238,7 +238,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             return newFixedLengthResponse(
                 Response.Status.INTERNAL_ERROR,
                 "text/plain; charset=utf-8",
-                e.message ?: "Internal server error"
+                "Internal server error"
             ).apply {
                 addWebHeaders(session.headers["origin"], session.headers["host"], uri)
                 closeConnection(true)

@@ -30,7 +30,6 @@ import me.ag2s.epublib.util.zip.ZipFileWrapper;
  *
  * @author paul
  */
-@SuppressWarnings("ALL")
 public class EpubReader {
 
     private static final String TAG = EpubReader.class.getName();

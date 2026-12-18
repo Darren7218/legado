@@ -342,9 +342,9 @@ internal object LanBackupTransfer {
         host: String,
         output: File,
     ) {
-        val connection = URL(
+        val connection = java.net.URI.create(
             "http://$host:${descriptor.port}/backup/${descriptor.token}"
-        ).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        ).toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.requestMethod = "GET"
@@ -416,14 +416,20 @@ internal class LanBackupServer(
             return newFixedLengthResponse(Response.Status.GONE, MIME_PLAINTEXT, "")
         }
 
-        return newFixedLengthResponse(
-            Response.Status.OK,
-            "application/octet-stream",
-            FileInputStream(file),
-            file.length(),
-        ).apply {
-            addHeader("Cache-Control", "no-store")
-            addHeader("Content-Disposition", "attachment; filename=backup.enc")
+        val input = FileInputStream(file)
+        return try {
+            newFixedLengthResponse(
+                Response.Status.OK,
+                "application/octet-stream",
+                input,
+                file.length(),
+            ).apply {
+                addHeader("Cache-Control", "no-store")
+                addHeader("Content-Disposition", "attachment; filename=backup.enc")
+            }
+        } catch (t: Throwable) {
+            runCatching { input.close() }
+            throw t
         }
     }
 }

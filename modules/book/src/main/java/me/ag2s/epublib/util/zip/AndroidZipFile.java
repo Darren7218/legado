@@ -283,14 +283,6 @@ public class AndroidZipFile implements ZipConstants {
     }
 
     /**
-     * Calls the <code>close()</code> method when this AndroidZipFile has not yet
-     * been explicitly closed.
-     */
-    protected void finalize() throws IOException {
-        if (!closed && pfd != null) close();
-    }
-
-    /**
      * Returns an enumeration of all Zip entries in this Zip file.
      *
      * @throws IOException if the central directory cannot be read

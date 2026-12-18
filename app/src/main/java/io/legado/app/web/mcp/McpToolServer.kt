@@ -154,13 +154,13 @@ object McpToolServer {
     }
 
     private fun JsonObject?.str(key: String): String? =
-        this?.get(key)?.jsonPrimitive?.contentOrNull
+        (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
 
     private fun JsonObject?.int(key: String): Int? =
-        this?.get(key)?.jsonPrimitive?.intOrNull
+        (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull
 
     private fun JsonObject?.bool(key: String): Boolean? =
-        this?.get(key)?.jsonPrimitive?.booleanOrNull
+        (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull
 
     private fun stringProp(description: String) = buildJsonObject {
         put("type", "string")

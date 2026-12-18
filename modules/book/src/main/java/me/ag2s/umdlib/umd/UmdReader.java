@@ -68,7 +68,6 @@ public class UmdReader {
             num1 = segType;
 
         }
-        System.out.println(book.getHeader().toString());
         return book;
 
     }
@@ -135,58 +134,47 @@ public class UmdReader {
             case 1://umd文件头 DCTS_CMD_ID_VERSION
                 header.setUmdType(reader.readByte());
                 reader.readBytes(2);//Random 2
-                System.out.println("UMD文件类型:" + header.getUmdType());
                 break;
             case 2://文件标题 DCTS_CMD_ID_TITLE
                 header.setTitle(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("文件标题:" + header.getTitle());
                 break;
             case 3://作者
                 header.setAuthor(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("作者:" + header.getAuthor());
                 break;
             case 4://年
                 header.setYear(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("年:" + header.getYear());
                 break;
             case 5://月
                 header.setMonth(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("月:" + header.getMonth());
                 break;
             case 6://日
                 header.setDay(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("日:" + header.getDay());
                 break;
             case 7://小说类型
                 header.setBookType(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("小说类型:" + header.getBookType());
                 break;
             case 8://出版商
                 header.setBookMan(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("出版商:" + header.getBookMan());
                 break;
             case 9:// 零售商
                 header.setShopKeeper(UmdUtils.unicodeBytesToString(reader.readBytes(length)));
-                System.out.println("零售商:" + header.getShopKeeper());
                 break;
             case 10://CONTENT ID
-                System.out.println("CONTENT ID:" + reader.readHex(length));
+                reader.readHex(length);
                 break;
             case 11:
                 //内容长度 DCTS_CMD_ID_FILE_LENGTH
                 _TotalContentLen = reader.readIntLe();
                 book.getChapters().setTotalContentLen(_TotalContentLen);
-                System.out.println("内容长度:" + _TotalContentLen);
                 break;
             case 12://UMD文件结束
                 end = true;
-                int num2 = reader.readIntLe();
-                System.out.println("整个文件长度" + num2);
+                reader.readIntLe();
                 break;
             case 13:
                 break;
             case 14:
-                int num3 = reader.readByte();
+                reader.readByte();
                 break;
             case 15:
                 reader.readBytes(length);
@@ -194,11 +182,9 @@ public class UmdReader {
             case 129://正文
             case 131://章节偏移
                 _AdditionalCheckNumber = reader.readIntLe();
-                System.out.println("章节偏移:" + _AdditionalCheckNumber);
                 break;
             case 132://章节标题，正文
                 _AdditionalCheckNumber = reader.readIntLe();
-                System.out.println("章节标题，正文:" + _AdditionalCheckNumber);
                 break;
             case 130://封面（jpg）
                 int num4 = reader.readByte();
@@ -212,8 +198,7 @@ public class UmdReader {
             case 240://CDS KEY
                 break;
             case 241://许可证(LICENCE KEY)
-                //System.out.println("整个文件长度" + length);
-                System.out.println("许可证(LICENCE KEY):" + reader.readHex(16));
+                reader.readHex(16);
                 break;
             default:
                 if (length > 0) {

@@ -41,7 +41,7 @@ class ScriptException : Exception {
         get() {
             val ret = super.message
             if (fileName == null) {
-                return ret!!
+                return ret.orEmpty()
             }
             var ret2 = "$ret in $fileName"
             if (lineNumber != -1) {

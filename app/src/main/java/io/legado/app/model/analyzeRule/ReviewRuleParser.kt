@@ -237,12 +237,13 @@ internal object ReviewRuleParser {
         )
         val protocol = parseContentProtocol(rawContent, baseUrl)
         val content = protocol?.text ?: if (protocol == null) rawContent else ""
+        val replyListRule = rule.replyListRule?.trim()
         val replies = if (!isReply && rule.reviewQuoteUrl.isNullOrBlank() &&
-            !rule.replyListRule.isNullOrBlank()
+            !replyListRule.isNullOrEmpty()
         ) {
             getElementList(
                 analyzeRule,
-                rule.replyListRule!!.trim(),
+                replyListRule,
                 "段评回复列表规则执行出错",
                 loggedRules,
             ).mapNotNull {

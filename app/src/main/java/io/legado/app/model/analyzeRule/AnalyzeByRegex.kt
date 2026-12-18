@@ -8,6 +8,7 @@ import java.util.regex.Pattern
 object AnalyzeByRegex {
 
     private const val PATTERN_CACHE_SIZE = 128
+    private const val MAX_INTERMEDIATE_CHARS = 8 * 1024 * 1024
     private val patternCache = object : LinkedHashMap<String, Pattern>(PATTERN_CACHE_SIZE + 1, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pattern>?): Boolean {
             return size > PATTERN_CACHE_SIZE
@@ -45,7 +46,9 @@ object AnalyzeByRegex {
         } else {
             val result = StringBuilder()
             do {
-                result.append(resM.group())
+                val match = resM.group()
+                if (result.length + match.length > MAX_INTERMEDIATE_CHARS) break
+                result.append(match)
             } while (resM.find())
             getElement(result.toString(), regs, ++vIndex)
         }
@@ -77,7 +80,9 @@ object AnalyzeByRegex {
         } else {
             val result = StringBuilder()
             do {
-                result.append(resM.group())
+                val match = resM.group()
+                if (result.length + match.length > MAX_INTERMEDIATE_CHARS) break
+                result.append(match)
             } while (resM.find())
             return getElements(result.toString(), regs, ++vIndex)
         }

@@ -24,6 +24,14 @@ fun Application.configureMcp(
 ) {
     intercept(ApplicationCallPipeline.Plugins) {
         context.response.header(HttpHeaders.CacheControl, "no-store")
+        if (!context.request.header(HttpHeaders.TransferEncoding).isNullOrBlank()) {
+            context.respondText(
+                text = "Chunked transfer encoding is not supported",
+                status = HttpStatusCode.LengthRequired,
+            )
+            finish()
+            return@intercept
+        }
         val contentLength = context.request.header(HttpHeaders.ContentLength)?.toLongOrNull()
         if (contentLength != null && (contentLength < 0 || contentLength > MAX_MCP_REQUEST_BODY_BYTES)) {
             context.respondText(

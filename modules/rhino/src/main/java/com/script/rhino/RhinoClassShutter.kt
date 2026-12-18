@@ -50,7 +50,13 @@ object RhinoClassShutter : ClassShutter {
         listOf(
             "java.lang.Class",
             "java.lang.ClassLoader",
+            "java.lang.Thread",
+            "java.util.concurrent.Executors",
             "java.net.URLClassLoader",
+            "java.net.HttpURLConnection",
+            "java.net.Socket",
+            "java.net.ServerSocket",
+            "java.net.DatagramSocket",
             "java.lang.Runtime",
             "java.lang.ProcessBuilder",
             "java.lang.ProcessImpl",
@@ -135,6 +141,9 @@ object RhinoClassShutter : ClassShutter {
             "java.util.jar",
             "javax.xml",
             "io.legado.app.data.dao",
+            "io.legado.app.help.storage",
+            "io.legado.app.web",
+            "io.legado.app.api.controller",
             "com.script",
             "org.mozilla",
             "sun",
@@ -143,7 +152,9 @@ object RhinoClassShutter : ClassShutter {
     }
 
     private val systemClassProtectedName by lazy {
-        Collections.unmodifiableSet(hashSetOf("load", "loadLibrary", "exit"))
+        Collections.unmodifiableSet(
+            hashSetOf("load", "loadLibrary", "exit", "getenv", "getProperty", "setProperty")
+        )
     }
 
     private val protectedClasses by lazy {

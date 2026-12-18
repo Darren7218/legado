@@ -13,9 +13,11 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.UnsupportedEncodingException;
 import java.io.Writer;
+import java.net.URI;
 import java.net.URL;
 import java.util.Objects;
 
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -45,14 +47,25 @@ public class EpubProcessorSupport {
         public InputSource resolveEntity(String publicId, String systemId)
                 throws IOException {
             String resourcePath;
-            if (systemId.startsWith("http:")) {
-                URL url = new URL(systemId);
-                resourcePath = "dtd/" + url.getHost() + url.getPath();
-                previousLocation = resourcePath
-                        .substring(0, resourcePath.lastIndexOf('/'));
+            if (systemId != null && systemId.startsWith("http:")) {
+                URL url = URI.create(systemId).toURL();
+                String candidate = "dtd/" + url.getHost() + url.getPath();
+                int lastSlash = candidate.lastIndexOf('/');
+                if (lastSlash < 0 || candidate.contains("..") || candidate.indexOf('\\') >= 0) {
+                    throw new RuntimeException("invalid resource path : [" + systemId + "]");
+                }
+                resourcePath = candidate;
+                previousLocation = resourcePath.substring(0, lastSlash);
             } else {
-                resourcePath =
-                        previousLocation + systemId.substring(systemId.lastIndexOf('/'));
+                if (systemId == null || previousLocation == null) {
+                    throw new RuntimeException("remote resource is not cached : [" + systemId + "] cannot continue");
+                }
+                int lastSlash = systemId.lastIndexOf('/');
+                String suffix = lastSlash >= 0 ? systemId.substring(lastSlash) : "/" + systemId;
+                resourcePath = previousLocation + suffix;
+                if (resourcePath.contains("..") || resourcePath.indexOf('\\') >= 0) {
+                    throw new RuntimeException("invalid resource path : [" + systemId + "]");
+                }
             }
 
             if (Objects.requireNonNull(this.getClass().getClassLoader()).getResource(resourcePath) == null) {
@@ -73,6 +86,24 @@ public class EpubProcessorSupport {
                 .newInstance();
         documentBuilderFactory.setNamespaceAware(true);
         documentBuilderFactory.setValidating(false);
+        documentBuilderFactory.setXIncludeAware(false);
+        documentBuilderFactory.setExpandEntityReferences(false);
+        try {
+            documentBuilderFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        } catch (ParserConfigurationException ignored) {
+        }
+        try {
+            documentBuilderFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        } catch (ParserConfigurationException ignored) {
+        }
+        try {
+            documentBuilderFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        } catch (ParserConfigurationException ignored) {
+        }
+        try {
+            documentBuilderFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        } catch (ParserConfigurationException ignored) {
+        }
     }
 
     public static XmlSerializer createXmlSerializer(OutputStream out)

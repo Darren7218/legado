@@ -587,7 +587,18 @@ interface JsExtensions : JsEncodeUtils {
             file.createFileReplace()
             try {
                 file.outputStream().buffered().use { oStream ->
-                    iStream.copyTo(oStream)
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        rhinoContextOrNull?.ensureActive()
+                        val read = iStream.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > MAX_JS_FILE_BYTES) {
+                            throw NoStackTraceException("文件大小超过限制(${MAX_JS_FILE_BYTES / 1024 / 1024}MB)")
+                        }
+                        oStream.write(buffer, 0, read)
+                    }
                 }
             } catch (e: Throwable) {
                 file.delete()

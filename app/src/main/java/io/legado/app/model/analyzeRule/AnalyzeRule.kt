@@ -140,10 +140,7 @@ class AnalyzeRule(
         return if (o != content) {
             AnalyzeByXPath(o)
         } else {
-            if (analyzeByXPath == null) {
-                analyzeByXPath = AnalyzeByXPath(content!!)
-            }
-            analyzeByXPath!!
+            analyzeByXPath ?: AnalyzeByXPath(content ?: o).also { analyzeByXPath = it }
         }
     }
 
@@ -154,10 +151,7 @@ class AnalyzeRule(
         return if (o != content) {
             AnalyzeByJSoup(o)
         } else {
-            if (analyzeByJSoup == null) {
-                analyzeByJSoup = AnalyzeByJSoup(content!!)
-            }
-            analyzeByJSoup!!
+            analyzeByJSoup ?: AnalyzeByJSoup(content ?: o).also { analyzeByJSoup = it }
         }
     }
 
@@ -168,10 +162,7 @@ class AnalyzeRule(
         return if (o != content) {
             AnalyzeByJSonPath(o)
         } else {
-            if (analyzeByJSonPath == null) {
-                analyzeByJSonPath = AnalyzeByJSonPath(content!!)
-            }
-            analyzeByJSonPath!!
+            analyzeByJSonPath ?: AnalyzeByJSonPath(content ?: o).also { analyzeByJSonPath = it }
         }
     }
 
@@ -551,7 +542,7 @@ class AnalyzeRule(
                 val pattern = regex.toPattern()
                 val matcher = pattern.matcher(result)
                 return if (matcher.find()) {
-                    matcher.group(0)!!.replaceFirst(regex, replacement)
+                    matcher.group(0)?.replaceFirst(regex, replacement) ?: ""
                 } else {
                     ""
                 }

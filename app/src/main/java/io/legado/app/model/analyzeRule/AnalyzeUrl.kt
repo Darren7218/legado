@@ -543,10 +543,11 @@ class AnalyzeUrl(
                 }.let {
                     val isXml = it.raw.body.contentType()?.toString()
                         ?.matches(AppPattern.xmlContentTypeRegex) == true
+                    val currentBodyJs = bodyJs
                     if (isXml && it.body?.trim()?.startsWith("<?xml", true) == false) {
                         StrResponse(it.raw, "<?xml version=\"1.0\"?>" + it.body)
-                    } else if (bodyJs != null) {
-                        val body = evalJS(bodyJs!!, it.body).toString()
+                    } else if (currentBodyJs != null) {
+                        val body = evalJS(currentBodyJs, it.body).toString()
                         StrResponse(it.raw, body)
                     } else it
                 }
