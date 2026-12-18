@@ -37,7 +37,7 @@ class MangaAdapter(private val context: Context) :
     RecyclerView.Adapter<RecyclerView.ViewHolder>(), PreloadModelProvider<Any> {
 
     private val inflater: LayoutInflater = LayoutInflater.from(context)
-    private lateinit var mConfig: MangaColorFilterConfig
+    private var mConfig: MangaColorFilterConfig = MangaColorFilterConfig()
     private var mTransformation: BitmapTransformation? = null
     private var currentMangaEInkThreshold = 0
 
@@ -256,8 +256,8 @@ class MangaAdapter(private val context: Context) :
         kotlin.runCatching {
             val index = footerItems.indexOfValue(footer)
             if (index >= 0) {
-                footerItems.remove(index)
-                notifyItemRemoved(getActualItemCount() + index - 2)
+                footerItems.removeAt(index)
+                notifyItemRemoved(getActualItemCount() + index)
             }
         }
     }

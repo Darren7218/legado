@@ -42,7 +42,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 @Suppress("MemberVisibilityCanBePrivate")
@@ -50,12 +52,19 @@ object ReadManga : CoroutineScope by MainScope() {
     var inBookshelf = false
     var book: Book? = null
     val executor = globalExecutor
+    @Volatile
     var durChapterIndex = 0 //章节位置
+    @Volatile
     var chapterSize = 0//总章节
+    @Volatile
     var durChapterPos = 0
+    @Volatile
     var chapterChanged = false
+    @Volatile
     var prevMangaChapter: MangaChapter? = null
+    @Volatile
     var curMangaChapter: MangaChapter? = null
+    @Volatile
     var nextMangaChapter: MangaChapter? = null
     var bookSource: BookSource? = null
     var readStartTime: Long = System.currentTimeMillis()
@@ -239,20 +248,24 @@ object ReadManga : CoroutineScope by MainScope() {
         when (val offset = chapter.index - durChapterIndex) {
             0 -> {
                 if (content == null) {
-                    mCallback?.loadFail(errorMsg)
+                    withContext(Main) { mCallback?.loadFail(errorMsg) }
                     return
                 }
                 if (content.isEmpty() && !chapter.isVolume) {
-                    mCallback?.loadFail("正文内容为空")
+                    withContext(Main) { mCallback?.loadFail("正文内容为空") }
                     return
                 }
                 val mangaChapter = getManageChapter(chapter, content)
                 if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-                    mCallback?.loadFail("正文没有图片")
+                    withContext(Main) { mCallback?.loadFail("正文没有图片") }
                     return
                 }
-                curMangaChapter = mangaChapter
-                mCallback?.upContent()
+                withContext(Main) {
+                    if (chapter.bookUrl == book?.bookUrl && chapter.index == durChapterIndex) {
+                        curMangaChapter = mangaChapter
+                        mCallback?.upContent()
+                    }
+                }
             }
 
             -1, 1 -> {
@@ -264,12 +277,15 @@ object ReadManga : CoroutineScope by MainScope() {
                     return
                 }
 
-                when (offset) {
-                    -1 -> prevMangaChapter = mangaChapter
-                    1 -> nextMangaChapter = mangaChapter
+                withContext(Main) {
+                    if (chapter.bookUrl != book?.bookUrl) return@withContext
+                    when (chapter.index - durChapterIndex) {
+                        -1 -> prevMangaChapter = mangaChapter
+                        1 -> nextMangaChapter = mangaChapter
+                        else -> return@withContext
+                    }
+                    mCallback?.upContent()
                 }
-
-                mCallback?.upContent()
             }
         }
     }

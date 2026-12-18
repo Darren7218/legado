@@ -162,15 +162,18 @@ class AudioPlayService : BaseService(),
             }
         }
     }
-    private val mFocusRequest: AudioFocusRequestCompat by lazy {
+    private val mFocusRequestDelegate = lazy {
         MediaHelp.buildAudioFocusRequestCompat(this)
     }
-    private val exoPlayer: ExoPlayer by lazy {
+    private val mFocusRequest: AudioFocusRequestCompat by mFocusRequestDelegate
+    private val exoPlayerDelegate = lazy {
         ExoPlayerHelper.createHttpExoPlayer(this)
     }
-    private val mediaSessionCompat by lazy {
+    private val exoPlayer: ExoPlayer by exoPlayerDelegate
+    private val mediaSessionCompatDelegate = lazy {
         MediaSessionCompat(this, "readAloud")
     }
+    private val mediaSessionCompat by mediaSessionCompatDelegate
     private var broadcastReceiver: BroadcastReceiver? = null
     private var needResumeOnAudioFocusGain = false
     private var position = AudioPlay.book?.durChapterPos ?: 0
@@ -304,12 +307,18 @@ class AudioPlayService : BaseService(),
         chapterToStop = 0
         postEvent(EventBus.AUDIO_DS, 0)
         postEvent(EventBus.AUDIO_CHAPTER_STOP, 0)
-        abandonFocus()
-        playerListener?.let(exoPlayer::removeListener)
+        if (mFocusRequestDelegate.isInitialized()) {
+            abandonFocus()
+        }
+        if (exoPlayerDelegate.isInitialized()) {
+            playerListener?.let(exoPlayer::removeListener)
+            exoPlayer.release()
+        }
         playerListener = null
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
-        exoPlayer.release()
-        mediaSessionCompat.release()
+        if (mediaSessionCompatDelegate.isInitialized()) {
+            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+            mediaSessionCompat.release()
+        }
         broadcastReceiver?.let { receiver ->
             kotlin.runCatching { unregisterReceiver(receiver) }
         }
@@ -419,6 +428,7 @@ class AudioPlayService : BaseService(),
         try {
             pause = true
             if (abandonFocus) {
+                needResumeOnAudioFocusGain = false
                 abandonFocus()
             }
             upPlayProgressJob?.cancel()
@@ -449,6 +459,7 @@ class AudioPlayService : BaseService(),
             }
             if (!current) return
             pause = false
+            needResumeOnAudioFocusGain = false
             if (currentUrl.isEmpty()) {
                 AudioPlay.loadOrUpPlayUrl()
                 return
@@ -901,6 +912,7 @@ class AudioPlayService : BaseService(),
 
             AudioManager.AUDIOFOCUS_LOSS -> {
                 AppLog.put("音频焦点丢失,暂停播放")
+                needResumeOnAudioFocusGain = false
                 pause()
             }
 

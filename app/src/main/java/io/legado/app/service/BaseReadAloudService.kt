@@ -753,7 +753,7 @@ abstract class BaseReadAloudService : BaseService(),
     @SuppressLint("WakelockTimeout")
     @CallSuper
     open fun resumeReadAloud() {
-        requestFocus()
+        if (!requestFocus()) return
         resumeReadAloudInternal()
     }
 
@@ -1051,6 +1051,7 @@ abstract class BaseReadAloudService : BaseService(),
 
             AudioManager.AUDIOFOCUS_LOSS -> {
                 AppLog.put("音频焦点丢失,暂停朗读")
+                needResumeOnAudioFocusGain = false
                 pauseReadAloud()
             }
 
@@ -1431,6 +1432,7 @@ abstract class BaseReadAloudService : BaseService(),
                 .addPermissions(Permissions.READ_PHONE_STATE)
                 .rationale(R.string.read_aloud_read_phone_state_permission_rationale)
                 .onGranted {
+                    if (isDestroyed) return@onGranted
                     try {
                         block.invoke()
                     } catch (_: SecurityException) {

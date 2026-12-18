@@ -977,9 +977,19 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun getOrCreatePauseFile(durationMs: Int): File {
-        val file = FileUtils.createFileIfNotExist("${ttsFolderPath}pause_$durationMs.wav")
-        if (file.length() == 0L) {
-            file.writeBytes(generateSilentWavBytes(durationMs))
+        val file = File("${ttsFolderPath}pause_$durationMs.wav")
+        if (file.exists() && file.length() > 0L) {
+            return file
+        }
+        file.parentFile?.mkdirs()
+        val tempFile = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+        try {
+            tempFile.writeBytes(generateSilentWavBytes(durationMs))
+            if (!tempFile.renameTo(file)) {
+                tempFile.copyTo(file, overwrite = true)
+            }
+        } finally {
+            tempFile.delete()
         }
         return file
     }
@@ -1029,8 +1039,9 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun resumeReadAloud() {
         super.resumeReadAloud()
+        if (pause) return
         kotlin.runCatching {
-            if (pageChanged) {
+            if (pageChanged || exoPlayer.mediaItemCount == 0 || exoPlayer.playbackState == Player.STATE_IDLE) {
                 play()
             } else {
                 exoPlayer.play()
@@ -1074,8 +1085,13 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 更新朗读速度
      */
     override fun upSpeechRate(reset: Boolean) {
+        val wasPaused = pause
         playStop()
         speechRate = AppConfig.speechRatePlay + 5
+        if (wasPaused) {
+            pageChanged = true
+            return
+        }
         if (paragraphMode && paragraphWaitingForChapter) return
         if (paragraphMode) {
             restartParagraphSession()

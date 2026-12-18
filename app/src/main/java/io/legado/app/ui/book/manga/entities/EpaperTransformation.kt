@@ -33,25 +33,30 @@ class EpaperTransformation(
         outHeight: Int,
     ): Bitmap {
         val resultBitmap = pool.get(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        resultBitmap.eraseColor(Color.WHITE)
         val canvas = Canvas(resultBitmap)
-        val paint = Paint()
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
         val colorMatrix = ColorMatrix()
         colorMatrix.setSaturation(0f)
         val filter = ColorMatrixColorFilter(colorMatrix)
         paint.colorFilter = filter
-        canvas.drawBitmap(toTransform, 0f, 0f, paint)
+        canvas.drawBitmap(
+            toTransform,
+            null,
+            android.graphics.Rect(0, 0, outWidth, outHeight),
+            paint,
+        )
 
-        val pixels = IntArray(outWidth * outHeight)
-        resultBitmap.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
-
-        for (i in pixels.indices) {
-            val pixel = pixels[i]
-            val gray = Color.red(pixel)
-            pixels[i] =
-                if (gray < threshold) Color.BLACK else Color.WHITE
+        val rowPixels = IntArray(outWidth)
+        for (y in 0 until outHeight) {
+            resultBitmap.getPixels(rowPixels, 0, outWidth, 0, y, outWidth, 1)
+            for (x in 0 until outWidth) {
+                val gray = Color.red(rowPixels[x])
+                rowPixels[x] = if (gray < threshold) Color.BLACK else Color.WHITE
+            }
+            resultBitmap.setPixels(rowPixels, 0, outWidth, 0, y, outWidth, 1)
         }
-        resultBitmap.setPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 
         return resultBitmap
     }

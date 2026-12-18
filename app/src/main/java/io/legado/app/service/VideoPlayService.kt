@@ -173,6 +173,7 @@ class VideoPlayService : BaseService() {
                 start()
             }
         }
+        animator?.cancel()
         animator = SpringAnimation(params, layoutParamsXProperty, endX.toFloat()).apply {
             spring.stiffness = SpringForce.STIFFNESS_LOW  // 低刚度更Q弹
             spring.dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY  // 中等阻尼
@@ -647,7 +648,7 @@ class VideoPlayService : BaseService() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        VideoPlayService.pause = true
         VideoPlay.saveRead()
         runCatching { cancelAnimator() }
         runCatching { upNotificationJob?.cancel() }
@@ -667,6 +668,7 @@ class VideoPlayService : BaseService() {
             }
         }
         runCatching { notificationManager.cancel(NotificationId.VideoPlayService) }
+        super.onDestroy()
     }
 
 }
