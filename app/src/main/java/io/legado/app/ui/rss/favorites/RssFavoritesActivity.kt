@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package io.legado.app.ui.rss.favorites
 
 import android.os.Bundle
@@ -7,9 +5,10 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.SubMenu
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.lifecycleScope
-import androidx.viewpager.widget.ViewPager
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.tabs.TabLayoutMediator
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.AppLog
@@ -35,8 +34,15 @@ class RssFavoritesActivity : BaseActivity<ActivityRssFavoritesBinding>() {
     override val binding by viewBinding(ActivityRssFavoritesBinding::inflate)
     private val adapter by lazy { TabFragmentPageAdapter() }
     private var groupList = mutableListOf<String>()
+    private val groupItemIds = linkedMapOf<String, Long>()
+    private var nextGroupItemId = 1L
+    private var tabLayoutMediator: TabLayoutMediator? = null
     private var groupsMenu: SubMenu? = null
     private var currentGroup = ""
+
+    private fun itemIdForGroup(group: String): Long {
+        return groupItemIds.getOrPut(group) { nextGroupItemId++ }
+    }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         initView()
@@ -65,23 +71,21 @@ class RssFavoritesActivity : BaseActivity<ActivityRssFavoritesBinding>() {
 
     private fun initView() {
         binding.viewPager.adapter = adapter
-        binding.viewPager.addOnPageChangeListener(object : ViewPager.OnPageChangeListener {
-            override fun onPageScrolled(
-                position: Int,
-                positionOffset: Float,
-                positionOffsetPixels: Int
-            ) {
-            }
-
+        binding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                currentGroup = groupList[position]
+                groupList.getOrNull(position)?.let { currentGroup = it }
             }
-
-            override fun onPageScrollStateChanged(state: Int) {}
-
         })
-        binding.tabLayout.setupWithViewPager(binding.viewPager)
+        tabLayoutMediator = TabLayoutMediator(binding.tabLayout, binding.viewPager) { tab, position ->
+            tab.text = groupList.getOrNull(position).orEmpty()
+        }.also { it.attach() }
         binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
+    }
+
+    override fun onDestroy() {
+        tabLayoutMediator?.detach()
+        tabLayoutMediator = null
+        super.onDestroy()
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
@@ -164,24 +168,23 @@ class RssFavoritesActivity : BaseActivity<ActivityRssFavoritesBinding>() {
         }
     }
 
-    private inner class TabFragmentPageAdapter :
-        FragmentStatePagerAdapter(supportFragmentManager, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
+    private inner class TabFragmentPageAdapter : FragmentStateAdapter(this) {
 
-        override fun getItemPosition(`object`: Any): Int {
-            return POSITION_NONE
+        override fun getItemCount(): Int {
+            return groupList.size
         }
 
-        override fun getPageTitle(position: Int): CharSequence {
-            return groupList[position]
+        override fun getItemId(position: Int): Long {
+            return itemIdForGroup(groupList[position])
         }
 
-        override fun getItem(position: Int): Fragment {
+        override fun containsItem(itemId: Long): Boolean {
+            return groupList.any { groupItemIds[it] == itemId }
+        }
+
+        override fun createFragment(position: Int): Fragment {
             val group = groupList[position]
             return RssFavoritesFragment(group)
-        }
-
-        override fun getCount(): Int {
-            return groupList.size
         }
 
     }

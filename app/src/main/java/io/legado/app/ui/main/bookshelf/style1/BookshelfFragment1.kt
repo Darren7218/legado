@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package io.legado.app.ui.main.bookshelf.style1
 
 import android.os.Bundle
@@ -7,9 +5,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.SearchView
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.fragment.app.FragmentStatePagerAdapter
+import androidx.viewpager2.adapter.FragmentStateAdapter
 import com.google.android.material.tabs.TabLayout
+import com.google.android.material.tabs.TabLayoutMediator
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -43,17 +41,22 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
     }
 
     private val binding by viewBinding(FragmentBookshelf1Binding::bind)
-    private val adapter by lazy { TabFragmentPageAdapter(childFragmentManager) }
+    private val adapter by lazy { TabFragmentPageAdapter() }
+    private var tabLayoutMediator: TabLayoutMediator? = null
     private val tabLayout: TabLayout
         get() = binding.titleBar.findViewById(R.id.tab_layout)
     private val bookGroups = mutableListOf<BookGroup>()
     private val fragmentMap = hashMapOf<Long, BooksFragment>()
+
+    private fun findBooksFragment(id: Long): BooksFragment? {
+        return (childFragmentManager.findFragmentByTag("f$id") as? BooksFragment)
+            ?: fragmentMap[id]
+    }
     override val groupId: Long get() = selectedGroup?.groupId ?: 0
 
     override val books: List<Book>
         get() {
-            val fragment = fragmentMap[groupId]
-            return fragment?.getBooks() ?: emptyList()
+            return findBooksFragment(groupId)?.getBooks() ?: emptyList()
         }
 
     override var onlyUpdateRead = false
@@ -72,9 +75,18 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         tabLayout.isTabIndicatorFullWidth = false
         tabLayout.tabMode = TabLayout.MODE_SCROLLABLE
         tabLayout.setSelectedTabIndicatorColor(requireContext().accentColor)
-        tabLayout.setupWithViewPager(binding.viewPagerBookshelf)
         binding.viewPagerBookshelf.offscreenPageLimit = 1
         binding.viewPagerBookshelf.adapter = adapter
+        tabLayoutMediator = TabLayoutMediator(tabLayout, binding.viewPagerBookshelf) { tab, position ->
+            val group = bookGroups.getOrNull(position)
+            tab.text = group?.groupName.orEmpty()
+            if (group != null) {
+                tab.view.setOnLongClickListener {
+                    showDialogFragment(GroupEditDialog(group))
+                    true
+                }
+            }
+        }.also { it.attach() }
     }
 
     override fun onQueryTextSubmit(query: String?): Boolean {
@@ -97,19 +109,25 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
                 bookGroups.clear()
                 bookGroups.addAll(data)
                 adapter.notifyDataSetChanged()
+                syncLiveGroupFragments()
                 selectLastTab()
-                for (i in 0 until adapter.count) {
-                    val group = bookGroups.getOrNull(i) ?: continue
-                    tabLayout.getTabAt(i)?.view?.setOnLongClickListener {
-                        showDialogFragment(GroupEditDialog(group))
-                        true
-                    }
-                }
+            }
+        }
+    }
+
+    private fun syncLiveGroupFragments() {
+        bookGroups.forEach { group ->
+            val fragment = findBooksFragment(group.groupId) ?: return@forEach
+            val bookSort = group.getRealBookSort()
+            fragment.setEnableRefresh(group.enableRefresh)
+            if (fragment.bookSort != bookSort) {
+                fragment.upBookSort(bookSort)
             }
         }
     }
 
     override fun upSort() {
+        syncLiveGroupFragments()
         adapter.notifyDataSetChanged()
     }
 
@@ -124,7 +142,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     override fun onTabReselected(tab: TabLayout.Tab) {
         selectedGroup?.let { group ->
-            fragmentMap[group.groupId]?.let {
+            findBooksFragment(group.groupId)?.let {
                 toastOnUi("${group.groupName}(${it.getBooksCount()})")
             }
         }
@@ -137,72 +155,38 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
     }
 
     override fun gotoTop() {
-        fragmentMap[groupId]?.gotoTop()
+        findBooksFragment(groupId)?.gotoTop()
     }
 
     override fun onDestroyView() {
+        tabLayoutMediator?.detach()
+        tabLayoutMediator = null
         tabLayout.removeOnTabSelectedListener(this)
         fragmentMap.clear()
         super.onDestroyView()
     }
 
-    private inner class TabFragmentPageAdapter(fm: FragmentManager) :
-        FragmentStatePagerAdapter(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
+    private inner class TabFragmentPageAdapter :
+        FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
 
-        override fun getPageTitle(position: Int): CharSequence {
-            return bookGroups[position].groupName
-        }
-
-        /**
-         * 确定视图位置是否更改时调用
-         * @return POSITION_NONE 已更改,刷新视图. POSITION_UNCHANGED 未更改,不刷新视图
-         */
-        override fun getItemPosition(any: Any): Int {
-            val fragment = any as BooksFragment
-            val position = fragment.position
-            val group = bookGroups.getOrNull(position)
-            if (fragment.groupId != group?.groupId) {
-                return POSITION_NONE
-            }
-            val bookSort = group.getRealBookSort()
-            fragment.setEnableRefresh(group.enableRefresh)
-            if (fragment.bookSort != bookSort) {
-                fragment.upBookSort(bookSort)
-            }
-            return POSITION_UNCHANGED
-        }
-
-        override fun getItem(position: Int): Fragment {
-            val group = bookGroups[position]
-            onlyUpdateRead = group.onlyUpdateRead
-            return BooksFragment(position, group)
-        }
-
-        override fun getCount(): Int {
+        override fun getItemCount(): Int {
             return bookGroups.size
         }
 
-        override fun instantiateItem(container: ViewGroup, position: Int): Any {
-            var fragment = super.instantiateItem(container, position) as BooksFragment
-            val group = bookGroups[position]
-            /**
-             * Activity recreate 会复用之前的 Fragment，不正确的需要重新创建
-             */
-            if (fragment.isCreated && getItemPosition(fragment) == POSITION_NONE) {
-                destroyItem(container, position, fragment)
-                fragment = super.instantiateItem(container, position) as BooksFragment
-            }
-            fragmentMap[group.groupId] = fragment
-            return fragment
+        override fun getItemId(position: Int): Long {
+            return bookGroups[position].groupId
         }
 
-        override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
-            (obj as? BooksFragment)?.let { fragment ->
-                if (fragmentMap[fragment.groupId] === fragment) {
-                    fragmentMap.remove(fragment.groupId)
-                }
+        override fun containsItem(itemId: Long): Boolean {
+            return bookGroups.any { it.groupId == itemId }
+        }
+
+        override fun createFragment(position: Int): Fragment {
+            val group = bookGroups[position]
+            onlyUpdateRead = group.onlyUpdateRead
+            return BooksFragment(position, group).also {
+                fragmentMap[group.groupId] = it
             }
-            super.destroyItem(container, position, obj)
         }
 
     }

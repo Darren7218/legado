@@ -14,12 +14,11 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.get
 import androidx.core.view.postDelayed
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.fragment.app.FragmentStatePagerAdapter
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.viewpager.widget.ViewPager
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import io.legado.app.BuildConfig
 import io.legado.app.R
@@ -112,7 +111,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         R.id.menu_my_config to "settings",
     )
     private val adapter by lazy {
-        TabFragmentPageAdapter(supportFragmentManager)
+        TabFragmentPageAdapter()
     }
     private var onUpBooksBadgeView: BadgeView? = null
     private var lastPassphraseText: String? = null
@@ -249,7 +248,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 if (System.currentTimeMillis() - exploreReselected > 300) {
                     exploreReselected = System.currentTimeMillis()
                 } else {
-                    (fragmentMap[1] as? ExploreFragment)?.compressExplore()
+                    (findTabFragment(1) as? ExploreFragment)?.compressExplore()
                 }
             }
         }
@@ -259,7 +258,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         viewPagerMain.setEdgeEffectColor(primaryColor)
         viewPagerMain.offscreenPageLimit = 3
         viewPagerMain.adapter = adapter
-        viewPagerMain.addOnPageChangeListener(PageChangeCallback())
+        viewPagerMain.registerOnPageChangeCallback(PageChangeCallback())
         bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
         bottomNavigationView.setOnNavigationItemReselectedListener(this@MainActivity)
         if (AppConfig.isEInkMode) {
@@ -446,8 +445,12 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     /**
      * 如果重启太快fragment不会重建,这里更新一下书架的排序
      */
+    private fun findTabFragment(id: Int): Fragment? {
+        return supportFragmentManager.findFragmentByTag("f$id") ?: fragmentMap[id]
+    }
+
     override fun recreate() {
-        (fragmentMap[getFragmentId(0)] as? BaseBookshelfFragment)?.run {
+        (findTabFragment(getFragmentId(0)) as? BaseBookshelfFragment)?.run {
             upSort()
         }
         super.recreate()
@@ -638,7 +641,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         return id
     }
 
-    private inner class PageChangeCallback : ViewPager.SimpleOnPageChangeListener() {
+    private inner class PageChangeCallback : ViewPager2.OnPageChangeCallback() {
 
         override fun onPageSelected(position: Int) {
             pagePosition = position
@@ -647,59 +650,35 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
     }
 
-    @Suppress("DEPRECATION")
-    private inner class TabFragmentPageAdapter(fm: FragmentManager) :
-        FragmentStatePagerAdapter(fm, BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
+    private inner class TabFragmentPageAdapter : FragmentStateAdapter(this) {
 
         private fun getId(position: Int): Int {
             return getFragmentId(position)
         }
 
-        override fun getItemPosition(any: Any): Int {
-            val position = (any as MainFragmentInterface).position
-                ?: return POSITION_NONE
-            val fragmentId = getId(position)
-            if ((fragmentId == idBookshelf1 && any is BookshelfFragment1)
-                || (fragmentId == idBookshelf2 && any is BookshelfFragment2)
-                || (fragmentId == idExplore && any is ExploreFragment)
-                || (fragmentId == idRss && any is RssFragment)
-                || (fragmentId == idMy && any is MyFragment)
-            ) {
-                return POSITION_UNCHANGED
-            }
-            return POSITION_NONE
+        override fun getItemCount(): Int {
+            return bottomMenuCount
         }
 
-        override fun getItem(position: Int): Fragment {
-            return when (getId(position)) {
+        override fun getItemId(position: Int): Long {
+            return getId(position).toLong()
+        }
+
+        override fun containsItem(itemId: Long): Boolean {
+            return (0 until bottomMenuCount).any { getId(it).toLong() == itemId }
+        }
+
+        override fun createFragment(position: Int): Fragment {
+            val id = getId(position)
+            return when (id) {
                 idBookshelf1 -> BookshelfFragment1(position)
                 idBookshelf2 -> BookshelfFragment2(position)
                 idExplore -> ExploreFragment(position)
                 idRss -> RssFragment(position)
                 else -> MyFragment(position)
+            }.also {
+                fragmentMap[id] = it
             }
-        }
-
-        override fun getCount(): Int {
-            return bottomMenuCount
-        }
-
-        override fun instantiateItem(container: ViewGroup, position: Int): Any {
-            var fragment = super.instantiateItem(container, position) as Fragment
-            if (fragment.isCreated && getItemPosition(fragment) == POSITION_NONE) {
-                destroyItem(container, position, fragment)
-                fragment = super.instantiateItem(container, position) as Fragment
-            }
-            fragmentMap[getId(position)] = fragment
-            return fragment
-        }
-
-        override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
-            val key = getId(position)
-            if (fragmentMap[key] === obj) {
-                fragmentMap.remove(key)
-            }
-            super.destroyItem(container, position, obj)
         }
 
     }

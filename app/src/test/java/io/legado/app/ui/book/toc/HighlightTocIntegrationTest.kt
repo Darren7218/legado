@@ -51,10 +51,10 @@ class HighlightTocIntegrationTest {
 
         assertEquals(
             1,
-            activityLayout.getElementsByTagName("androidx.viewpager.widget.ViewPager").length
+            activityLayout.getElementsByTagName("androidx.viewpager2.widget.ViewPager2").length
         )
-        assertTrue(activity.contains("FragmentPagerAdapter"))
-        assertTrue(activity.contains("tabLayout.setupWithViewPager(binding.viewPager)"))
+        assertTrue(activity.contains("FragmentStateAdapter"))
+        assertTrue(activity.contains("TabLayoutMediator(tabLayout, binding.viewPager)"))
         assertTrue(activity.contains("2 -> HighlightFragment()"))
         assertTrue(activity.contains("return 3"))
         assertTrue(activity.contains("viewModel.startHighlightSearch(searchKey)"))

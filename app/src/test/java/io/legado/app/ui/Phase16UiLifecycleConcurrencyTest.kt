@@ -70,7 +70,8 @@ class Phase16UiLifecycleConcurrencyTest {
         assertFalse(mainActivity.contains("MainViewModel.CallBack"))
         assertTrue(mainActivity.contains("viewModel.importUiEvents.collect"))
         assertTrue(mainActivity.contains("onCancelled {\n                finish()\n                if (block.isActive) block.resume(false)"))
-        assertTrue(mainActivity.contains("override fun destroyItem(container: ViewGroup, position: Int, obj: Any)"))
+        assertTrue(mainActivity.contains("override fun containsItem(itemId: Long): Boolean"))
+        assertTrue(mainActivity.contains("override fun getItemId(position: Int): Long"))
 
         assertTrue(importVm.contains("val snapshot = synchronized(list)"))
         assertTrue(importVm.contains("dataFlowStart = null"))
