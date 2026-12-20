@@ -46,7 +46,9 @@ fun AppCompatActivity.readUri(
             val doc = DocumentFile.fromSingleUri(this, uri)
             doc ?: throw NoStackTraceException("未获取到文件")
             val fileDoc = FileDoc.fromDocumentFile(doc)
-            contentResolver.openInputStream(uri)!!.use { inputStream ->
+            val stream = contentResolver.openInputStream(uri)
+                ?: throw NoStackTraceException("打开文件失败\n$uri")
+            stream.use { inputStream ->
                 success.invoke(fileDoc, inputStream)
             }
         } else {
@@ -83,7 +85,9 @@ fun Fragment.readUri(uri: Uri?, success: (fileDoc: FileDoc, inputStream: InputSt
             val doc = DocumentFile.fromSingleUri(requireContext(), uri)
             doc ?: throw NoStackTraceException("未获取到文件")
             val fileDoc = FileDoc.fromDocumentFile(doc)
-            requireContext().contentResolver.openInputStream(uri)!!.use { inputStream ->
+            val stream = requireContext().contentResolver.openInputStream(uri)
+                ?: throw NoStackTraceException("打开文件失败\n$uri")
+            stream.use { inputStream ->
                 success.invoke(fileDoc, inputStream)
             }
         } else {
@@ -270,7 +274,8 @@ fun Uri.inputStream(context: Context): Result<InputStream> {
             if (isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openInputStream(uri)!!
+                return@runCatching context.contentResolver.openInputStream(uri)
+                    ?: throw NoStackTraceException("打开文件失败\n$uri")
             } else {
                 val path = RealPathUtil.getPath(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
@@ -296,7 +301,8 @@ fun Uri.outputStream(context: Context): Result<OutputStream> {
             if (isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openOutputStream(uri, "wt")!!
+                return@runCatching context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw NoStackTraceException("打开文件失败\n$uri")
             } else {
                 val path = RealPathUtil.getPath(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
@@ -322,7 +328,8 @@ fun Uri.toReadPfd(context: Context): Result<ParcelFileDescriptor> {
             if (isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openFileDescriptor(uri, "r")!!
+                return@runCatching context.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw NoStackTraceException("打开文件失败\n$uri")
             } else {
                 val path = RealPathUtil.getPath(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
@@ -353,7 +360,8 @@ fun Uri.toWritePfd(context: Context): Result<ParcelFileDescriptor> {
             if (isContentScheme()) {
                 DocumentFile.fromSingleUri(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")
-                return@runCatching context.contentResolver.openFileDescriptor(uri, "w")!!
+                return@runCatching context.contentResolver.openFileDescriptor(uri, "w")
+                    ?: throw NoStackTraceException("打开文件失败\n$uri")
             } else {
                 val path = RealPathUtil.getPath(context, uri)
                     ?: throw NoStackTraceException("未获取到文件")

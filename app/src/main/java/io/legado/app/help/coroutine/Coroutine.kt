@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,13 +52,20 @@ class Coroutine<T>(
 
     private val job: Job
 
+    @Volatile
     private var start: VoidCallback? = null
+    @Volatile
     private var success: Callback<T>? = null
+    @Volatile
     private var error: Callback<Throwable>? = null
+    @Volatile
     private var finally: VoidCallback? = null
+    @Volatile
     private var cancel: VoidCallback? = null
 
+    @Volatile
     private var timeMillis: Long? = null
+    @Volatile
     private var errorReturn: Result<T>? = null
 
     val isCancelled: Boolean
@@ -179,6 +187,19 @@ class Coroutine<T>(
                 val value = executeBlock(this, context, timeMillis ?: 0L, block)
                 ensureActive()
                 success?.let { dispatchCallback(this, value, it) }
+            } catch (e: CancellationException) {
+                if (e is TimeoutCancellationException) {
+                    e.printOnDebug()
+                    val consume: Boolean = errorReturn?.value?.let { value ->
+                        success?.let { dispatchCallback(this, value, it) }
+                        true
+                    } ?: false
+                    if (!consume) {
+                        error?.let { dispatchCallback(this, e, it) }
+                    }
+                } else {
+                    throw e
+                }
             } catch (e: Throwable) {
                 e.printOnDebug()
                 val consume: Boolean = errorReturn?.value?.let { value ->

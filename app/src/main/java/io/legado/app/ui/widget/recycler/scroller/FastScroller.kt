@@ -173,7 +173,7 @@ class FastScroller : LinearLayout {
 
     fun attachRecyclerView(recyclerView: RecyclerView) {
         mRecyclerView = recyclerView
-        mRecyclerView!!.addOnScrollListener(mScrollListener)
+        recyclerView.addOnScrollListener(mScrollListener)
         post {
             // set initial positions for bubble and handle
             setViewPositions(getScrollProportion(mRecyclerView))
@@ -184,8 +184,8 @@ class FastScroller : LinearLayout {
         removeCallbacks(mScrollbarHider)
         cancelAnimation(mScrollbarAnimator)
         cancelAnimation(mBubbleAnimator)
-        if (mRecyclerView != null) {
-            mRecyclerView!!.removeOnScrollListener(mScrollListener)
+        mRecyclerView?.let {
+            it.removeOnScrollListener(mScrollListener)
             mRecyclerView = null
         }
     }
@@ -237,8 +237,10 @@ class FastScroller : LinearLayout {
                 mTrackImage = DrawableCompat.wrap(drawable)
             }
         }
-        DrawableCompat.setTint(mTrackImage!!, color)
-        mTrackView.setImageDrawable(mTrackImage)
+        mTrackImage?.let {
+            DrawableCompat.setTint(it, color)
+            mTrackView.setImageDrawable(it)
+        }
     }
 
     /**
@@ -254,8 +256,10 @@ class FastScroller : LinearLayout {
                 mHandleImage = DrawableCompat.wrap(drawable)
             }
         }
-        DrawableCompat.setTint(mHandleImage!!, mHandleColor)
-        mHandleView.setImageDrawable(mHandleImage)
+        mHandleImage?.let {
+            DrawableCompat.setTint(it, mHandleColor)
+            mHandleView.setImageDrawable(it)
+        }
     }
 
     /**
@@ -271,8 +275,10 @@ class FastScroller : LinearLayout {
                 mBubbleImage = DrawableCompat.wrap(drawable)
             }
         }
-        DrawableCompat.setTint(mBubbleImage!!, mBubbleColor)
-        mBubbleView.background = mBubbleImage
+        mBubbleImage?.let {
+            DrawableCompat.setTint(it, mBubbleColor)
+            mBubbleView.background = it
+        }
     }
 
     /**
@@ -317,9 +323,7 @@ class FastScroller : LinearLayout {
                 if (mShowBubble && mSectionIndexer != null) {
                     showBubble()
                 }
-                if (mFastScrollStateChangeListener != null) {
-                    mFastScrollStateChangeListener!!.onFastScrollStart(this)
-                }
+                mFastScrollStateChangeListener?.onFastScrollStart(this)
                 val y = event.y
                 setViewPositions(y)
                 setRecyclerViewPosition(y)
@@ -338,9 +342,7 @@ class FastScroller : LinearLayout {
                     postDelayed(mScrollbarHider, sScrollbarHideDelay.toLong())
                 }
                 hideBubble()
-                if (mFastScrollStateChangeListener != null) {
-                    mFastScrollStateChangeListener!!.onFastScrollStop(this)
-                }
+                mFastScrollStateChangeListener?.onFastScrollStop(this)
                 return true
             }
         }
@@ -504,7 +506,9 @@ class FastScroller : LinearLayout {
 
     private fun setHandleSelected(selected: Boolean) {
         mHandleView.isSelected = selected
-        DrawableCompat.setTint(mHandleImage!!, if (selected) mBubbleColor else mHandleColor)
+        mHandleImage?.let {
+            DrawableCompat.setTint(it, if (selected) mBubbleColor else mHandleColor)
+        }
     }
 
     private fun layout(context: Context, attrs: AttributeSet?) {

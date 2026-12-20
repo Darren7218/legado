@@ -13,7 +13,7 @@ class Wave20StorageDbWebBugSweepTest {
         assertTrue(localBook.contains("appCtx.contentResolver.openOutputStream(doc.uri, \"wt\")"))
 
         val uriExt = readRepoFile("app/src/main/java/io/legado/app/utils/UriExtensions.kt")
-        assertTrue(uriExt.contains("context.contentResolver.openOutputStream(uri, \"wt\")!!"))
+        assertTrue(uriExt.contains("context.contentResolver.openOutputStream(uri, \"wt\")"))
 
         val fileDocExt = readRepoFile("app/src/main/java/io/legado/app/utils/FileDocExtensions.kt")
         assertTrue(fileDocExt.contains("appCtx.contentResolver.openOutputStream(uri, \"wt\")"))

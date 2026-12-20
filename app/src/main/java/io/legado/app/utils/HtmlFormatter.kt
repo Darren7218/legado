@@ -70,7 +70,7 @@ object HtmlFormatter {
                                 param = ',' + it.substring(urlMatcher.end())
                                 it.substring(0, urlMatcher.start())
                             } else it
-                        } ?: matcher.group(2) ?: matcher.group(3) ?: matcher.group(4)!!
+                        } ?: matcher.group(2) ?: matcher.group(3) ?: matcher.group(4).orEmpty()
                     ) + param
                 }\">"
             )

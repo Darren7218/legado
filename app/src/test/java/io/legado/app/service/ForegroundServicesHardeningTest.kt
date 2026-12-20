@@ -74,10 +74,9 @@ class ForegroundServicesHardeningTest {
         assertTrue(cacheSource.contains("downloadJob?.isActive != true"))
         val cacheOnDestroy = cacheSource.substringAfter("override fun onDestroy()")
             .substringBefore("private fun addDownloadData(")
-        assertTrue(
-            cacheOnDestroy.indexOf("CacheBook.close()") in
-                0 until cacheOnDestroy.indexOf("cachePool.close()")
-        )
+        assertTrue(cacheOnDestroy.contains("CacheBook.close()"))
+        assertTrue(cacheSource.contains("IO.limitedParallelism(threadCount)"))
+        assertFalse(cacheOnDestroy.contains("cachePool.close()"))
 
         val checkSource = projectFile("src/main/java/io/legado/app/service/CheckSourceService.kt")
             .readText()

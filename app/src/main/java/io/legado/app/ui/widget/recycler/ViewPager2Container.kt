@@ -34,9 +34,9 @@ class ViewPager2Container @JvmOverloads constructor(
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
-        val doNotNeedIntercept = (!mViewPager2!!.isUserInputEnabled
-                || (mViewPager2?.adapter != null
-                && mViewPager2?.adapter!!.itemCount <= 1))
+        val pager = mViewPager2 ?: return super.onInterceptTouchEvent(ev)
+        val doNotNeedIntercept = (!pager.isUserInputEnabled
+                || (pager.adapter?.itemCount ?: 0) <= 1)
         if (doNotNeedIntercept) {
             return super.onInterceptTouchEvent(ev)
         }
@@ -51,9 +51,9 @@ class ViewPager2Container @JvmOverloads constructor(
                 val endY = ev.y.toInt()
                 val disX = abs(endX - startX)
                 val disY = abs(endY - startY)
-                if (mViewPager2!!.orientation == ViewPager2.ORIENTATION_VERTICAL) {
+                if (pager.orientation == ViewPager2.ORIENTATION_VERTICAL) {
                     onVerticalActionMove(endY, disX, disY)
-                } else if (mViewPager2!!.orientation == ViewPager2.ORIENTATION_HORIZONTAL) {
+                } else if (pager.orientation == ViewPager2.ORIENTATION_HORIZONTAL) {
                     onHorizontalActionMove(endX, disX, disY)
                 }
             }
@@ -65,12 +65,11 @@ class ViewPager2Container @JvmOverloads constructor(
     }
 
     private fun onHorizontalActionMove(endX: Int, disX: Int, disY: Int) {
-        if (mViewPager2?.adapter == null) {
-            return
-        }
+        val pager = mViewPager2 ?: return
+        val adapter = pager.adapter ?: return
         if (disX > disY) {
-            val currentItem = mViewPager2?.currentItem
-            val itemCount = mViewPager2?.adapter!!.itemCount
+            val currentItem = pager.currentItem
+            val itemCount = adapter.itemCount
             if (currentItem == 0 && endX - startX > 0) {
                 parent.requestDisallowInterceptTouchEvent(false)
             } else {
@@ -85,11 +84,10 @@ class ViewPager2Container @JvmOverloads constructor(
     }
 
     private fun onVerticalActionMove(endY: Int, disX: Int, disY: Int) {
-        if (mViewPager2?.adapter == null) {
-            return
-        }
-        val currentItem = mViewPager2?.currentItem
-        val itemCount = mViewPager2?.adapter!!.itemCount
+        val pager = mViewPager2 ?: return
+        val adapter = pager.adapter ?: return
+        val currentItem = pager.currentItem
+        val itemCount = adapter.itemCount
         if (disY > disX) {
             if (currentItem == 0 && endY - startY > 0) {
                 parent.requestDisallowInterceptTouchEvent(false)

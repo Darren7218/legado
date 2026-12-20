@@ -208,8 +208,12 @@ object ReadBookConfig {
     var durConfig
         get() = getConfig(styleSelect)
         set(value) {
-            val changed = getConfig(styleSelect) != value
-            configList[styleSelect] = value
+            if (configList.isEmpty()) {
+                resetAll()
+            }
+            val safeIndex = styleSelect.coerceIn(0, configList.lastIndex)
+            val changed = getConfig(safeIndex) != value
+            configList[safeIndex] = value
             underlineConfigInitialized = false
             if (shareLayout) {
                 shareConfig = value
@@ -234,7 +238,7 @@ object ReadBookConfig {
         if (configList.size < 5) {
             resetAll()
         }
-        return configList.getOrNull(index) ?: configList[0]
+        return configList.getOrNull(index) ?: configList.firstOrNull() ?: Config()
     }
 
     fun initConfigs() {

@@ -18,9 +18,9 @@ import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -28,7 +28,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import splitties.init.appCtx
 import splitties.systemservices.notificationManager
-import java.util.concurrent.Executors
 import kotlin.math.min
 
 internal fun normalizeServiceThreadCount(
@@ -64,8 +63,7 @@ class CacheBookService : BaseService() {
     }
 
     private val threadCount = normalizeServiceThreadCount(AppConfig.threadCount)
-    private var cachePool =
-        Executors.newFixedThreadPool(threadCount).asCoroutineDispatcher()
+    private val cachePool = IO.limitedParallelism(threadCount)
     @Volatile
     private var downloadJob: Job? = null
     private var notificationContent = appCtx.getString(R.string.service_starting)
@@ -120,7 +118,6 @@ class CacheBookService : BaseService() {
         downloadJob = null
         CacheBook.close()
         super.onDestroy()
-        kotlin.runCatching { cachePool.close() }
         postEvent(EventBus.UP_DOWNLOAD, "")
     }
 

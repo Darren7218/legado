@@ -677,12 +677,12 @@ object LocalBook {
                 } else {
                     localBook.originName
                 }
-                val remoteBook = runBlocking {
+                val remoteBook = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
                     bookWebDav.getRemoteBookList(bookWebDav.rootBookUrl)
                 }.let { findExactRemoteBook(it, fileName) } ?: return false
                 WebDav(remoteBook.path, bookWebDav.authorization)
             } ?: return false
-            val inputStream = runBlocking {
+            val inputStream = runBlocking(kotlinx.coroutines.Dispatchers.IO) {
                 webdav.downloadInputStream()
             }
             inputStream.use {
@@ -698,6 +698,7 @@ object LocalBook {
             }
             return true
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             e.printOnDebug()
             AppLog.put("自动下载webDav书籍失败", e)
             return false

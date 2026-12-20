@@ -40,11 +40,11 @@ class SearchView @JvmOverloads constructor(
                 textView = findViewById(androidx.appcompat.R.id.search_src_text)
                 mSearchHintIcon = this.context.getDrawable(R.drawable.ic_search_hint)
             }
-            // 改变字体
-            textView!!.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            textView!!.gravity = Gravity.CENTER_VERTICAL
+            val tv = textView ?: return
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            tv.gravity = Gravity.CENTER_VERTICAL
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                textView!!.isLocalePreferredLineHeightForMinimumUsed = false
+                tv.isLocalePreferredLineHeightForMinimumUsed = false
             }
             updateQueryHint()
         } catch (e: Exception) {
@@ -53,15 +53,12 @@ class SearchView @JvmOverloads constructor(
     }
 
     private fun getDecoratedHint(hintText: CharSequence): CharSequence {
-        // If the field is always expanded or we don't have a search hint icon,
-        // then don't add the search icon to the hint.
-        if (mSearchHintIcon == null) {
-            return hintText
-        }
-        val textSize = textView!!.textSize.toInt()
-        mSearchHintIcon!!.setBounds(0, 0, textSize, textSize)
+        val hintIcon = mSearchHintIcon ?: return hintText
+        val tv = textView ?: return hintText
+        val textSize = tv.textSize.toInt()
+        hintIcon.setBounds(0, 0, textSize, textSize)
         val ssb = SpannableStringBuilder("   ")
-        ssb.setSpan(CenteredImageSpan(mSearchHintIcon), 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        ssb.setSpan(CenteredImageSpan(hintIcon), 1, 2, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         ssb.append(hintText)
         return ssb
     }
@@ -89,7 +86,7 @@ class SearchView @JvmOverloads constructor(
         updateQueryHint()
     }
 
-    internal class CenteredImageSpan(drawable: Drawable?) : ImageSpan(drawable!!) {
+    internal class CenteredImageSpan(drawable: Drawable) : ImageSpan(drawable) {
         override fun draw(
             canvas: Canvas, text: CharSequence,
             start: Int, end: Int, x: Float,

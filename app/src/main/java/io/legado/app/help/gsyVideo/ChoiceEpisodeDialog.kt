@@ -37,7 +37,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) : Dialog(
     }
 
     override fun onStop() {
-        onItemClickListener!!.finishDialog()
+        onItemClickListener?.finishDialog()
         super.onStop()
     }
 
@@ -53,21 +53,23 @@ class ChoiceEpisodeDialog(private val mContext: Context) : Dialog(
         val rootParent = (window?.decorView as? ViewGroup) ?: FrameLayout(mContext)
         val view: View = inflater.inflate(R.layout.switch_episode_video_dialog, rootParent, false)
         view.findViewById<TextView>(R.id.listCount).text = "选集（${data.size}）"
-        listView = view.findViewById(R.id.switch_dialog_list)
+        val lv = view.findViewById<ListView>(R.id.switch_dialog_list)
+        listView = lv
         setContentView(view)
         adapter = SwitchVideoAdapter(mContext, data) { item -> item.title }
-        listView!!.setAdapter(adapter)
+        lv.setAdapter(adapter)
         if (initialSelection >= 0 && initialSelection < data.size) {
-            listView!!.setSelectionFromTop(initialSelection, 0)
+            lv.setSelectionFromTop(initialSelection, 0)
         }
-        listView!!.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
-        val dialogWindow = window
-        val lp = dialogWindow!!.attributes
-        val d = mContext.resources.displayMetrics // 获取屏幕宽、高用
-        lp.width = (d.widthPixels * 0.4).toInt() // 宽度设置为屏幕的0.4
-        lp.height = d.heightPixels
-        lp.gravity = Gravity.END // 设置靠右对齐
-        dialogWindow.setAttributes(lp)
+        lv.onItemClickListener = this@ChoiceEpisodeDialog.OnItemClickListener()
+        window?.let { dialogWindow ->
+            val lp = dialogWindow.attributes
+            val d = mContext.resources.displayMetrics // 获取屏幕宽、高用
+            lp.width = (d.widthPixels * 0.4).toInt() // 宽度设置为屏幕的0.4
+            lp.height = d.heightPixels
+            lp.gravity = Gravity.END // 设置靠右对齐
+            dialogWindow.setAttributes(lp)
+        }
     }
 
     private inner class OnItemClickListener : AdapterView.OnItemClickListener {
@@ -78,7 +80,7 @@ class ChoiceEpisodeDialog(private val mContext: Context) : Dialog(
             id: Long
         ) {
             dismiss()
-            onItemClickListener!!.onItemClick(position)
+            onItemClickListener?.onItemClick(position)
         }
     }
 }

@@ -29,7 +29,7 @@ data class FileDoc(
 ) {
 
     override fun toString(): String {
-        return if (uri.isContentScheme()) uri.toString() else uri.path!!
+        return if (uri.isContentScheme()) uri.toString() else uri.path ?: uri.toString()
     }
 
     val isContentScheme get() = uri.isContentScheme()
@@ -57,7 +57,7 @@ data class FileDoc(
         if (isContentScheme) {
             return null
         }
-        return File(uri.path!!)
+        return uri.path?.let(::File)
     }
 
     companion object {
@@ -88,7 +88,8 @@ data class FileDoc(
         fun fromUri(uri: Uri, isDir: Boolean): FileDoc {
             if (uri.isContentScheme()) {
                 val doc = if (isDir) {
-                    DocumentFile.fromTreeUri(appCtx, uri)!!
+                    DocumentFile.fromTreeUri(appCtx, uri)
+                        ?: throw NoStackTraceException("无法访问目录: $uri")
                 } else if (uri.host == "downloads") {
                     val downloadId = uri.lastPathSegment?.toLongOrNull()
                     var resolvedDoc: DocumentFile? = null
@@ -111,13 +112,16 @@ data class FileDoc(
                             }
                         }
                     }
-                    resolvedDoc ?: DocumentFile.fromSingleUri(appCtx, uri)!!
+                    resolvedDoc ?: DocumentFile.fromSingleUri(appCtx, uri)
+                        ?: throw NoStackTraceException("无法访问文件: $uri")
                 } else {
-                    DocumentFile.fromSingleUri(appCtx, uri)!!
+                    DocumentFile.fromSingleUri(appCtx, uri)
+                        ?: throw NoStackTraceException("无法访问文件: $uri")
                 }
                 return FileDoc(doc.name ?: "", isDir, doc.length(), doc.lastModified(), doc.uri)
             }
-            val file = File(uri.path!!)
+            val filePath = uri.path ?: throw NoStackTraceException("无效文件路径: $uri")
+            val file = File(filePath)
             return FileDoc(file.name, isDir, file.length(), file.lastModified(), uri)
         }
 
@@ -212,7 +216,8 @@ fun FileDoc.list(filter: FileDocFilter? = null): ArrayList<FileDoc>? {
             }
             return docList
         } else {
-            return File(uri.path!!).listFileDocs(filter)
+            val path = uri.path ?: return null
+            return File(path).listFileDocs(filter)
         }
     }
     return null
@@ -281,11 +286,14 @@ fun FileDoc.createFileIfNotExist(
     vararg subDirs: String
 ): FileDoc {
     return if (uri.isContentScheme()) {
-        val documentFile = asDocumentFile()!!
-        val tmp = DocumentUtils.createFileIfNotExist(documentFile, fileName, *subDirs)!!
+        val documentFile = asDocumentFile()
+            ?: throw NoStackTraceException("无法打开目录: $uri")
+        val tmp = DocumentUtils.createFileIfNotExist(documentFile, fileName, *subDirs)
+            ?: throw NoStackTraceException("创建文件失败: $fileName")
         FileDoc.fromDocumentFile(tmp)
     } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs) + File.separator + fileName
+        val basePath = uri.path ?: throw NoStackTraceException("无效路径: $uri")
+        val path = FileUtils.getPath(basePath, *subDirs) + File.separator + fileName
         val tmp = FileUtils.createFileIfNotExist(path)
         FileDoc.fromFile(tmp)
     }
@@ -295,11 +303,14 @@ fun FileDoc.createFolderIfNotExist(
     vararg subDirs: String
 ): FileDoc {
     return if (uri.isContentScheme()) {
-        val documentFile = asDocumentFile()!!
-        val tmp = DocumentUtils.createFolderIfNotExist(documentFile, *subDirs)!!
+        val documentFile = asDocumentFile()
+            ?: throw NoStackTraceException("无法打开目录: $uri")
+        val tmp = DocumentUtils.createFolderIfNotExist(documentFile, *subDirs)
+            ?: throw NoStackTraceException("创建目录失败: $uri")
         FileDoc.fromDocumentFile(tmp)
     } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs)
+        val basePath = uri.path ?: throw NoStackTraceException("无效路径: $uri")
+        val path = FileUtils.getPath(basePath, *subDirs)
         val tmp = FileUtils.createFolderIfNotExist(path)
         FileDoc.fromFile(tmp)
     }
@@ -326,18 +337,20 @@ fun FileDoc.exists(
     vararg subDirs: String
 ): Boolean {
     return if (uri.isContentScheme()) {
-        DocumentUtils.exists(asDocumentFile()!!, fileName, *subDirs)
+        val documentFile = asDocumentFile() ?: return false
+        DocumentUtils.exists(documentFile, fileName, *subDirs)
     } else {
-        val path = FileUtils.getPath(uri.path!!, *subDirs) + File.separator + fileName
+        val basePath = uri.path ?: return false
+        val path = FileUtils.getPath(basePath, *subDirs) + File.separator + fileName
         FileUtils.exist(path)
     }
 }
 
 fun FileDoc.exists(): Boolean {
     return if (uri.isContentScheme()) {
-        asDocumentFile()!!.exists()
+        asDocumentFile()?.exists() ?: false
     } else {
-        FileUtils.exist(uri.path!!)
+        uri.path?.let { FileUtils.exist(it) } ?: false
     }
 }
 
@@ -345,7 +358,8 @@ fun FileDoc.writeText(text: String) {
     if (uri.isContentScheme()) {
         uri.writeText(appCtx, text)
     } else {
-        File(uri.path!!).writeText(text)
+        val path = uri.path ?: throw NoStackTraceException("无效路径: $uri")
+        File(path).writeText(text)
     }
 }
 
@@ -371,7 +385,7 @@ fun FileDoc.checkWrite(): Boolean {
     asFile()?.let {
         return it.checkWrite()
     }
-    return asDocumentFile()!!.checkWrite()
+    return asDocumentFile()?.checkWrite() ?: false
 }
 
 /**

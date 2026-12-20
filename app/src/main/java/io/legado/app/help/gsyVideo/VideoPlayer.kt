@@ -134,9 +134,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
 
     private fun setVideoSpeed(speed: Float) {
         setSpeed(speed, true)
-        if (mDanmakuView != null&& !mDanmakuView!!.isPaused) {
-            mDanmakuContext!!.setScrollSpeedFactor(VideoPlay.danmakuSpeed - (speed - 1f) / 6f)
-            mDanmakuView!!.invalidate()
+        val danmakuView = mDanmakuView
+        if (danmakuView != null && !danmakuView.isPaused) {
+            mDanmakuContext?.setScrollSpeedFactor(VideoPlay.danmakuSpeed - (speed - 1f) / 6f)
+            danmakuView.invalidate()
         }
     }
 
@@ -158,9 +159,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         danmakuOnPause()
     }
     fun danmakuOnPause() {
-        if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
-            mDanmakuView!!.pause()
-        }
+        mDanmakuView?.takeIf { it.isPrepared }?.pause()
     }
 
     override fun onVideoResume(isResume: Boolean) {
@@ -168,9 +167,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         danmakuOnResume()
     }
     fun danmakuOnResume() {
-        if (mDanmakuView != null && mDanmakuView!!.isPrepared && mDanmakuView!!.isPaused) {
-            mDanmakuView!!.resume()
-        }
+        mDanmakuView?.takeIf { it.isPrepared && it.isPaused }?.resume()
     }
 
     override fun clickStartIcon() {
@@ -200,11 +197,14 @@ class VideoPlayer: StandardGSYVideoPlayer {
         super.onSeekComplete()
         val time = mProgressBar.progress * getDuration() / 100
         //如果已经初始化过的，直接seek到对于位置
-        if (mHadPlay && mDanmakuView != null && mDanmakuView!!.isPrepared) {
-            resolveDanmakuSeek(time)
-        } else if (mHadPlay && mDanmakuView != null && !mDanmakuView!!.isPrepared) {
-            //如果没有初始化过的，记录位置等待
-            mDanmakuStartSeekPosition = time
+        val danmakuView = mDanmakuView
+        if (mHadPlay && danmakuView != null) {
+            if (danmakuView.isPrepared) {
+                resolveDanmakuSeek(time)
+            } else {
+                //如果没有初始化过的，记录位置等待
+                mDanmakuStartSeekPosition = time
+            }
         }
     }
 
@@ -281,7 +281,8 @@ class VideoPlayer: StandardGSYVideoPlayer {
                 resolveDanmakuShow()
             }
         }
-        if (mDanmakuView != null) {
+        val danmakuView = mDanmakuView
+        if (danmakuView != null) {
             // 设置最大显示行数
             val maxLinesPair = HashMap<Int?, Int?>()
             maxLinesPair[BaseDanmaku.TYPE_SCROLL_RL] = 5 // 滚动弹幕最大显示5行
@@ -289,9 +290,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
             val overlappingEnablePair = HashMap<Int?, Boolean?>()
             overlappingEnablePair[BaseDanmaku.TYPE_SCROLL_RL] = true
             overlappingEnablePair[BaseDanmaku.TYPE_FIX_TOP] = true
-            val danmakuAdapter = DanmakuAdapter(mDanmakuView)
-            mDanmakuContext = DanmakuContext.create() //初始化上下文
-            mDanmakuContext!!.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 3f) //设置弹幕类型
+            val danmakuAdapter = DanmakuAdapter(danmakuView)
+            val context = DanmakuContext.create() //初始化上下文
+            mDanmakuContext = context
+            context.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 3f) //设置弹幕类型
                 .setDuplicateMergingEnabled(false) //设置是否合并重复弹幕
                 .setScrollSpeedFactor(VideoPlay.danmakuSpeed) //设置弹幕滚动速度
                 .setScaleTextSize(1.0f) //设置弹幕字体大小
@@ -299,13 +301,13 @@ class VideoPlayer: StandardGSYVideoPlayer {
                 .setMaximumLines(maxLinesPair) //设置最大行数
                 .preventOverlapping(overlappingEnablePair) //设置是否禁止重叠
             mParser = createParser(danmakuFile, danmakuStr) //加载弹幕资源文件
-            mDanmakuView!!.setCallback(object : DrawHandler.Callback {
+            danmakuView.setCallback(object : DrawHandler.Callback {
                 override fun updateTimer(timer: DanmakuTimer?) {}
                 override fun drawingFinished() {}
                 override fun danmakuShown(danmaku: BaseDanmaku?) {}
                 override fun prepared() {
-                    if (mDanmakuView != null) {
-                        mDanmakuView!!.start()
+                    mDanmakuView?.let { dv ->
+                        dv.start()
                         if (mDanmakuStartSeekPosition != -1L) {
                             resolveDanmakuSeek(mDanmakuStartSeekPosition)
                             mDanmakuStartSeekPosition = -1L
@@ -314,7 +316,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
                     }
                 }
             })
-            mDanmakuView!!.enableDanmakuDrawingCache(true)
+            danmakuView.enableDanmakuDrawingCache(true)
         }
     }
 
@@ -322,25 +324,26 @@ class VideoPlayer: StandardGSYVideoPlayer {
      * 弹幕偏移
      */
     private fun resolveDanmakuSeek(time: Long) {
-        if (mHadPlay && mDanmakuView != null && mDanmakuView!!.isPrepared) {
-            mDanmakuView!!.seekTo(time)
+        if (mHadPlay) {
+            mDanmakuView?.takeIf { it.isPrepared }?.seekTo(time)
         }
     }
 
     private fun resolveDanmakuStart(time: Long) {
-        if (mHadPlay && mDanmakuView != null && mDanmakuView!!.isPrepared) {
-            mDanmakuView!!.seekTo(time)
+        if (mHadPlay) {
+            mDanmakuView?.takeIf { it.isPrepared }?.seekTo(time)
         }
     }
 
 
     private fun resolveDanmakuShow() {
         post {
+            val danmakuView = mDanmakuView ?: return@post
             if (VideoPlay.danmakuShow) {
-                if (!mDanmakuView!!.isShown) mDanmakuView!!.show()
+                if (!danmakuView.isShown) danmakuView.show()
                 mToggleDanmaku?.text = "关弹幕"
             } else {
-                if (mDanmakuView!!.isShown) mDanmakuView!!.hide()
+                if (danmakuView.isShown) danmakuView.hide()
                 mToggleDanmaku?.text = "开弹幕"
             }
         }
@@ -377,9 +380,10 @@ class VideoPlayer: StandardGSYVideoPlayer {
         if (!mHadPlay || VideoPlay.episodes.isNullOrEmpty()) {
             return
         }
+        val episodes = VideoPlay.episodes ?: return
         isChanging = true
         val choiceEpisodeDialog = ChoiceEpisodeDialog(mContext)
-        choiceEpisodeDialog.initList(VideoPlay.episodes!!, object :
+        choiceEpisodeDialog.initList(episodes, object :
             ChoiceEpisodeDialog.OnListItemClickListener {
             override fun onItemClick(position: Int) {
                 VideoPlay.chapterInVolumeIndex = position
@@ -481,7 +485,7 @@ class VideoPlayer: StandardGSYVideoPlayer {
         super.resolveNormalVideoShow(oldF, vp, gsyVideoPlayer)
         if (gsyVideoPlayer != null) {
             val videoPlayer = gsyVideoPlayer as VideoPlayer
-            if (mDanmakuView != null && mDanmakuView!!.isPrepared) {
+            if (mDanmakuView?.isPrepared == true) {
                 resolveDanmakuSeek(videoPlayer.getCurrentPositionWhenPlaying())
                 resolveDanmakuShow()
                 releaseDanmaku(videoPlayer)

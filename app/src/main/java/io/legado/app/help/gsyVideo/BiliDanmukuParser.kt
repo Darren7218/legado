@@ -74,35 +74,26 @@ class BiliDanmukuParser : BaseDanmakuParser() {
             qName: String?,
             attributes: Attributes
         ) {
-            var tagName: String = (if (localName.length != 0) localName else qName)!!
-            tagName = tagName.lowercase(Locale.getDefault()).trim { it <= ' ' }
+            val rawTagName = localName.ifEmpty { qName } ?: return
+            val tagName = rawTagName.lowercase(Locale.getDefault()).trim { it <= ' ' }
             if (tagName == "d") {
                 // <d p="23.826000213623,1,25,16777215,1422201084,0,057075e9,757076900">我从未见过如此厚颜无耻之猴</d>
-                // 0:时间(弹幕出现时间)
-                // 1:类型(1从右至左滚动弹幕|6从左至右滚动弹幕|5顶端固定弹幕|4底端固定弹幕|7高级弹幕|8脚本弹幕)
-                // 2:字号
-                // 3:颜色
-                // 4:时间戳 ?
-                // 5:弹幕池id
-                // 6:用户hash
-                // 7:弹幕id
-                val pValue = attributes.getValue("p")
-                // parse p value to danmaku
-                val values: Array<String?> =
-                    pValue.split(",".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-                if (values.size > 0) {
-                    val time = (values[0]!!.toFloat() * 1000).toLong() // 出现时间
-                    val type = values[1]!!.toInt() // 弹幕类型
-                    val textSize = values[2]!!.toFloat() // 字体大小
-                    val color =
-                        ((0x00000000ff000000L or values[3]!!.toLong()) and 0x00000000ffffffffL).toInt() // 颜色
-                    // int poolType = Integer.parseInt(values[5]); // 弹幕池类型（忽略
-                    item = mContext.mDanmakuFactory.createDanmaku(type, mContext)
-                    if (item != null) {
-                        item!!.setTime(time)
-                        item!!.textSize = textSize * (mDispDensity - 0.6f)
-                        item!!.textColor = color
-                        item!!.textShadowColor =
+                val pValue = attributes.getValue("p") ?: return
+                val values = pValue.split(',').dropLastWhile { it.isEmpty() }
+                if (values.size >= 4) {
+                    val timeSec = values[0].toFloatOrNull() ?: return
+                    val type = values[1].toIntOrNull() ?: return
+                    val textSize = values[2].toFloatOrNull() ?: return
+                    val colorLong = values[3].toLongOrNull() ?: return
+                    val time = (timeSec * 1000).toLong()
+                    val color = ((0x00000000ff000000L or colorLong) and 0x00000000ffffffffL).toInt()
+                    val danmaku = mContext?.mDanmakuFactory?.createDanmaku(type, mContext)
+                    item = danmaku
+                    if (danmaku != null) {
+                        danmaku.setTime(time)
+                        danmaku.textSize = textSize * (mDispDensity - 0.6f)
+                        danmaku.textColor = color
+                        danmaku.textShadowColor =
                             if (color <= Color.BLACK) Color.WHITE else Color.BLACK
                     }
                 }
@@ -111,15 +102,16 @@ class BiliDanmukuParser : BaseDanmakuParser() {
 
         @Throws(SAXException::class)
         override fun endElement(uri: String?, localName: String, qName: String?) {
-            if (item != null && item!!.text != null) {
-                if (item!!.duration != null) {
-                    val tagName: String = (if (localName.length != 0) localName else qName)!!
+            val currentItem = item ?: return
+            if (currentItem.text != null) {
+                if (currentItem.duration != null) {
+                    val tagName = localName.ifEmpty { qName }
                     if (tagName.equals("d", ignoreCase = true)) {
-                        item!!.setTimer(mTimer)
-                        item!!.flags = mContext.mGlobalFlagValues
+                        currentItem.setTimer(mTimer)
+                        currentItem.flags = mContext.mGlobalFlagValues
                         val lock = result.obtainSynchronizer()
                         synchronized(lock) {
-                            result.addItem(item)
+                            result.addItem(currentItem)
                         }
                     }
                 }
@@ -128,125 +120,110 @@ class BiliDanmukuParser : BaseDanmakuParser() {
         }
 
         override fun characters(ch: CharArray, start: Int, length: Int) {
-            if (item != null) {
-                DanmakuUtils.fillText(item, decodeXmlString(String(ch, start, length)))
-                item!!.index = index++
+            val currentItem = item ?: return
+            DanmakuUtils.fillText(currentItem, decodeXmlString(String(ch, start, length)))
+            currentItem.index = index++
 
-                // initial specail danmaku data
-                val text = item!!.text.toString().trim { it <= ' ' }
-                if (item!!.getType() == BaseDanmaku.TYPE_SPECIAL && text.startsWith("[")
-                    && text.endsWith("]")
-                ) {
-                    //text = text.substring(1, text.length() - 1);
-                    var textArr: Array<String?>? = null //text.split(",", -1);
-                    try {
-                        val jsonArray = JSONArray(text)
-                        textArr = arrayOfNulls<String>(jsonArray.length())
-                        for (i in textArr.indices) {
-                            textArr[i] = jsonArray.getString(i)
-                        }
-                    } catch (e: JSONException) {
-                        e.printStackTrace()
-                    }
+            // initial special danmaku data
+            val text = currentItem.text?.toString()?.trim { it <= ' ' } ?: return
+            if (currentItem.getType() == BaseDanmaku.TYPE_SPECIAL && text.startsWith("[")
+                && text.endsWith("]")
+            ) {
+                val textArr = try {
+                    val jsonArray = JSONArray(text)
+                    Array(jsonArray.length()) { i -> jsonArray.optString(i, "") }
+                } catch (e: JSONException) {
+                    e.printStackTrace()
+                    null
+                }
 
-                    if (textArr == null || textArr.size < 5 || textArr[4].isNullOrEmpty()) {
-                        item = null
-                        return
+                if (textArr == null || textArr.size < 5 || textArr[4].isEmpty()) {
+                    item = null
+                    return
+                }
+                currentItem.text = textArr[4]
+                var beginX = textArr[0].toFloatOrNull() ?: return
+                var beginY = textArr[1].toFloatOrNull() ?: return
+                var endX = beginX
+                var endY = beginY
+                val alphaArr = textArr[2].split('-').dropLastWhile { it.isEmpty() }
+                val beginAlphaFloat = alphaArr.getOrNull(0)?.toFloatOrNull() ?: return
+                val beginAlpha = (AlphaValue.MAX * beginAlphaFloat).toInt()
+                var endAlpha = beginAlpha
+                if (alphaArr.size > 1) {
+                    alphaArr[1].toFloatOrNull()?.let { endAlpha = (AlphaValue.MAX * it).toInt() }
+                }
+                val alphaDurationSec = textArr[3].toFloatOrNull() ?: return
+                val alphaDuraion = (alphaDurationSec * 1000).toLong()
+                var translationDuration = alphaDuraion
+                var translationStartDelay = 0L
+                var rotateY = 0f
+                var rotateZ = 0f
+                if (textArr.size >= 7) {
+                    rotateZ = textArr[5].toFloatOrNull() ?: 0f
+                    rotateY = textArr[6].toFloatOrNull() ?: 0f
+                }
+                if (textArr.size >= 11) {
+                    endX = textArr[7].toFloatOrNull() ?: endX
+                    endY = textArr[8].toFloatOrNull() ?: endY
+                    if (textArr[9].isNotEmpty()) {
+                        translationDuration = textArr[9].toIntOrNull()?.toLong() ?: translationDuration
                     }
-                    item!!.text = textArr[4]
-                    var beginX = textArr[0]!!.toFloat()
-                    var beginY = textArr[1]!!.toFloat()
-                    var endX = beginX
-                    var endY = beginY
-                    val alphaArr: Array<String?> =
-                        textArr[2]!!.split("-".toRegex()).dropLastWhile { it.isEmpty() }
-                            .toTypedArray()
-                    val beginAlpha = (AlphaValue.MAX * alphaArr[0]!!.toFloat()).toInt()
-                    var endAlpha = beginAlpha
-                    if (alphaArr.size > 1) {
-                        endAlpha = (AlphaValue.MAX * alphaArr[1]!!.toFloat()).toInt()
+                    if (textArr[10].isNotEmpty()) {
+                        translationStartDelay = textArr[10].toFloatOrNull()?.toLong() ?: translationStartDelay
                     }
-                    val alphaDuraion = (textArr[3]!!.toFloat() * 1000).toLong()
-                    var translationDuration = alphaDuraion
-                    var translationStartDelay: Long = 0
-                    var rotateY = 0f
-                    var rotateZ = 0f
-                    if (textArr.size >= 7) {
-                        rotateZ = textArr[5]!!.toFloat()
-                        rotateY = textArr[6]!!.toFloat()
-                    }
-                    if (textArr.size >= 11) {
-                        endX = textArr[7]!!.toFloat()
-                        endY = textArr[8]!!.toFloat()
-                        if ("" != textArr[9]) {
-                            translationDuration = textArr[9]!!.toInt().toLong()
-                        }
-                        if ("" != textArr[10]) {
-                            translationStartDelay = (textArr[10]!!.toFloat()).toLong()
-                        }
-                    }
-                    if (isPercentageNumber(beginX)) {
-                        beginX *= DanmakuFactory.BILI_PLAYER_WIDTH
-                    }
-                    if (isPercentageNumber(beginY)) {
-                        beginY *= DanmakuFactory.BILI_PLAYER_HEIGHT
-                    }
-                    if (isPercentageNumber(endX)) {
-                        endX *= DanmakuFactory.BILI_PLAYER_WIDTH
-                    }
-                    if (isPercentageNumber(endY)) {
-                        endY *= DanmakuFactory.BILI_PLAYER_HEIGHT
-                    }
-                    item!!.duration = Duration(alphaDuraion)
-                    item!!.rotationZ = rotateZ
-                    item!!.rotationY = rotateY
-                    mContext.mDanmakuFactory.fillTranslationData(
-                        item,
-                        beginX,
-                        beginY,
-                        endX,
-                        endY,
-                        translationDuration,
-                        translationStartDelay,
-                        mDispScaleX,
-                        mDispScaleY
-                    )
-                    mContext.mDanmakuFactory.fillAlphaData(item, beginAlpha, endAlpha, alphaDuraion)
+                }
+                if (isPercentageNumber(beginX)) {
+                    beginX *= DanmakuFactory.BILI_PLAYER_WIDTH
+                }
+                if (isPercentageNumber(beginY)) {
+                    beginY *= DanmakuFactory.BILI_PLAYER_HEIGHT
+                }
+                if (isPercentageNumber(endX)) {
+                    endX *= DanmakuFactory.BILI_PLAYER_WIDTH
+                }
+                if (isPercentageNumber(endY)) {
+                    endY *= DanmakuFactory.BILI_PLAYER_HEIGHT
+                }
+                currentItem.duration = Duration(alphaDuraion)
+                currentItem.rotationZ = rotateZ
+                currentItem.rotationY = rotateY
+                mContext.mDanmakuFactory.fillTranslationData(
+                    currentItem,
+                    beginX,
+                    beginY,
+                    endX,
+                    endY,
+                    translationDuration,
+                    translationStartDelay,
+                    mDispScaleX,
+                    mDispScaleY
+                )
+                mContext.mDanmakuFactory.fillAlphaData(currentItem, beginAlpha, endAlpha, alphaDuraion)
 
-                    if (textArr.size >= 12) {
-                        // 是否有描边
-                        if (!textArr[11].isNullOrEmpty() && TRUE_STRING == textArr[11]) {
-                            item!!.textShadowColor = Color.TRANSPARENT
+                if (textArr.size >= 12) {
+                    if (textArr[11].isNotEmpty() && TRUE_STRING == textArr[11]) {
+                        currentItem.textShadowColor = Color.TRANSPARENT
+                    }
+                }
+                if (textArr.size >= 15 && textArr[14].length > 1) {
+                    val motionPathString = textArr[14].substring(1)
+                    val pointStrArray = motionPathString.split('L').dropLastWhile { it.isEmpty() }
+                    if (pointStrArray.isNotEmpty()) {
+                        val parsedPoints = ArrayList<FloatArray>(pointStrArray.size)
+                        for (pt in pointStrArray) {
+                            val coords = pt.split(',').dropLastWhile { it.isEmpty() }
+                            val x = coords.getOrNull(0)?.toFloatOrNull() ?: continue
+                            val y = coords.getOrNull(1)?.toFloatOrNull() ?: continue
+                            parsedPoints.add(floatArrayOf(x, y))
                         }
-                    }
-                    if (textArr.size >= 13) {
-                        //TODO 字体 textArr[12]
-                    }
-                    if (textArr.size >= 14) {
-                        //TODO 是否有动画缓冲(easing)
-                    }
-                    if (textArr.size >= 15) {
-                        // 路径数据
-                        if ("" != textArr[14]) {
-                            val motionPathString = textArr[14]!!.substring(1)
-                            val pointStrArray: Array<String?> =
-                                motionPathString.split("L".toRegex()).dropLastWhile { it.isEmpty() }
-                                    .toTypedArray()
-                            if (pointStrArray.isNotEmpty()) {
-                                val points =
-                                    Array<FloatArray?>(pointStrArray.size) { FloatArray(2) }
-                                for (i in pointStrArray.indices) {
-                                    val pointArray: Array<String?> =
-                                        pointStrArray[i]!!.split(",".toRegex())
-                                            .dropLastWhile { it.isEmpty() }.toTypedArray()
-                                    points[i]!![0] = pointArray[0]!!.toFloat()
-                                    points[i]!![1] = pointArray[1]!!.toFloat()
-                                }
-                                DanmakuFactory.fillLinePathData(
-                                    item, points, mDispScaleX,
-                                    mDispScaleY
-                                )
-                            }
+                        if (parsedPoints.isNotEmpty()) {
+                            DanmakuFactory.fillLinePathData(
+                                currentItem,
+                                parsedPoints.toTypedArray(),
+                                mDispScaleX,
+                                mDispScaleY
+                            )
                         }
                     }
                 }
