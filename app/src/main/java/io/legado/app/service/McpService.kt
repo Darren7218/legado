@@ -19,6 +19,7 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.applyPromotedProgress
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.putPrefBoolean
@@ -263,7 +264,7 @@ class McpService : BaseService() {
         notificationList = McpAccess.endpointUrls(addresses, port).toMutableList()
         hostAddress = notificationList.first()
         val (builder, _) = createNotification(terminal = stopping)
-        notificationManager.notify(NotificationId.McpService, builder.build())
+        notificationManager.notifySafely(this, NotificationId.McpService, builder.build())
         postEvent(EventBus.MCP_SERVICE, hostAddress)
     }
 

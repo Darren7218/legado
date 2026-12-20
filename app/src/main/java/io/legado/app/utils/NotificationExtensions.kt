@@ -1,11 +1,15 @@
 package io.legado.app.utils
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import io.legado.app.help.config.AppConfig
 
 internal fun supportsPromotedNotifications(sdkInt: Int): Boolean = sdkInt >= 36
@@ -77,4 +81,32 @@ internal fun NotificationCompat.Builder.applyPromotedProgress(
     if (build().hasPromotableCharacteristics()) return true
     setColorized(true)
     return build().hasPromotableCharacteristics()
+}
+
+fun Context.canPostNotifications(): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) != PackageManager.PERMISSION_GRANTED
+    ) {
+        return false
+    }
+    return runCatching {
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        manager?.areNotificationsEnabled() ?: true
+    }.getOrDefault(false)
+}
+
+fun NotificationManager.notifySafely(
+    context: Context,
+    id: Int,
+    notification: Notification,
+): Boolean {
+    if (!context.canPostNotifications()) {
+        return false
+    }
+    return runCatching {
+        notify(id, notification)
+    }.isSuccess
 }

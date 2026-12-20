@@ -45,7 +45,6 @@ abstract class BaseService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         LifecycleHelp.onServiceCreate(this)
-        checkPermission()
     }
 
     @CallSuper
@@ -96,37 +95,12 @@ abstract class BaseService : LifecycleService() {
     }
 
     /**
-     * 检测通知权限和后台权限，同一进程内仅首次检查显示权限理由。
+     * Never launch PermissionActivity from a Service (blocked by Android 10+ BAL rules).
+     * Request notification permissions from the initiating Activity before starting services.
      */
+    @Suppress("unused")
     private fun checkPermission() {
-        val showRationale = permissionRationaleGate.acquire()
-        PermissionsCompat.Builder()
-            .addPermissions(Permissions.POST_NOTIFICATIONS)
-            .apply {
-                if (showRationale) {
-                    rationale(R.string.notification_permission_rationale)
-                }
-            }
-            .onGranted {
-                if (lifecycleScope.isActive && !isForeground) {
-                    if (tryStartForegroundNotification()) {
-                        isForeground = true
-                    } else {
-                        stopSelf()
-                    }
-                }
-            }
-            .request()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PermissionsCompat.Builder()
-                .addPermissions(Permissions.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                .apply {
-                    if (showRationale) {
-                        rationale(R.string.ignore_battery_permission_rationale)
-                    }
-                }
-                .request()
-        }
+        // Intentionally no-op inside Service lifecycle; kept only to avoid unexpected BAL crashes.
     }
 
     private fun tryStartForegroundNotification(): Boolean {

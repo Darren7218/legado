@@ -177,20 +177,6 @@ class PermissionActivity : AppCompatActivity() {
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        RequestPlugins.sRequestCallback?.onRequestPermissionsResult(
-            permissions,
-            grantResults
-        )
-        finish()
-    }
-
-
     override fun startActivity(intent: Intent) {
         super.startActivity(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

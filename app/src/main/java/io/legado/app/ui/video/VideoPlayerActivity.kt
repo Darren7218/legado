@@ -549,9 +549,10 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun setupPlayerView() {
-        val displayMetrics = resources.displayMetrics
-        val screenWidth = displayMetrics.widthPixels
-        val screenHeight = displayMetrics.heightPixels
+        val windowBounds = androidx.window.layout.WindowMetricsCalculator.getOrCreate()
+            .computeCurrentWindowMetrics(this).bounds
+        val screenWidth = windowBounds.width()
+        val screenHeight = windowBounds.height()
         val layoutParams = playerView.layoutParams
         layoutParams.width = screenWidth
         val videoWidth = playerView.currentVideoWidth
@@ -590,8 +591,8 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                             return@post
                         }
                         val height = (parentWidth * aspectRatio).toInt()
-                        val displayMetrics = resources.displayMetrics
-                        val screenHeight = displayMetrics.heightPixels
+                        val screenHeight = androidx.window.layout.WindowMetricsCalculator.getOrCreate()
+                            .computeCurrentWindowMetrics(this@VideoPlayerActivity).bounds.height()
                         //高度不超过一半屏幕
                         layoutParams.height = if (height < screenHeight / 2) height else screenHeight / 2
                         playerView.layoutParams = layoutParams

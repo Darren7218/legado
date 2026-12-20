@@ -19,6 +19,8 @@ import com.script.rhino.RhinoWrapFactory
 import io.legado.app.api.ShortCuts
 import io.legado.app.base.AppContextWrapper
 import io.legado.app.constant.AppLog
+import io.legado.app.constant.AppConst.channelIdAutoTask
+import io.legado.app.constant.AppConst.channelIdCheckSource
 import io.legado.app.constant.AppConst.channelIdDownload
 import io.legado.app.constant.AppConst.channelIdReadAloud
 import io.legado.app.constant.AppConst.channelIdWeb
@@ -252,12 +254,33 @@ class App : Application() {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
+        val checkSourceChannel = NotificationChannel(
+            channelIdCheckSource,
+            getString(R.string.check_book_source),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            enableLights(false)
+            enableVibration(false)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        val autoTaskChannel = NotificationChannel(
+            channelIdAutoTask,
+            getString(R.string.auto_task_notify_title),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         //向notification manager 提交channel
         notificationManager.createNotificationChannels(
             listOf(
                 downloadChannel,
                 readAloudChannel,
-                webChannel
+                webChannel,
+                checkSourceChannel,
+                autoTaskChannel,
             )
         )
     }

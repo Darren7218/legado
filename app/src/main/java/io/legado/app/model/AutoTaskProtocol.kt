@@ -272,7 +272,7 @@ object AutoTaskProtocol {
             integer(action, "id"),
             "${taskName.orEmpty()}|$title|$content"
         )
-        val notification = NotificationCompat.Builder(context, AppConst.channelIdWeb)
+        val notification = NotificationCompat.Builder(context, AppConst.channelIdAutoTask)
             .setSmallIcon(R.drawable.ic_web_service_noti)
             .setContentTitle(title)
             .setContentText(content)
@@ -319,7 +319,7 @@ object AutoTaskProtocol {
                 time
             )
         )
-        val notification = NotificationCompat.Builder(context, AppConst.channelIdWeb)
+        val notification = NotificationCompat.Builder(context, AppConst.channelIdAutoTask)
             .setSmallIcon(R.drawable.ic_web_service_noti)
             .setContentTitle(title)
             .setContentText(content)

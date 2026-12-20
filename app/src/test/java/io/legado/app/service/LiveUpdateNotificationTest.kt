@@ -76,7 +76,7 @@ class LiveUpdateNotificationTest {
         assertTrue(service.contains("stopSelfResult(startId)"))
         assertEquals(
             1,
-            Regex("""notificationManager\.notify\(""").findAll(service).count()
+            Regex("""notificationManager\.notifySafely\(""").findAll(service).count()
         )
         assertTrue(service.contains("eligible = !result"))
         assertTrue(service.contains("criticalText = criticalText"))

@@ -20,6 +20,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.applyPromotedProgress
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.postEvent
@@ -335,7 +336,7 @@ class WebService : BaseService() {
 
     private fun updateNotification() {
         val (builder, _) = createNotification(terminal = stopping)
-        notificationManager.notify(NotificationId.WebService, builder.build())
+        notificationManager.notifySafely(this, NotificationId.WebService, builder.build())
     }
 
     private fun createNotification(terminal: Boolean = false): Pair<NotificationCompat.Builder, Boolean> {

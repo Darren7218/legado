@@ -1802,6 +1802,14 @@
     <string name="auto_task_book_update_title">%1$s updated</string>
     <string name="auto_task_book_update_content">%1$d new chapters, latest: %2$s</string>
     <string name="auto_task_book_update_content_count">%1$d new chapters</string>
+    <string name="video_danmaku_off">Danmaku Off</string>
+    <string name="video_episodes">Episodes</string>
+    <string name="video_speed">Speed</string>
+    <string name="video_lock">Lock screen</string>
+    <string name="switching_please_wait">Switching, please wait…</string>
+    <string name="welcome_brand_title">阅读</string>
+    <string name="welcome_subtitle">享受美好时光</string>
+    <string name="welcome_tagline">品读万千故事</string>
     <string name="curl_analyze_url_converter">cURL / AnalyzeUrl converter</string>
     <string name="curl_to_analyze_url">cURL to AnalyzeUrl</string>
     <string name="analyze_url_to_curl">AnalyzeUrl to cURL</string>

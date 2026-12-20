@@ -26,8 +26,9 @@
 
         <ImageView
             android:id="@+id/back"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/close"
             android:paddingStart="6dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_close_with__shadow"
@@ -38,8 +39,9 @@
             android:layout_weight="1" />
         <ImageView
             android:id="@+id/fullscreenB"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/full_screen"
             android:paddingEnd="10dp"
             android:scaleType="center"
             android:src="@drawable/ic_fullscreen"

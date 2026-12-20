@@ -19,29 +19,15 @@ class SelectImageContract : ActivityResultContract<Int?, SelectImageContract.Res
 
     private val delegate = ActivityResultContracts.PickVisualMedia()
     private var requestCode: Int? = null
-    private var useFallback = false
 
     override fun createIntent(context: Context, input: Int?): Intent {
         requestCode = input
-        val intent = Intent(Intent.ACTION_GET_CONTENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("image/*")
-        if (intent.resolveActivity(appCtx.packageManager) == null) {
-            useFallback = true
-            val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            return delegate.createIntent(context, request)
-        }
-        return intent
+        val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        return delegate.createIntent(context, request)
     }
 
     override fun parseResult(resultCode: Int, intent: Intent?): Result {
-        val uri = if (useFallback) {
-            delegate.parseResult(resultCode, intent)
-        } else if (resultCode == RESULT_OK) {
-            intent?.data
-        } else {
-            null
-        }
+        val uri = delegate.parseResult(resultCode, intent)
         return Result(requestCode, uri)
     }
 

@@ -20,6 +20,7 @@ import io.legado.app.constant.IntentAction
 import io.legado.app.constant.NotificationId
 import io.legado.app.utils.IntentType
 import io.legado.app.utils.applyPromotedProgress
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.openFileUri
 import io.legado.app.utils.progressPercent
 import io.legado.app.utils.servicePendingIntent
@@ -532,7 +533,7 @@ class DownloadService : BaseService() {
         if (result) {
             notificationBuilder.setAutoCancel(true)
         }
-        notificationManager.notify(downloadInfo.notificationId, notificationBuilder.build())
+        notificationManager.notifySafely(this, downloadInfo.notificationId, notificationBuilder.build())
         return promoted
     }
 

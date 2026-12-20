@@ -29,6 +29,7 @@ import io.legado.app.model.Debug
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.mapParallel
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
@@ -93,7 +94,7 @@ class CheckSourceService : BaseService() {
 
     private val notificationLock = Any()
     private val notificationBuilder by lazy {
-        NotificationCompat.Builder(this, AppConst.channelIdReadAloud)
+        NotificationCompat.Builder(this, AppConst.channelIdCheckSource)
             .setSmallIcon(R.drawable.ic_network_check)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -447,7 +448,7 @@ class CheckSourceService : BaseService() {
         checkSessionId?.let {
             postEvent(EventBus.CHECK_SOURCE, it to notificationMsg)
         }
-        notificationManager.notify(NotificationId.CheckSourceService, notification)
+        notificationManager.notifySafely(this, NotificationId.CheckSourceService, notification)
     }
 
     /**

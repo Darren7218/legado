@@ -52,6 +52,7 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.SvgUtils
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.createFileIfNotExist
 import io.legado.app.utils.delete
@@ -326,7 +327,7 @@ class ExportBookService : BaseService() {
                 servicePendingIntent<ExportBookService>(IntentAction.stop)
             )
         }
-        notificationManager.notify(NotificationId.ExportBook, notification.build())
+        notificationManager.notifySafely(this, NotificationId.ExportBook, notification.build())
     }
 
     private fun export() {

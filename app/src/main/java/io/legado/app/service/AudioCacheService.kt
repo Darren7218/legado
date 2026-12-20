@@ -23,6 +23,7 @@ import io.legado.app.model.AudioCacheStateChanged
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.startForegroundServiceCompat
@@ -280,7 +281,7 @@ class AudioCacheService : BaseService() {
 
     private fun updateNotification() {
         val notification = synchronized(notificationLock) { buildNotification().build() }
-        notificationManager.notify(NotificationId.AudioCacheService, notification)
+        notificationManager.notifySafely(this, NotificationId.AudioCacheService, notification)
     }
 
     private fun buildNotification(): NotificationCompat.Builder {

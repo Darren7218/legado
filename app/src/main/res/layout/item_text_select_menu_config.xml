@@ -52,13 +52,13 @@
 
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/iv_move"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:padding="8dp"
+            android:contentDescription="@string/sort"
+            android:padding="12dp"
             android:src="@drawable/ic_arrow_drop_down"
-            app:tint="@color/primaryText"
-            tools:ignore="ContentDescription" />
+            app:tint="@color/primaryText" />
 
     </LinearLayout>
 

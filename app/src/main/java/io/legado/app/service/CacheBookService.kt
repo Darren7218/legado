@@ -16,6 +16,7 @@ import io.legado.app.model.CacheBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.servicePendingIntent
 import kotlinx.coroutines.Dispatchers.IO
@@ -212,7 +213,7 @@ class CacheBookService : BaseService() {
             notificationBuilder.setContentText(notificationContent)
             notificationBuilder.build()
         }
-        notificationManager.notify(NotificationId.CacheBookService, notification)
+        notificationManager.notifySafely(this, NotificationId.CacheBookService, notification)
     }
 
     /**

@@ -49,6 +49,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl.Companion.getMediaItem
 import io.legado.app.receiver.MediaButtonReceiver
 import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.isForegroundServiceStartDenied
 import io.legado.app.utils.isJsonArray
@@ -987,7 +988,11 @@ class AudioPlayService : BaseService(),
                 if (isDestroyed) return@execute
                 val notification = createNotification()
                 if (!isDestroyed) {
-                    notificationManager.notify(NotificationId.AudioPlayService, notification.build())
+                    notificationManager.notifySafely(
+                        this@AudioPlayService,
+                        NotificationId.AudioPlayService,
+                        notification.build(),
+                    )
                 }
             } catch (e: Exception) {
                 AppLog.put("创建音频播放通知出错,${e.localizedMessage}", e, true)

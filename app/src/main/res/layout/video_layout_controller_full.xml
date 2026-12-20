@@ -94,6 +94,7 @@
             android:layout_centerVertical="true"
             android:layout_gravity="center_vertical"
             android:layout_marginStart="12dp"
+            android:contentDescription="@string/audio_play"
             android:src="@drawable/ic_play_24dp"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -106,6 +107,7 @@
             android:layout_centerVertical="true"
             android:layout_gravity="center_vertical"
             android:layout_marginStart="12dp"
+            android:contentDescription="@string/next"
             android:src="@drawable/ic_skip_next"
             app:layout_constraintStart_toEndOf="@+id/start"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -117,7 +119,7 @@
             android:layout_marginEnd="16dp"
             android:gravity="center"
             android:minEms="2"
-            android:text="关弹幕"
+            android:text="@string/video_danmaku_off"
             android:textColor="#ffffff"
             android:visibility="invisible"
             app:layout_constraintEnd_toStartOf="@+id/episode_list"
@@ -131,7 +133,7 @@
             android:layout_marginEnd="16dp"
             android:gravity="center"
             android:minEms="2"
-            android:text="选集"
+            android:text="@string/video_episodes"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toStartOf="@+id/playback_speed"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -143,7 +145,7 @@
             android:layout_marginEnd="32dp"
             android:gravity="center"
             android:minEms="2"
-            android:text="倍速"
+            android:text="@string/video_speed"
             android:textColor="#ffffff"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/progress" />
@@ -164,6 +166,7 @@
         android:layout_height="24dp"
         android:layout_marginStart="6dp"
         android:layout_marginTop="6dp"
+        android:importantForAccessibility="no"
         android:visibility="gone" />
 
     <moe.codeest.enviews.ENDownloadView
@@ -179,6 +182,7 @@
         android:id="@+id/small_close"
         android:layout_width="30dp"
         android:layout_height="30dp"
+        android:contentDescription="@string/close"
         android:paddingStart="10dp"
         android:paddingTop="10dp"
         android:scaleType="centerInside"
@@ -192,6 +196,7 @@
         android:layout_alignParentEnd="true"
         android:layout_centerVertical="true"
         android:layout_marginEnd="50dp"
+        android:contentDescription="@string/video_lock"
         android:scaleType="centerInside"
         android:src="@drawable/unlock"
         android:visibility="gone"
@@ -210,6 +215,7 @@
             android:id="@+id/back"
             android:layout_width="48dp"
             android:layout_height="48dp"
+            android:contentDescription="@string/back"
             android:paddingStart="10dp"
             android:scaleType="centerInside"
             android:src="@drawable/video_back"

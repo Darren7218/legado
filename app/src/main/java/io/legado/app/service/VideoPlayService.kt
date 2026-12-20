@@ -53,6 +53,7 @@ import io.legado.app.help.gsyVideo.FloatingPlayer
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.servicePendingIntent
 import kotlinx.coroutines.CancellationException
@@ -319,7 +320,8 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
                 val notification = createNotification()
                 withContext(Main) {
                     if (mediaNotificationReady) {
-                        notificationManager.notify(
+                        notificationManager.notifySafely(
+                            this@VideoPlayService,
                             NotificationId.VideoPlayService,
                             notification.build()
                         )

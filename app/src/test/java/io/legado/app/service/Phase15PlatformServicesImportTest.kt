@@ -38,7 +38,7 @@ class Phase15PlatformServicesImportTest {
         assertTrue(mcpDestroy.contains("engineToStop.stop(500, 1_000)"))
         val updateAddresses = mcpService.substringAfter("private fun updateAddresses(")
             .substringBefore("private fun getPort(")
-        assertTrue(updateAddresses.contains("notificationManager.notify(NotificationId.McpService"))
+        assertTrue(updateAddresses.contains("notificationManager.notifySafely(this, NotificationId.McpService"))
 
         val pendingIntentSection = ctxExt.substringAfter("servicePendingIntent")
             .substringBefore("fun Context.startForegroundServiceCompat")

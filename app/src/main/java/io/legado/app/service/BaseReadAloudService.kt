@@ -64,6 +64,7 @@ import io.legado.app.ui.book.read.paragraph.ParagraphAloudHighlight
 import io.legado.app.ui.book.read.paragraph.ParagraphPosition
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.activityPendingIntent
+import io.legado.app.utils.notifySafely
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.isForegroundServiceStartDenied
 import io.legado.app.utils.observeEvent
@@ -1066,7 +1067,11 @@ abstract class BaseReadAloudService : BaseService(),
                 upMediaMetadata()
                 val notification = createNotification()
                 if (!isDestroyed) {
-                    notificationManager.notify(NotificationId.ReadAloudService, notification.build())
+                    notificationManager.notifySafely(
+                        this@BaseReadAloudService,
+                        NotificationId.ReadAloudService,
+                        notification.build(),
+                    )
                 }
             } catch (e: Exception) {
                 AppLog.put("创建朗读通知出错,${e.localizedMessage}", e, true)
