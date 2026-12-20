@@ -278,8 +278,11 @@ class OtherConfigFragment : PreferenceFragment(),
             }
 
             PreferKey.showDiscovery, PreferKey.showRss -> postEvent(EventBus.NOTIFY_MAIN, true)
-            PreferKey.language -> listView.postDelayed(1000) {
-                appCtx.restart()
+            PreferKey.language -> {
+                val lang = sharedPreferences?.getString(key, "auto")
+                androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(
+                    io.legado.app.base.AppContextWrapper.toLocaleListCompat(lang)
+                )
             }
 
             PreferKey.userAgent -> listView.post {

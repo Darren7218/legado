@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.getPrefString
@@ -16,17 +18,45 @@ import java.util.*
 @Suppress("unused")
 object AppContextWrapper {
 
+    fun toLocaleListCompat(language: String?): LocaleListCompat {
+        val tag = when (language) {
+            "zh" -> "zh-CN"
+            "tw" -> "zh-TW"
+            "hk" -> "zh-HK"
+            "en" -> "en"
+            "es" -> "es-ES"
+            "ja" -> "ja-JP"
+            "pt" -> "pt-BR"
+            "vi" -> "vi"
+            else -> return LocaleListCompat.getEmptyLocaleList()
+        }
+        return LocaleListCompat.forLanguageTags(tag)
+    }
+
+    fun syncLegacyLanguageIfNeeded(context: Context) {
+        if (!AppCompatDelegate.getApplicationLocales().isEmpty) return
+        val legacy = context.getPrefString(PreferKey.language)
+        if (!legacy.isNullOrBlank() && legacy != "auto") {
+            val list = toLocaleListCompat(legacy)
+            if (!list.isEmpty) {
+                AppCompatDelegate.setApplicationLocales(list)
+            }
+        }
+    }
+
     @SuppressLint("ObsoleteSdkInt")
     fun wrap(context: Context): Context {
         val resources: Resources = context.resources
         val configuration: Configuration = resources.configuration
-        val targetLocale = getSetLocale(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            configuration.setLocale(targetLocale)
-            configuration.setLocales(LocaleList(targetLocale))
-        } else {
-            @Suppress("DEPRECATION")
-            configuration.locale = targetLocale
+        if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+            val targetLocale = getSetLocale(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                configuration.setLocale(targetLocale)
+                configuration.setLocales(LocaleList(targetLocale))
+            } else {
+                @Suppress("DEPRECATION")
+                configuration.locale = targetLocale
+            }
         }
         configuration.fontScale = getFontScale(context)
         return context.createConfigurationContext(configuration)
@@ -75,12 +105,8 @@ object AppContextWrapper {
      * 当前设置语言
      */
     private fun getSetLocale(context: Context): Locale {
-        return when (context.getPrefString(PreferKey.language)) {
-            "zh" -> Locale.SIMPLIFIED_CHINESE
-            "tw" -> Locale.TRADITIONAL_CHINESE
-            "en" -> Locale.ENGLISH
-            else -> getSystemLocale()
-        }
+        val list = toLocaleListCompat(context.getPrefString(PreferKey.language))
+        return if (!list.isEmpty) list[0] ?: getSystemLocale() else getSystemLocale()
     }
 
     /**

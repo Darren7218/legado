@@ -24,7 +24,7 @@ class WelcomeWindowContractTest {
         assertTrue(base.contains("Color.TRANSPARENT"))
         assertTrue(manifest.contains("android:name=\".ui.welcome.WelcomeActivity\""))
         assertTrue(manifest.contains("android:theme=\"@style/AppTheme.Welcome\""))
-        assertTrue(styles.contains("android:windowBackground\">@color/background"))
+        assertTrue(styles.contains("windowSplashScreenBackground\">@color/background"))
         assertTrue(config.contains("private fun deleteStoredImage(path: String?)"))
         assertTrue(config.contains("deleteStoredImage(getPrefString(preference.key))"))
         assertTrue(config.contains("file.canonicalFile.parentFile == coversDir.canonicalFile"))

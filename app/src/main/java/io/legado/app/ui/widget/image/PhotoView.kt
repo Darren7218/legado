@@ -197,10 +197,9 @@ class PhotoView @JvmOverloads constructor(
         MAX_ANIM_FROM_WAITE = wait
     }
 
-    @SuppressLint("UseCompatLoadingForDrawables")
     override fun setImageResource(resId: Int) {
         val drawable: Drawable? = kotlin.runCatching {
-            resources.getDrawable(resId, null)
+            androidx.appcompat.content.res.AppCompatResources.getDrawable(context, resId)
         }.getOrNull()
         setImageDrawable(drawable)
     }

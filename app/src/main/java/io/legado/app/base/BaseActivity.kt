@@ -105,6 +105,8 @@ abstract class BaseActivity<VB : ViewBinding>(
         onActivityCreated(savedInstanceState)
     }
 
+    private var predictiveBackCallback: Any? = null
+
     /**
      * 注册返回回调接管返回操作,系统不再播放预测性返回动画
      */
@@ -114,10 +116,22 @@ abstract class BaseActivity<VB : ViewBinding>(
         ) {
             return
         }
+        val callback = OnBackInvokedCallback { onBackPressedDispatcher.onBackPressed() }
+        predictiveBackCallback = callback
         onBackInvokedDispatcher.registerOnBackInvokedCallback(
             OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-            OnBackInvokedCallback { onBackPressedDispatcher.onBackPressed() }
+            callback
         )
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (predictiveBackCallback as? OnBackInvokedCallback)?.let {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
+        }
+        predictiveBackCallback = null
+        super.onDestroy()
     }
 
     @RequiresApi(Build.VERSION_CODES.O)

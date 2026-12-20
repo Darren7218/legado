@@ -3,6 +3,7 @@ package io.legado.app.ui.welcome
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.PreferKey
@@ -39,11 +40,21 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     private val broughtToFront: Boolean
         get() = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+    }
+
+    private fun effectiveWelcomeShowTime(): Int {
+        val defaultShowTime = if (getPrefBoolean(PreferKey.customWelcome)) 500 else 0
+        return getPrefInt(PreferKey.welcomeShowTime, defaultShowTime)
+    }
+
     override fun shouldShowWindowBackground(): Boolean =
-        getPrefInt(PreferKey.welcomeShowTime, 500) != 0 && !broughtToFront
+        effectiveWelcomeShowTime() != 0 && !broughtToFront
 
     override fun shouldCreateContentView(): Boolean {
-        if (broughtToFront || getPrefInt(PreferKey.welcomeShowTime, 500) == 0) {
+        if (broughtToFront || effectiveWelcomeShowTime() == 0) {
             if (!broughtToFront) startMainActivity() else finish()
             return false
         }
@@ -55,7 +66,7 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
             // 避免从桌面启动程序后，会重新实例化入口类的activity
             finish()
         } else {
-            val welcomeShowTime = getPrefInt(PreferKey.welcomeShowTime, 500)
+            val welcomeShowTime = effectiveWelcomeShowTime()
             if (welcomeShowTime == 0) {
                 startMainActivity()
             } else {

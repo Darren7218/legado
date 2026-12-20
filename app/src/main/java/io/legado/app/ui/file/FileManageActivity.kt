@@ -51,6 +51,14 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
         viewModel.upFiles(viewModel.rootDoc)
     }
 
+    private lateinit var backCallback: androidx.activity.OnBackPressedCallback
+
+    private fun updateBackCallback() {
+        if (::backCallback.isInitialized) {
+            backCallback.isEnabled = viewModel.lastDir != viewModel.rootDoc
+        }
+    }
+
     private fun initView() {
         binding.rvPath.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         binding.rvPath.adapter = pathAdapter
@@ -58,13 +66,15 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
         binding.recyclerView.addItemDecoration(VerticalDivider(this))
         binding.recyclerView.adapter = fileAdapter
         binding.recyclerView.applyNavigationBarPadding()
-        onBackPressedDispatcher.addCallback(this) {
+        backCallback = onBackPressedDispatcher.addCallback(this, enabled = false) {
             if (viewModel.lastDir != viewModel.rootDoc) {
                 gotoLastDir()
-                return@addCallback
+            } else {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
             }
-            finish()
         }
+        updateBackCallback()
     }
 
     private fun initSearchView() {
@@ -99,6 +109,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
         viewModel.subDocs.removeLastOrNull()
         pathAdapter.setItems(viewModel.subDocs)
         viewModel.upFiles(viewModel.lastDir)
+        updateBackCallback()
     }
 
     override fun observeLiveBus() {
@@ -125,6 +136,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
                         viewModel.subDocs.clear()
                         setItems(viewModel.subDocs)
                         viewModel.upFiles(viewModel.rootDoc)
+                        updateBackCallback()
                     }
                 }
             }
@@ -143,6 +155,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
                 viewModel.subDocs = ArrayList(viewModel.subDocs.subList(0, pos))
                 setItems(viewModel.subDocs)
                 viewModel.upFiles(viewModel.subDocs.lastOrNull())
+                updateBackCallback()
             }
         }
 
@@ -176,6 +189,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
                         viewModel.subDocs.add(item)
                         pathAdapter.setItems(viewModel.subDocs)
                         viewModel.upFiles(item)
+                        updateBackCallback()
                     } else {
                         openFileUri(
                             FileProvider.getUriForFile(

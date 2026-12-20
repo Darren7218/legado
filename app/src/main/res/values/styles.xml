@@ -18,10 +18,11 @@
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
-    <!-- Welcome主题 -->
-    <style name="AppTheme.Welcome" parent="Base.AppTheme">
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/background</item>
+    <!-- Welcome主题 (AndroidX SplashScreen) -->
+    <style name="AppTheme.Welcome" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Base.AppTheme</item>
     </style>
 
     <!-- Base application theme. -->

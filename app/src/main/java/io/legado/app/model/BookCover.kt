@@ -113,7 +113,9 @@ object BookCover {
         } else null
         defaultDrawable = runCatching {
             BitmapUtils.decodeBitmap(path!!, 600, 900)!!.toDrawable(appCtx.resources)
-        }.getOrDefault(appCtx.resources.getDrawable(R.drawable.image_cover_default, null))
+        }.getOrDefault(
+            androidx.core.content.ContextCompat.getDrawable(appCtx, R.drawable.image_cover_default)!!
+        )
     }
 
     /**

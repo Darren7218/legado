@@ -98,6 +98,7 @@ class App : Application() {
             AppConfig.themeMode !in listOf("1", "2", "3"),
         )
         applyDayNightInit(this)
+        AppContextWrapper.syncLegacyLanguageIfNeeded(this)
         registerActivityLifecycleCallbacks(LifecycleHelp)
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         initRhino()
