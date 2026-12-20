@@ -125,8 +125,13 @@ class AnalyzeByJSonPath(
         }
     }
 
-    internal fun getObject(rule: String): Any {
-        return ctx.read(rule)
+    internal fun getObject(rule: String): Any? {
+        return try {
+            ctx.read(rule)
+        } catch (e: Exception) {
+            onError?.invoke(e)
+            null
+        }
     }
 
     internal fun getList(rule: String): ArrayList<Any>? {

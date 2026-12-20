@@ -166,13 +166,15 @@ class WebJsExtensions(
                 else -> throw NoStackTraceException("error funName")
             }
         }.onSuccess { data ->
+            val webView = webViewRef.get() ?: return@onSuccess
             CacheManager.putMemory(safeId, data)
             val encodedId = GSON.toJson(safeId)
-            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult($encodedId, true);", null)
+            webView.evaluateJavascript("window.$JSBridgeResult($encodedId, true);", null)
         }.onError {
+            val webView = webViewRef.get() ?: return@onError
             CacheManager.putMemory(safeId, it.localizedMessage ?: "err")
             val encodedId = GSON.toJson(safeId)
-            webViewRef.get()?.evaluateJavascript("window.$JSBridgeResult($encodedId, false);", null)
+            webView.evaluateJavascript("window.$JSBridgeResult($encodedId, false);", null)
         }
     }
     @JavascriptInterface

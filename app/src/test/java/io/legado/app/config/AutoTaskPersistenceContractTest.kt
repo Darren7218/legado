@@ -182,11 +182,11 @@ class AutoTaskPersistenceContractTest {
         assertTrue(scheduler.contains("cancelPendingJobs(scheduler)"))
         assertTrue(scheduler.contains("AutoTaskSchedulePolicy.nextAfterBatchAt"))
         assertTrue(service.contains("cancelPendingAlternate"))
-        assertTrue(service.contains("return AutoTaskScheduler.shouldRetry(this)"))
+        assertTrue(service.contains("AutoTaskScheduler.shouldRetry(this@AutoTaskJobService)"))
         assertTrue(service.contains("start = CoroutineStart.LAZY"))
         assertTrue(service.contains("jobs.remove(jobId, currentJob)"))
         val scheduleNext = service.indexOf(
-            "val nextScheduled = AutoTaskScheduler.refresh(this, afterBatch = true)"
+            "val nextScheduled = AutoTaskScheduler.refresh(this@AutoTaskJobService, afterBatch = true)"
         )
         val runDueTasks = service.indexOf("AutoTaskRunner.runDueTasks(this@AutoTaskJobService)")
         assertTrue(scheduleNext >= 0)

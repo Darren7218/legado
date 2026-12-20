@@ -47,7 +47,7 @@ object SharedJsScope {
     private var cryptoJsScript: CompiledScript? = null
     private val cryptoCompileLock = Any()
 
-    private val cryptoScopeMap = LruCache<CryptoScopeKey, WeakReference<ScriptBindings>>(16)
+    private val cryptoScopeMap = LruCache<CryptoScopeKey, ScriptBindings>(16)
     private val cryptoScopeLock = Any()
     private val cryptoScopeCreationLocks =
         ConcurrentHashMap<CryptoScopeKey, ScopeCreationLock>()
@@ -83,7 +83,7 @@ object SharedJsScope {
                     evaluateCryptoJs(cryptoJs, scope, coroutineContext)
                     preventExtensions(scope)
                     synchronized(cryptoScopeLock) {
-                        cryptoScopeMap.put(key, WeakReference(scope))
+                        cryptoScopeMap.put(key, scope)
                     }
                 }
             }
@@ -183,11 +183,7 @@ object SharedJsScope {
 
     private fun getCachedCryptoScope(key: CryptoScopeKey): ScriptBindings? {
         return synchronized(cryptoScopeLock) {
-            val reference = cryptoScopeMap[key] ?: return@synchronized null
-            reference.get() ?: run {
-                cryptoScopeMap.remove(key)
-                null
-            }
+            cryptoScopeMap[key]
         }
     }
 

@@ -30,6 +30,7 @@ object WebViewPool {
     private val idlePool = Stack<PooledWebView>()
     // 正在使用的WebView集合
     private val inUsePool = mutableMapOf<String, PooledWebView>()
+    private val recyclingPool = mutableSetOf<PooledWebView>()
 
     private var needInitialize = true
     private val CACHED_WEB_VIEW_MAX_NUM = max(AppConfig.threadCount / 10, 5) // 池子总容量（闲置+使用）
@@ -76,16 +77,26 @@ object WebViewPool {
         // 重置WebView状态
         resetWebViewForPool(pooledWebView)
         pooledWebView.realWebView.run {
-            if (idlePool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size) {
+            if (idlePool.size + recyclingPool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size) {
                 // 池子已满，直接销毁
                 pooledWebView.realWebView.destroy()
                 return
             }
+            recyclingPool.add(pooledWebView)
             webViewClient = object : WebViewClient() {
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?,
+                ): Boolean {
+                    discard(pooledWebView)
+                    return true
+                }
+
                 @SuppressLint("SetJavaScriptEnabled")
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (url != recycleUrl) return
                     synchronized(this@WebViewPool) {
+                        if (!recyclingPool.remove(pooledWebView)) return
                         if (!pooledWebView.isInUse || pooledWebView.id in inUsePool) return
                         view?.let { webview ->
                             webview.settings.apply {
@@ -116,6 +127,7 @@ object WebViewPool {
     @Synchronized
     fun discard(pooledWebView: PooledWebView) {
         inUsePool.remove(pooledWebView.id)
+        recyclingPool.remove(pooledWebView)
         idlePool.remove(pooledWebView)
         pooledWebView.isInUse = false
         resetWebViewForPool(pooledWebView)
@@ -210,12 +222,12 @@ object WebViewPool {
                             e.printStackTrace()
                         }
                     }
-                    if (shouldStopPoolCleanupTimer(idlePool.size, inUsePool.size)) {
+                    if (shouldStopPoolCleanupTimer(idlePool.size, inUsePool.size, recyclingPool.size)) {
+                        needInitialize = true
                         shouldCancel = true
                     }
                 }
                 if (shouldCancel) {
-                    needInitialize = true
                     this@launch.cancel()
                 }
             }
@@ -224,6 +236,10 @@ object WebViewPool {
 
 }
 
-internal fun shouldStopPoolCleanupTimer(idleCount: Int, inUseCount: Int): Boolean {
-    return idleCount == 0 && inUseCount == 0
+internal fun shouldStopPoolCleanupTimer(
+    idleCount: Int,
+    inUseCount: Int,
+    recyclingCount: Int = 0,
+): Boolean {
+    return idleCount == 0 && inUseCount == 0 && recyclingCount == 0
 }

@@ -1,5 +1,7 @@
 package io.legado.app.model
 
+import io.legado.app.help.book.isImage
+
 import android.content.Context
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
@@ -330,9 +332,17 @@ object CacheBook {
             }
             val index = downloads.waitingIndexes().firstOrNull() ?: return onFinally()
             val chapter = appDb.bookChapterDao.getChapter(requestBook.bookUrl, index)
+            val alreadyCached = if (chapter != null && !chapter.isVolume && !needsResourceRefresh(requestBook, chapter)) {
+                if (requestBook.isImage) {
+                    BookHelp.hasImageContent(requestBook, chapter)
+                } else {
+                    BookHelp.hasContent(requestBook, chapter)
+                }
+            } else {
+                false
+            }
             val skip = synchronized(downloads) {
-                (chapter == null || chapter.isVolume ||
-                    (!needsResourceRefresh(requestBook, chapter) && BookHelp.hasImageContent(requestBook, chapter)))
+                (chapter == null || chapter.isVolume || alreadyCached)
                     .also { if (it) downloads.discardWaiting(index) }
             }
             if (skip) {

@@ -221,7 +221,7 @@ class XmlProcessor implements Serializable {
         for (int i = 0; i < rv.length(); i++) {
             char ch = rv.charAt(i);
             if (ch == '\r') {
-                if (rv.charAt(i + 1) == '\n') {
+                if (i + 1 < rv.length() && rv.charAt(i + 1) == '\n') {
                     //    DOS, do nothing and skip the \r
                 } else {
                     //    Macintosh, substitute \n
@@ -281,7 +281,7 @@ class XmlProcessor implements Serializable {
         }
         if (node.getChildNodes() != null) {
             for (int i = 0; i < node.getChildNodes().getLength(); i++) {
-                addProcessingInstructionsTo(list, node.getChildNodes().item(i));
+                addCommentsTo(list, node.getChildNodes().item(i));
             }
         }
     }

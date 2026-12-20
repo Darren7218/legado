@@ -124,8 +124,31 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
 
 }
 
+internal fun readBoundedBytes(body: ResponseBody, maxBytes: Long): ByteArray {
+    if (body.contentLength() > maxBytes) {
+        throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
+    }
+    return body.byteStream().use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
+            }
+            out.write(buffer, 0, read)
+        }
+        out.toByteArray()
+    }
+}
+
+private const val MAX_RESPONSE_TEXT_BYTES = 32L * 1024 * 1024
+
 fun ResponseBody.text(encode: String? = null): String {
-    val responseBytes = Utf8BomUtils.removeUTF8BOM(bytes())
+    val responseBytes = Utf8BomUtils.removeUTF8BOM(readBoundedBytes(this, MAX_RESPONSE_TEXT_BYTES))
     val explicitCharset = encode?.trim()?.takeIf { it.isNotEmpty() }
 
     if (explicitCharset != null) {

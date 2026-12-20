@@ -70,11 +70,18 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
         }
     }
 
+    private val lifecycleLock = Any()
+    @Volatile
+    private var closed = false
+
     override fun onClose(
         code: NanoWSD.WebSocketFrame.CloseCode,
         reason: String,
         initiatedByRemote: Boolean
     ) {
+        synchronized(lifecycleLock) {
+            closed = true
+        }
         cancel()
         cancelOwnedDebug()
     }
@@ -97,7 +104,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     override fun onMessage(message: NanoWSD.WebSocketFrame) {
         launch(IO) {
             kotlin.runCatching {
-                if (requestReceived.get()) return@launch
+                if (!requestReceived.compareAndSet(false, true)) return@launch
                 if (!message.textPayload.isJson()) {
                     sendAndClose(
                         code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,
@@ -119,15 +126,23 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                         sendAndClose(message = "书源不存在")
                         return@launch
                     }
-                    if (!Debug.tryAcquireCallback(this@BookSourceDebugWebSocket)) {
+                    val acquired = synchronized(lifecycleLock) {
+                        if (closed || !isOpen || !isActive) {
+                            return@launch
+                        }
+                        Debug.tryAcquireCallback(this@BookSourceDebugWebSocket)
+                    }
+                    if (!acquired) {
                         sendAndClose(message = "调试通道占用中，请稍后重试")
                         return@launch
                     }
-                    if (!requestReceived.compareAndSet(false, true)) {
-                        return@launch
+                    try {
+                        startHeartbeat()
+                        Debug.startDebug(this, source, key)
+                    } catch (e: Throwable) {
+                        cancelOwnedDebug()
+                        throw e
                     }
-                    startHeartbeat()
-                    Debug.startDebug(this, source, key)
                 } else {
                     sendAndClose(
                         code = NanoWSD.WebSocketFrame.CloseCode.PolicyViolation,

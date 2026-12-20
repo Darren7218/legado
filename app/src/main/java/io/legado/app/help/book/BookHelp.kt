@@ -81,12 +81,18 @@ internal data class PendingResourceChapter(
 
 internal class ContentSaveFence {
     private val states = ConcurrentHashMap<ContentSaveKey, ContentSaveState>()
+    private val stripes = Array(64) { Any() }
+
+    private fun lockFor(bookUrl: String): Any =
+        stripes[(bookUrl.hashCode() and Int.MAX_VALUE) % stripes.size]
 
     @Synchronized
     fun state(key: ContentSaveKey): ContentSaveState = states[key] ?: ContentSaveState()
 
-    // ponytail: serialize cache publication; use per-book locks if disk contention becomes measurable.
     fun <T> exclusive(block: () -> T): T = synchronized(this, block)
+
+    fun <T> exclusiveForBook(bookUrl: String, block: () -> T): T =
+        synchronized(lockFor(bookUrl), block)
 
     @Synchronized
     fun writeIfCurrent(
@@ -165,6 +171,7 @@ internal fun resolveEpubCacheFile(epubDir: File, originName: String, bookUrl: St
         .substringAfterLast('/')
         .substringAfterLast('\\')
         .trim()
+    val urlHash = MD5Utils.md5Encode16(bookUrl).take(8)
     val fallbackName = "${MD5Utils.md5Encode16(bookUrl)}.epub"
     val safeName = if (
         baseName.isEmpty() ||
@@ -174,7 +181,9 @@ internal fun resolveEpubCacheFile(epubDir: File, originName: String, bookUrl: St
     ) {
         fallbackName
     } else {
-        baseName
+        val stem = baseName.substringBeforeLast('.', baseName)
+        val ext = baseName.substringAfterLast('.', "epub")
+        "${stem}_$urlHash.$ext"
     }
     val candidate = File(epubDir, safeName)
     val canonicalRoot = epubDir.canonicalFile.toPath()
@@ -684,7 +693,8 @@ object BookHelp {
             synchronized(lock) {
                 val doc = DocumentFile.fromSingleUri(appCtx, uri)
                     ?: throw IOException("文件不存在")
-                if (!file.exists() || doc.lastModified() > book.latestChapterTime) {
+                val docModified = doc.lastModified()
+                if (!file.exists() || (docModified > 0L && docModified > file.lastModified())) {
                     val tempFile = File.createTempFile("epub-", ".tmp", epubDir)
                     try {
                         LocalBook.getBookInputStream(book).use { inputStream ->
@@ -702,6 +712,9 @@ object BookHelp {
                                 throw IOException("写入 EPUB 缓存文件失败: ${file.name}")
                             }
                         }
+                        if (docModified > 0L) {
+                            file.setLastModified(docModified)
+                        }
                     } finally {
                         if (tempFile.exists()) {
                             tempFile.delete()
@@ -711,7 +724,8 @@ object BookHelp {
             }
             return ZipFile(file)
         }
-        return ZipFile(uri.path)
+        val localPath = uri.path ?: throw FileNotFoundException("Invalid local EPUB URI: $uri")
+        return ZipFile(localPath)
     }
 
     /**
@@ -726,7 +740,8 @@ object BookHelp {
         return if (uri.isContentScheme()) {
             appCtx.contentResolver.openFileDescriptor(uri, "r")
         } else {
-            ParcelFileDescriptor.open(File(uri.path!!), ParcelFileDescriptor.MODE_READ_ONLY)
+            val localPath = uri.path ?: throw FileNotFoundException("Invalid local book URI: $uri")
+            ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
         }
     }
 
@@ -828,30 +843,32 @@ object BookHelp {
         bookChapter: BookChapter,
         folderName: String,
         fileName: String,
-    ): String? = contentSaveFence.exclusive {
+    ): String? {
         val file = downloadDir.getFile(
             cacheFolderName,
             folderName,
             fileName,
         )
         val token = contentSaveToken(book, bookChapter)
-        if (file.exists()) {
-            val string = file.readText()
-            if (string.isEmpty()) {
-                return@exclusive null
+        val existing = contentSaveFence.exclusiveForBook(book.bookUrl) {
+            if (file.exists()) file.readText() else null
+        }
+        if (existing != null) {
+            if (existing.isEmpty()) {
+                return null
             }
             if (book.isEpub) {
                 val repaired = runCatching {
-                    EpubFile.repairCachedContent(book, bookChapter, string)
-                }.getOrDefault(string)
-                if (repaired != string) {
+                    EpubFile.repairCachedContent(book, bookChapter, existing)
+                }.getOrDefault(existing)
+                if (repaired != existing) {
                     contentSaveFence.writeIfCurrent(token.key, token.version, fileName) {
-                        file.writeText(repaired)
+                        writeFileAtomically(file, repaired.toByteArray(Charsets.UTF_8))
                     }
                 }
-                return@exclusive repaired
+                return repaired
             }
-            return@exclusive string
+            return existing
         }
         if (book.isLocal) {
             val string = LocalBook.getContent(book, bookChapter)
@@ -861,9 +878,9 @@ object BookHelp {
                     writeText(book, bookChapter, folderName, fileName, string)
                 }
             }
-            return@exclusive string
+            return string
         }
-        null
+        return null
     }
 
     /**
@@ -1069,7 +1086,7 @@ private fun getChapterNum(chapterName: String?): Int {
 private val regexOther by lazy {
     // 所有非字母数字中日韩文字 CJK区+扩展A-F区
     @Suppress("RegExpDuplicateCharacterInClass")
-    "[^\\w\\u4E00-\\u9FEF〇\\u3400-\\u4DBF\\u20000-\\u2A6DF\\u2A700-\\u2EBEF]".toRegex()
+    "[^\\w\\u4E00-\\u9FEF〇\\u3400-\\u4DBF\\x{20000}-\\x{2A6DF}\\x{2A700}-\\x{2EBEF}]".toRegex()
 }
 
 @Suppress("RegExpUnnecessaryNonCapturingGroup", "RegExpSimplifiable")

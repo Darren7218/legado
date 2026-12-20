@@ -86,7 +86,6 @@ class AnalyzeRule(
     private val regexCache = hashMapOf<String, Regex?>()
     private val scriptCache = hashMapOf<String, CompiledScript>()
     private val localBindings = HashMap<String, String>()
-    private var topScopeRef: WeakReference<TopLevel>? = null
     private var evalJSCallCount = 0
 
     private var coroutineContext: CoroutineContext = EmptyCoroutineContext
@@ -103,9 +102,14 @@ class AnalyzeRule(
     fun setContent(content: Any?, baseUrl: String? = null): AnalyzeRule {
         if (content == null) throw NoStackTraceException("内容不可空（Content cannot be null）")
         this.content = content
-        isJSON = when (content) {
+        val nextIsJson = when (content) {
             is Node -> false
             else -> content.toString().isJson()
+        }
+        if (nextIsJson != isJSON) {
+            isJSON = nextIsJson
+            isRegex = false
+            stringRuleCache.clear()
         }
         setBaseUrl(baseUrl)
         analyzeByXPath = null
@@ -825,6 +829,9 @@ class AnalyzeRule(
                 rule = infoVal.toString()
             }
             //分离正则表达式
+            replaceRegex = ""
+            replacement = ""
+            replaceFirst = false
             val ruleStrS = rule.split("##")
             rule = ruleStrS[0].trim()
             if (ruleStrS.size > 1) {
@@ -919,13 +926,9 @@ class AnalyzeRule(
         }
         val sharedGlobalStateKey = source?.getSharedGlobalStateKey()
         val topScope: TopLevel? = source?.getShareScope(coroutineContext)
-            ?: topScopeRef?.get()
             ?: SharedJsScope.getCryptoScope(source ?: this, coroutineContext)
         val scope = if (topScope == null) {
             val fresh = RhinoScriptEngine.newStandardTopLevel()
-            if (evalJSCallCount++ > 16) {
-                topScopeRef = WeakReference(fresh)
-            }
             bindings.apply {
                 chainTo(fresh)
             }

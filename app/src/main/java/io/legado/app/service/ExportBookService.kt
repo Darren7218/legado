@@ -262,7 +262,7 @@ class ExportBookService : BaseService() {
                     ?: throw NoStackTraceException("缺少导出路径")
                 val exportType = intent.getStringExtra("exportType")?.takeIf { it.isNotBlank() }
                     ?: throw NoStackTraceException("缺少导出类型")
-                if (!exportProgress.contains(bookUrl)) {
+                if (!exportProgress.containsKey(bookUrl)) {
                     val exportConfig = ExportConfig(
                         path = exportPath,
                         type = exportType,
@@ -432,6 +432,7 @@ class ExportBookService : BaseService() {
         val safeBookDir = "${book.name}_${book.author}".normalizeFileName()
         val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
         val charset = runCatching { Charset.forName(AppConfig.exportCharset) }.getOrDefault(Charsets.UTF_8)
+        var installed = false
         val bookDoc = try {
             stagingDoc.openOutputStream().getOrThrow().bufferedWriter(charset).use { bw ->
                 getAllContents(book) { text, srcList ->
@@ -452,9 +453,13 @@ class ExportBookService : BaseService() {
                 }
             }
             currentCoroutineContext().ensureActive()
-            installPdfExport(fileDoc, stagingDoc, filename, backupName)
+            installPdfExport(fileDoc, stagingDoc, filename, backupName).also {
+                installed = true
+            }
         } finally {
-            cleanupExportFile(stagingDoc, "TXT 临时文件")
+            if (!installed) {
+                cleanupExportFile(stagingDoc, "TXT 临时文件")
+            }
         }
         if (AppConfig.exportToWebDav) {
             // 导出到webdav
@@ -713,12 +718,17 @@ class ExportBookService : BaseService() {
         }
 
         val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
+        var installed = false
         val bookDoc = try {
             renderPdf(stagingDoc)
             currentCoroutineContext().ensureActive()
-            installPdfExport(fileDoc, stagingDoc, filename, backupName)
+            installPdfExport(fileDoc, stagingDoc, filename, backupName).also {
+                installed = true
+            }
         } finally {
-            cleanupExportFile(stagingDoc, "PDF 临时文件")
+            if (!installed) {
+                cleanupExportFile(stagingDoc, "PDF 临时文件")
+            }
         }
 
         if (AppConfig.exportToWebDav) {
@@ -891,14 +901,19 @@ class ExportBookService : BaseService() {
         setEpubContent(contentModel, book, epubBook)
 
         val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
+        var installed = false
         val bookDoc = try {
             stagingDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
                 EpubWriter().write(epubBook, bookOs)
             }
             currentCoroutineContext().ensureActive()
-            installPdfExport(fileDoc, stagingDoc, filename, backupName)
+            installPdfExport(fileDoc, stagingDoc, filename, backupName).also {
+                installed = true
+            }
         } finally {
-            cleanupExportFile(stagingDoc, "EPUB 临时文件")
+            if (!installed) {
+                cleanupExportFile(stagingDoc, "EPUB 临时文件")
+            }
         }
 
         if (AppConfig.exportToWebDav) {
@@ -1372,6 +1387,7 @@ class ExportBookService : BaseService() {
             val stagingName = ".$fileStem.$nonce.pending.epub"
             val backupName = ".$fileStem.$nonce.previous.epub"
             val stagingDoc = fileDoc.createFileIfNotExist(stagingName)
+            var installed = false
             val bookDoc = try {
                 stagingDoc.openOutputStream().getOrThrow().buffered().use { bookOs ->
                     EpubWriter()
@@ -1383,9 +1399,13 @@ class ExportBookService : BaseService() {
                         .write(epubBook, bookOs)
                 }
                 currentCoroutineContext().ensureActive()
-                installPdfExport(fileDoc, stagingDoc, filename, backupName)
+                installPdfExport(fileDoc, stagingDoc, filename, backupName).also {
+                    installed = true
+                }
             } finally {
-                cleanupExportFile(stagingDoc, "EPUB 分卷临时文件")
+                if (!installed) {
+                    cleanupExportFile(stagingDoc, "EPUB 分卷临时文件")
+                }
             }
 
             if (AppConfig.exportToWebDav) {

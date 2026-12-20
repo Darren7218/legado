@@ -65,7 +65,7 @@ class LiveUpdateNotificationTest {
 
         assertTrue(manifest.contains("android.permission.POST_PROMOTED_NOTIFICATIONS"))
         assertTrue(service.contains("private var nextNotificationId = NotificationId.Download"))
-        assertTrue(service.contains("allocateNotificationId(url, fileName, preferredNotificationId)"))
+        assertTrue(service.contains("allocateNotificationId(url, safeFileName, preferredNotificationId)"))
         assertTrue(service.contains("notificationManager.activeNotifications"))
         assertTrue(service.contains("putExtra(\"notificationId\", downloadInfo.notificationId)"))
         assertTrue(service.contains("TERMINAL_NOTIFICATION_DURATION = 4_500L"))

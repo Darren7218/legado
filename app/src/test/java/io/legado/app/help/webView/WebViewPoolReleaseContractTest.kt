@@ -28,7 +28,7 @@ class WebViewPoolReleaseContractTest {
     fun `owned destruction paths keep idle pool consistent`() {
         val release = section("fun release", "private fun createNewWebView")
         val poolFull = release.substringAfter(
-            "if (idlePool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size)"
+            "if (idlePool.size + recyclingPool.size >= CACHED_WEB_VIEW_MAX_NUM - inUsePool.size)"
         ).substringBefore("webViewClient =")
         val cleanup = section("toRemove.forEach", "if (shouldStopPoolCleanupTimer(")
 

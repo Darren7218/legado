@@ -124,7 +124,9 @@ class WebService : BaseService() {
         }
     }
 
+    @Volatile
     private var httpServer: HttpServer? = null
+    @Volatile
     private var webSocketServer: WebSocketServer? = null
     @Volatile
     private var notificationList: List<String> = listOf(appCtx.getString(R.string.service_starting))
@@ -237,10 +239,10 @@ class WebService : BaseService() {
         val ws = webSocketServer
         httpServer = null
         webSocketServer = null
-        lifecycleScope.launch(serverDispatcher) {
+        Thread({
             kotlin.runCatching { if (http?.isAlive == true) http.stop() }
             kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
-        }
+        }, "WebServiceStop").start()
         isRun = false
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")

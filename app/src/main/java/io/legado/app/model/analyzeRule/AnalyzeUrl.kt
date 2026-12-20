@@ -38,6 +38,7 @@ import io.legado.app.help.http.newCallResponse
 import io.legado.app.help.http.newCallStrResponse
 import io.legado.app.help.http.postForm
 import io.legado.app.help.http.postJson
+import io.legado.app.help.http.readBoundedBytes
 import io.legado.app.help.http.postMultipart
 import io.legado.app.help.source.getShareScope
 import io.legado.app.help.source.getSharedGlobalStateKey
@@ -706,7 +707,7 @@ class AnalyzeUrl(
             if (!response.isSuccessful) {
                 throw java.io.IOException("HTTP ${response.code}: ${response.message}")
             }
-            response.body.bytes()
+            readBoundedBytes(response.body, 64L * 1024 * 1024)
         }
     }
 
@@ -723,7 +724,14 @@ class AnalyzeUrl(
         getByteArrayIfDataUri()?.let {
             return ByteArrayInputStream(it)
         }
-        return getResponseAwait().body.byteStream()
+        val response = getResponseAwait()
+        if (!response.isSuccessful) {
+            val code = response.code
+            val message = response.message
+            response.close()
+            throw java.io.IOException("HTTP $code: $message")
+        }
+        return response.body.byteStream()
     }
 
     fun getInputStream(): InputStream {

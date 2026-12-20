@@ -24,11 +24,12 @@ class Phase11DataStorageCacheTest {
         val epubDir = Files.createTempDirectory("epub-cache").toFile()
         try {
             val safe = resolveEpubCacheFile(epubDir, "novel.epub", "content://book/1")
-            assertEquals("novel.epub", safe.name)
+            assertTrue(safe.name.startsWith("novel_") && safe.name.endsWith(".epub"))
             assertEquals(epubDir.canonicalFile, safe.parentFile.canonicalFile)
 
             val traversal = resolveEpubCacheFile(epubDir, "../../secret/novel.epub", "content://book/2")
-            assertEquals("novel.epub", traversal.name)
+            assertTrue(traversal.name.startsWith("novel_") && traversal.name.endsWith(".epub"))
+            assertTrue(safe.name != traversal.name)
             assertEquals(epubDir.canonicalFile, traversal.parentFile.canonicalFile)
 
             val dotDot = resolveEpubCacheFile(epubDir, "..", "content://book/3")

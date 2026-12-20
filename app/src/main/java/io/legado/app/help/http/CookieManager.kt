@@ -166,13 +166,12 @@ object CookieManager {
     fun getCookieNoSession(url: String): String {
         val domain = NetworkUtils.getSubDomain(url)
         val cacheCookie = CacheManager.getFromMemory("${domain}_cookie") as? String
-
-        return if (cacheCookie != null) {
-            cacheCookie
-        } else {
-            val cookieBean = appDb.cookieDao.get(domain)
-            cookieBean?.cookie ?: ""
+        if (cacheCookie != null) {
+            return cacheCookie
         }
+        val loaded = appDb.cookieDao.get(domain)?.cookie ?: ""
+        CacheManager.putMemory("${domain}_cookie", loaded)
+        return loaded
     }
 
     fun applyToWebView(url: String) {

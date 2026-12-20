@@ -185,7 +185,7 @@ class DownloadService : BaseService() {
                     downloadId,
                     url,
                     safeFileName,
-                    allocateNotificationId(url, fileName, preferredNotificationId),
+                    allocateNotificationId(url, safeFileName, preferredNotificationId),
                     isAppUpdate
                 )
             if (upStateJob == null) {

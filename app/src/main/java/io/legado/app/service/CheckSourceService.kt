@@ -178,8 +178,15 @@ class CheckSourceService : BaseService() {
         }
         val job = lifecycleScope.launch(searchCoroutine) {
             flow {
+                val urls = selectedSources.map { it.bookSourceUrl }.distinct()
+                val sourceMap = urls.chunked(900)
+                    .flatMap { appDb.bookSourceDao.getBookSources(it) }
+                    .associateBy { it.bookSourceUrl }
+                val checkStateMap = urls.chunked(900)
+                    .flatMap { appDb.bookSourceDao.getCheckStates(it) }
+                    .associateBy { it.bookSourceUrl }
                 for (selected in selectedSources) {
-                    val source = appDb.bookSourceDao.getBookSource(selected.bookSourceUrl)
+                    val source = sourceMap[selected.bookSourceUrl]
                     when {
                         source == null -> Debug.recordCheckResult(
                             sessionId,
@@ -191,7 +198,7 @@ class CheckSourceService : BaseService() {
                         )
 
                         source.lastUpdateTime != selected.lastUpdateTime ||
-                            appDb.bookSourceDao.getCheckState(source.bookSourceUrl)?.revision != selected.checkRevision ->
+                            checkStateMap[source.bookSourceUrl]?.revision != selected.checkRevision ->
                             Debug.recordCheckResult(
                                 sessionId,
                                 selected.bookSourceUrl,

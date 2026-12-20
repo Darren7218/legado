@@ -29,9 +29,18 @@ internal fun decompressResponse(response: Response): Response {
         when (response.header("Content-Encoding")?.lowercase()) {
             "gzip" -> GZIPInputStream(body.byteStream()).source().buffer()
             "deflate" -> {
-                val inflater = Inflater(true)
+                val pushback = java.io.PushbackInputStream(body.byteStream(), 2)
+                val header = ByteArray(2)
+                val read = pushback.read(header)
+                if (read > 0) {
+                    pushback.unread(header, 0, read)
+                }
+                val isZlib = read == 2 &&
+                    ((header[0].toInt() and 0x0F) == 8) &&
+                    ((((header[0].toInt() and 0xFF) shl 8) or (header[1].toInt() and 0xFF)) % 31 == 0)
+                val inflater = Inflater(!isZlib)
                 try {
-                    object : InflaterInputStream(body.byteStream(), inflater) {
+                    object : InflaterInputStream(pushback, inflater) {
                         override fun close() {
                             try {
                                 super.close()

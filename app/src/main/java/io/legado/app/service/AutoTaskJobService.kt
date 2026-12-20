@@ -29,18 +29,18 @@ class AutoTaskJobService : JobService() {
         ) {
             return false
         }
-        if (!AutoTaskScheduler.shouldRetry(this)) {
-            AutoTaskScheduler.markStopped(jobId)
-            AutoTaskScheduler.refresh(this)
-            return false
-        }
-
         stoppedJobs.remove(jobId)
-        AutoTaskScheduler.markRunning(jobId)
-        val nextScheduled = AutoTaskScheduler.refresh(this, afterBatch = true)
         jobs.remove(jobId)?.cancel()
         lateinit var currentJob: Job
         currentJob = scope.launch(start = CoroutineStart.LAZY) {
+            if (!AutoTaskScheduler.shouldRetry(this@AutoTaskJobService)) {
+                AutoTaskScheduler.markStopped(jobId)
+                AutoTaskScheduler.refresh(this@AutoTaskJobService)
+                jobFinished(params, false)
+                return@launch
+            }
+            AutoTaskScheduler.markRunning(jobId)
+            val nextScheduled = AutoTaskScheduler.refresh(this@AutoTaskJobService, afterBatch = true)
             var retry = false
             try {
                 executionLock.withLock {
@@ -75,7 +75,7 @@ class AutoTaskJobService : JobService() {
         jobs.remove(jobId)?.cancel()
         AutoTaskScheduler.cancelPendingAlternate(this, jobId)
         AutoTaskScheduler.markStopped(jobId)
-        return AutoTaskScheduler.shouldRetry(this)
+        return true
     }
 
     override fun onDestroy() {
