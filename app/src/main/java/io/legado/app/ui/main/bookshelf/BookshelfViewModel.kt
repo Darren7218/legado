@@ -53,6 +53,14 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
                 appDb.bookSourceDao.hasBookUrlPattern
             }
             val urls = bookUrls.split("\n")
+            val compiledPatternCache = HashMap<String, Regex?>()
+            fun matchesPattern(url: String, pattern: String?): Boolean {
+                if (pattern.isNullOrBlank()) return false
+                val regex = compiledPatternCache.getOrPut(pattern) {
+                    kotlin.runCatching { pattern.toRegex() }.getOrNull()
+                } ?: return false
+                return url.matches(regex)
+            }
             for (url in urls) {
                 val bookUrl = url.trim()
                 if (bookUrl.isEmpty()) continue
@@ -76,7 +84,7 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
                     try {
                         origin?.let {
                             appDb.bookSourceDao.getBookSource(it)?.let { bs ->
-                                if (bookUrl.matches(bs.bookUrlPattern!!.toRegex())) {
+                                if (matchesPattern(bookUrl, bs.bookUrlPattern)) {
                                     source = bs
                                 }
                             }
@@ -90,8 +98,8 @@ class BookshelfViewModel(application: Application) : BaseViewModel(application) 
                 if (source == null) {
                     for (bookSource in hasBookUrlPattern) { //在所有启用的书源中查找
                         try {
-                            val bs = bookSource.getBookSource()!!
-                            if (bookUrl.matches(bs.bookUrlPattern!!.toRegex())) {
+                            val bs = bookSource.getBookSource() ?: continue
+                            if (matchesPattern(bookUrl, bs.bookUrlPattern)) {
                                 source = bs
                                 break
                             }

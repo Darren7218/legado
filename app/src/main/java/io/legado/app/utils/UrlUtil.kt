@@ -110,8 +110,8 @@ object UrlUtil {
                 fileNames.forEach {
                     val fileName = it.substringAfter("=")
                         .trim()
-                        .replace("^\"".toRegex(), "")
-                        .replace("\"$".toRegex(), "")
+                        .removePrefix("\"")
+                        .removeSuffix("\"")
                     if (it.contains("filename*")) {
                         val parts = fileName.split("'", limit = 3)
                         if (parts.size == 3 && parts[0].isNotBlank() && parts[2].isNotBlank()) {

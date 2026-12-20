@@ -22,6 +22,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
+private val exploreSplitRegex = "(&&|\n)+".toRegex()
+
 /**
  * 采用md5作为key可以在分类修改后自动重新计算,不需要手动刷新
  */
@@ -101,7 +103,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                         kinds.addAll(it)
                     }
                 } else {
-                    ruleStr.split("(&&|\n)+".toRegex()).forEach { kindStr ->
+                    ruleStr.split(exploreSplitRegex).forEach { kindStr ->
                         val kindCfg = kindStr.split("::")
                         kinds.add(ExploreKind(kindCfg.first(), kindCfg.getOrNull(1)))
                     }

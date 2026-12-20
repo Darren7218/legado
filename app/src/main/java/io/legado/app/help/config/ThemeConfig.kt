@@ -48,7 +48,7 @@ import java.io.FileOutputStream
 @Keep
 object ThemeConfig {
     const val configFileName = "themeConfig.json"
-    val configFilePath = FileUtils.getPath(appCtx.filesDir, configFileName)
+    val configFilePath: String by lazy { FileUtils.getPath(appCtx.filesDir, configFileName) }
 
     val configList: ArrayList<Config> by lazy {
         val cList = getConfigs() ?: DefaultData.themeConfigs

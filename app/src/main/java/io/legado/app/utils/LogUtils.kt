@@ -25,6 +25,9 @@ import kotlin.time.Duration.Companion.days
 object LogUtils {
     const val TIME_PATTERN = "yy-MM-dd HH:mm:ss.SSS"
     val logTimeFormat by lazy { SimpleDateFormat(TIME_PATTERN) }
+    private val dateFormatCache = object : ThreadLocal<HashMap<String, SimpleDateFormat>>() {
+        override fun initialValue(): HashMap<String, SimpleDateFormat> = hashMapOf()
+    }
 
     fun init(context: Context) {
         fileHandler = createFileHandler(context)?.also {
@@ -103,7 +106,8 @@ object LogUtils {
     @SuppressLint("SimpleDateFormat")
     fun getCurrentDateStr(pattern: String): String {
         val date = Date()
-        val sdf = SimpleDateFormat(pattern)
+        val cache = dateFormatCache.get() ?: hashMapOf()
+        val sdf = cache.getOrPut(pattern) { SimpleDateFormat(pattern) }
         return sdf.format(date)
     }
 

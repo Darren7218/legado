@@ -244,7 +244,7 @@ data class TextChapter(
         val stringBuilder = StringBuilder()
         if (pages.isNotEmpty()) {
             for (index in pageIndex..min(pageEndIndex, pages.lastIndex)) {
-                stringBuilder.append(pages[index].text.replace(Regex("[袮꧁]"), " "))
+                stringBuilder.append(pages[index].text.replace(readAloudStripRegex, " "))
                 if (pageSplit && !stringBuilder.endsWith("\n")) {
                     stringBuilder.append("\n")
                 }
@@ -375,6 +375,7 @@ data class TextChapter(
     }
 
     companion object {
+        private val readAloudStripRegex = Regex("[袮꧁]")
         const val UNKNOWN_LAYOUT_TITLE_LENGTH = -1
 
         val emptyTextChapter = TextChapter(

@@ -2,13 +2,17 @@ package io.legado.app.api
 
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.edit
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import io.legado.app.BuildConfig
 import io.legado.app.R
 import io.legado.app.receiver.SharedReceiverActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.main.MainActivity
+import io.legado.app.utils.defaultSharedPreferences
+import java.util.Locale
 
 object ShortCuts {
 
@@ -48,6 +52,18 @@ object ShortCuts {
             .setIcon(IconCompat.createWithResource(context, R.drawable.icon_read_book))
             .setIntent(readAloudIntent)
             .build()
+    }
+
+    private const val PREF_SHORTCUT_STAMP = "dynamicShortcutStamp"
+
+    fun syncIfNeeded(context: Context) {
+        val stamp = "${BuildConfig.VERSION_CODE}:${Locale.getDefault().toLanguageTag()}"
+        val prefs = context.defaultSharedPreferences
+        if (prefs.getString(PREF_SHORTCUT_STAMP, null) == stamp) {
+            return
+        }
+        buildShortCuts(context)
+        prefs.edit { putString(PREF_SHORTCUT_STAMP, stamp) }
     }
 
     fun buildShortCuts(context: Context) {

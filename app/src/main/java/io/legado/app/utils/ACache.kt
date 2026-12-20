@@ -586,10 +586,18 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
         /*
          * byte[] → Bitmap
          */
-        fun bytes2Bitmap(b: ByteArray): Bitmap? {
-            return if (b.isEmpty()) {
-                null
-            } else BitmapFactory.decodeByteArray(b, 0, b.size)
+        fun bytes2Bitmap(b: ByteArray, maxWidth: Int = 2048, maxHeight: Int = 2048): Bitmap? {
+            if (b.isEmpty()) return null
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(b, 0, b.size, opts)
+            opts.inSampleSize = calculatePowerOfTwoSampleSize(
+                opts.outWidth,
+                opts.outHeight,
+                maxWidth,
+                maxHeight,
+            )
+            opts.inJustDecodeBounds = false
+            return BitmapFactory.decodeByteArray(b, 0, b.size, opts)
         }
 
         /*

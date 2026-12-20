@@ -48,6 +48,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withTimeoutOrNull
 import splitties.init.appCtx
 
@@ -96,12 +97,43 @@ class CoverImageView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : AppCompatImageView(context, attrs) {
     companion object {
-        private val nameBitmapCache by lazy { LruCache<String, Bitmap>(33) }
+        private const val M = 1024 * 1024
+        private val coverCacheBudgetBytes: Int = io.legado.app.model.computeProportionalCacheBudget(
+            maxMemoryBytes = Runtime.getRuntime().maxMemory(),
+            configuredBytes = 16 * M,
+            divisor = 16,
+            minBytes = 4 * M,
+            hardCapBytes = 16 * M,
+        )
+        private val coverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val nameBitmapCache by lazy {
+            object : LruCache<String, Bitmap>(coverCacheBudgetBytes) {
+                override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+            }
+        }
         private val needNameBitmap by lazy { LruCache<String, Boolean>(99) }
+
+        fun trimMemory(level: Int) {
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+                nameBitmapCache.evictAll()
+            } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+                nameBitmapCache.trimToSize(nameBitmapCache.size() / 2)
+            }
+        }
     }
     private var currentJob: Job? = null
     @Volatile
     private var currentNameBitmap: Pair<String, Bitmap>? = null
+    private var cachedDrawKey: String? = null
+    private var cachedDrawBg = 0
+    private var cachedDrawAccent = 0
+    private var cachedDrawHorizontal = false
+    private var cachedDrawAuthor = false
+    private var cachedDrawAdaptive = false
+    private var cachedDrawFontKey: String = ""
+    private var cachedDrawFontSizes: CoverFontSizes? = null
+    private var cachedDrawWidth = 0
+    private var cachedDrawHeight = 0
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     var bitmapPath: String? = null
         private set
@@ -138,6 +170,7 @@ class CoverImageView @JvmOverloads constructor(
         if (w != oldw || h != oldh) {
             currentJob?.cancel()
             currentNameBitmap = null
+            cachedDrawKey = null
         }
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -158,22 +191,50 @@ class CoverImageView @JvmOverloads constructor(
             val currentAuthor = this.author
             val backgroundColor = appCtx.backgroundColor
             val accentColor = appCtx.accentColor
+            val horizontal = BookCover.drawBookNameHorizontal
+            val adaptiveTitle = BookCover.adaptiveTitleSize
             val fontSizes = BookCover.fontSizes
             val fontTypeface = BookCover.fontTypeface
             val fontCacheKey = BookCover.fontCacheKey
-            val cacheKey = coverBitmapCacheKey(
-                currentName,
-                currentAuthor,
-                width,
-                height,
-                BookCover.drawBookNameHorizontal,
-                drawBookAuthor,
-                backgroundColor,
-                accentColor,
-                BookCover.adaptiveTitleSize,
-                fontSizes,
-                fontCacheKey,
-            )
+            val cacheKey = if (
+                cachedDrawKey != null &&
+                cachedDrawBg == backgroundColor &&
+                cachedDrawAccent == accentColor &&
+                cachedDrawHorizontal == horizontal &&
+                cachedDrawAuthor == drawBookAuthor &&
+                cachedDrawAdaptive == adaptiveTitle &&
+                cachedDrawFontKey == fontCacheKey &&
+                cachedDrawFontSizes == fontSizes &&
+                cachedDrawWidth == width &&
+                cachedDrawHeight == height
+            ) {
+                cachedDrawKey!!
+            } else {
+                coverBitmapCacheKey(
+                    currentName,
+                    currentAuthor,
+                    width,
+                    height,
+                    horizontal,
+                    drawBookAuthor,
+                    backgroundColor,
+                    accentColor,
+                    adaptiveTitle,
+                    fontSizes,
+                    fontCacheKey,
+                ).also { key ->
+                    cachedDrawKey = key
+                    cachedDrawBg = backgroundColor
+                    cachedDrawAccent = accentColor
+                    cachedDrawHorizontal = horizontal
+                    cachedDrawAuthor = drawBookAuthor
+                    cachedDrawAdaptive = adaptiveTitle
+                    cachedDrawFontKey = fontCacheKey
+                    cachedDrawFontSizes = fontSizes
+                    cachedDrawWidth = width
+                    cachedDrawHeight = height
+                }
+            }
             val cacheBitmap = getNameBitmap(cacheKey)
             if (cacheBitmap != null) {
                 canvas.drawBitmap(cacheBitmap, 0f, 0f, null)
@@ -199,6 +260,7 @@ class CoverImageView @JvmOverloads constructor(
         val currentAuthor = normalizeCoverText(sourceAuthor, keepPunctuation)
         if (name != currentName || author != currentAuthor) {
             currentNameBitmap = null
+            cachedDrawKey = null
         }
         name = currentName
         author = currentAuthor
@@ -291,7 +353,7 @@ class CoverImageView @JvmOverloads constructor(
         val requestedBitmapPath = bitmapPath
         val renderWidth = width
         val renderHeight = height
-        currentJob = CoroutineScope(Dispatchers.Default).launch {
+        currentJob = coverScope.launch {
             try {
                 if (asyncAwait) {
                     withTimeoutOrNull(1200) {
@@ -581,6 +643,10 @@ class CoverImageView @JvmOverloads constructor(
             ): Boolean {
                 triggerChannel.trySend(Unit)
                 needNameBitmap.put(bitmapPath.toString(), true)
+                val currentName = name
+                if (BookCover.drawBookName && currentName != null) {
+                    drawNameAuthor(currentName, author, asyncAwait = false)
+                }
                 return false
             }
 
@@ -650,6 +716,7 @@ class CoverImageView @JvmOverloads constructor(
         val currentPath = path?.takeIf { it.isNotBlank() }
         if (this.name != currentName || this.author != currentAuthor) {
             currentNameBitmap = null
+            cachedDrawKey = null
         }
         this.author = currentAuthor
         this.name = currentName
@@ -667,9 +734,6 @@ class CoverImageView @JvmOverloads constructor(
                 invalidate()
                 onLoadFinish?.invoke()
                 return
-            }
-            if (BookCover.drawBookName && currentName != null) {
-                drawNameAuthor(currentName, currentAuthor, asyncAwait = true)
             }
             var options = RequestOptions().set(OkHttpModelLoader.loadOnlyWifiOption, loadOnlyWifi)
             if (sourceOrigin != null) {

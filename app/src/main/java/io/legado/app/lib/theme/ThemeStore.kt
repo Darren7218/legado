@@ -167,10 +167,27 @@ private constructor(private val mContext: Context) {
         mEditor.putLong(ThemeStorePrefKeys.VALUES_CHANGED, System.currentTimeMillis())
             .putBoolean(ThemeStorePrefKeys.IS_CONFIGURED_KEY, true)
             .apply()
+        invalidateColorCache()
         accentColor = accentColor()
     }
 
     companion object {
+
+        @Volatile
+        private var cachedPrimaryColor: Int? = null
+        @Volatile
+        private var cachedAccentColor: Int? = null
+        @Volatile
+        private var cachedBackgroundColor: Int? = null
+        @Volatile
+        private var cachedBottomBackground: Int? = null
+
+        private fun invalidateColorCache() {
+            cachedPrimaryColor = null
+            cachedAccentColor = null
+            cachedBackgroundColor = null
+            cachedBottomBackground = null
+        }
 
         var accentColor = accentColor()
 
@@ -195,40 +212,56 @@ private constructor(private val mContext: Context) {
         @CheckResult
         @ColorInt
         fun primaryColor(context: Context = appCtx): Int {
-            return prefs(context).getInt(
-                ThemeStorePrefKeys.KEY_PRIMARY_COLOR,
+            if (context === appCtx) {
+                cachedPrimaryColor?.let { return it }
+            }
+            val p = prefs(context)
+            return if (p.contains(ThemeStorePrefKeys.KEY_PRIMARY_COLOR)) {
+                p.getInt(ThemeStorePrefKeys.KEY_PRIMARY_COLOR, 0).also {
+                    if (context === appCtx) cachedPrimaryColor = it
+                }
+            } else {
                 ThemeUtils.resolveColor(
                     context,
                     androidx.appcompat.R.attr.colorPrimary,
                     "#455A64".toColorInt()
                 )
-            )
+            }
         }
 
         @CheckResult
         @ColorInt
         fun primaryColorDark(context: Context): Int {
-            return prefs(context).getInt(
-                ThemeStorePrefKeys.KEY_PRIMARY_COLOR_DARK,
+            val p = prefs(context)
+            return if (p.contains(ThemeStorePrefKeys.KEY_PRIMARY_COLOR_DARK)) {
+                p.getInt(ThemeStorePrefKeys.KEY_PRIMARY_COLOR_DARK, 0)
+            } else {
                 ThemeUtils.resolveColor(
                     context,
                     androidx.appcompat.R.attr.colorPrimaryDark,
                     "#37474F".toColorInt()
                 )
-            )
+            }
         }
 
         @CheckResult
         @ColorInt
         fun accentColor(context: Context = appCtx): Int {
-            return prefs(context).getInt(
-                ThemeStorePrefKeys.KEY_ACCENT_COLOR,
+            if (context === appCtx) {
+                cachedAccentColor?.let { return it }
+            }
+            val p = prefs(context)
+            return if (p.contains(ThemeStorePrefKeys.KEY_ACCENT_COLOR)) {
+                p.getInt(ThemeStorePrefKeys.KEY_ACCENT_COLOR, 0).also {
+                    if (context === appCtx) cachedAccentColor = it
+                }
+            } else {
                 ThemeUtils.resolveColor(
                     context,
                     androidx.appcompat.R.attr.colorAccent,
                     "#263238".toColorInt()
                 )
-            )
+            }
         }
 
         @CheckResult
@@ -295,19 +328,33 @@ private constructor(private val mContext: Context) {
         @CheckResult
         @ColorInt
         fun backgroundColor(context: Context = appCtx): Int {
-            return prefs(context).getInt(
-                ThemeStorePrefKeys.KEY_BACKGROUND_COLOR,
+            if (context === appCtx) {
+                cachedBackgroundColor?.let { return it }
+            }
+            val p = prefs(context)
+            return if (p.contains(ThemeStorePrefKeys.KEY_BACKGROUND_COLOR)) {
+                p.getInt(ThemeStorePrefKeys.KEY_BACKGROUND_COLOR, 0).also {
+                    if (context === appCtx) cachedBackgroundColor = it
+                }
+            } else {
                 ThemeUtils.resolveColor(context, android.R.attr.colorBackground)
-            )
+            }
         }
 
         @CheckResult
         @ColorInt
         fun bottomBackground(context: Context = appCtx): Int {
-            return prefs(context).getInt(
-                ThemeStorePrefKeys.KEY_BOTTOM_BACKGROUND,
+            if (context === appCtx) {
+                cachedBottomBackground?.let { return it }
+            }
+            val p = prefs(context)
+            return if (p.contains(ThemeStorePrefKeys.KEY_BOTTOM_BACKGROUND)) {
+                p.getInt(ThemeStorePrefKeys.KEY_BOTTOM_BACKGROUND, 0).also {
+                    if (context === appCtx) cachedBottomBackground = it
+                }
+            } else {
                 ThemeUtils.resolveColor(context, android.R.attr.colorBackground)
-            )
+            }
         }
 
         @CheckResult

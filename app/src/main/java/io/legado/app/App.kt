@@ -16,6 +16,7 @@ import com.jeremyliao.liveeventbus.logger.DefaultLogger
 import com.script.rhino.ReadOnlyJavaObject
 import com.script.rhino.RhinoScriptEngine
 import com.script.rhino.RhinoWrapFactory
+import io.legado.app.api.ShortCuts
 import io.legado.app.base.AppContextWrapper
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.AppConst.channelIdDownload
@@ -32,6 +33,7 @@ import io.legado.app.data.entities.rule.BookInfoRule
 import io.legado.app.data.entities.rule.ContentRule
 import io.legado.app.data.entities.rule.ExploreRule
 import io.legado.app.data.entities.rule.SearchRule
+import io.legado.app.help.AppCacheManager
 import io.legado.app.help.AppFreezeMonitor
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.CrashHandler
@@ -55,7 +57,9 @@ import io.legado.app.help.storage.Backup
 import io.legado.app.lib.theme.WallpaperTheme
 import io.legado.app.model.BookCover
 import io.legado.app.model.AutoTask
+import io.legado.app.model.ImageProvider
 import io.legado.app.service.AutoTaskScheduler
+import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.defaultSharedPreferences
@@ -93,12 +97,13 @@ class App : Application() {
             oldConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
             AppConfig.themeMode !in listOf("1", "2", "3"),
         )
-        WallpaperTheme.syncWithPreferences(this)
         applyDayNightInit(this)
         registerActivityLifecycleCallbacks(LifecycleHelp)
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         initRhino()
         Coroutine.async {
+            WallpaperTheme.syncWithPreferencesAsync(this@App)
+            ShortCuts.syncIfNeeded(this@App)
             LogUtils.init(this@App)
             LogUtils.d("App", "onCreate")
             LogUtils.logDeviceInfo()
@@ -153,6 +158,13 @@ class App : Application() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppContextWrapper.wrap(base))
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        ImageProvider.trimMemory(level)
+        AppCacheManager.trimMemory(level)
+        CoverImageView.trimMemory(level)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

@@ -29,7 +29,8 @@ data class HttpLogRecord(
 
     val detail: String
         get() = buildString {
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+            val dateFormat = detailDateFormat.get()
+                ?: SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
             appendLine("HTTP request")
             appendLine("Time: ${dateFormat.format(Date(time))}")
             appendLine("Duration: ${duration}ms")
@@ -58,6 +59,10 @@ data class HttpLogRecord(
 
     companion object {
         private val idPattern = Regex("^\\[HTTP#(\\d+)]")
+        private val detailDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue(): SimpleDateFormat =
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+        }
 
         fun parseId(message: String): Long? {
             return idPattern.find(message)?.groupValues?.getOrNull(1)?.toLongOrNull()

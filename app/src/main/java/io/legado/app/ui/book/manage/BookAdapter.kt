@@ -25,6 +25,10 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     ItemTouchCallback.Callback {
     val groupRequestCode = 12
     private val selectedBookUrls: HashSet<String> = hashSetOf()
+    private val cachedBgColor: Int by lazy { context.backgroundColor }
+    private val groupNameCache: HashMap<Long, String> = hashMapOf()
+    private var cachedGroupListRef: List<BookGroup>? = null
+    private var cachedGroupListSize: Int = -1
     var actionItem: Book? = null
 
     val selection: List<Book>
@@ -48,8 +52,15 @@ class BookAdapter(context: Context, val callBack: CallBack) :
         item: Book,
         payloads: MutableList<Any>
     ) {
+        if (payloads.isNotEmpty() && payloads.all {
+                it == "selected" || (it is Bundle && it.containsKey("selected"))
+            }
+        ) {
+            binding.checkbox.isChecked = selectedBookUrls.contains(item.bookUrl)
+            return
+        }
         binding.apply {
-            root.setBackgroundColor(context.backgroundColor)
+            root.setBackgroundColor(cachedBgColor)
             tvName.text = item.name
             tvAuthor.text = item.author
             tvAuthor.visibility = if (item.author.isEmpty()) View.GONE else View.VISIBLE
@@ -170,11 +181,16 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     }
 
     private fun getGroupName(groupId: Long): String {
-        val groupNames = getGroupList(groupId)
-        if (groupNames.isEmpty()) {
-            return ""
+        val currentGroups = callBack.groupList
+        if (currentGroups !== cachedGroupListRef || currentGroups.size != cachedGroupListSize) {
+            groupNameCache.clear()
+            cachedGroupListRef = currentGroups
+            cachedGroupListSize = currentGroups.size
         }
-        return groupNames.joinToString(",")
+        return groupNameCache.getOrPut(groupId) {
+            val groupNames = getGroupList(groupId)
+            if (groupNames.isEmpty()) "" else groupNames.joinToString(",")
+        }
     }
 
     private var isMoved = false

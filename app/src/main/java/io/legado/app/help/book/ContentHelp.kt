@@ -7,6 +7,22 @@ import kotlin.math.min
 @Suppress("SameParameterValue", "RegExpRedundantEscape")
 object ContentHelp {
 
+    private val quotEntityRegex = "&quot;".toRegex()
+    private val colonQuotRegex = "[:：]['\"‘”“]+".toRegex()
+    private val adjQuotRegex = "[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex()
+    private val newlineIndentRegex = "\n(\\s*)".toRegex()
+    private val fullSpaceOrWhitespaceRegex = "[\u3000\\s]+".toRegex()
+    private val singleFullSpaceOrWhitespaceRegex = "[\u3000\\s]".toRegex()
+    private val adjQuotPlusRegex = "[\"”“]+\\s*[\"”“]+".toRegex()
+    private val quotEndQuotRegex = "[\"”“]+(？。！?!~)[\"”“]+".toRegex()
+    private val quotEndNonQuotRegex = "[\"”“]+(？。！?!~)([^\"”“])".toRegex()
+    private val speechVerbEndRegex = "([问说喊唱叫骂道着答])[\\.。]".toRegex()
+    private val newlineRegex = "\n".toRegex()
+    private val leadingSpaceRegex = "^\\s+".toRegex()
+    private val spaceAdjQuotRegex = "\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex()
+    private val colonSpaceQuotRegex = "[:：][”“\"\\s]+".toRegex()
+    private val dialogColonRegex = "\n[\"“”]([^\n\"“”]+)([,:，：][\"”“])([^\n\"“”]+)".toRegex()
+
     /**
      * 段落重排算法入口。把整篇内容输入，连接错误的分段，再把每个段落调用其他方法重新切分
      *
@@ -18,10 +34,10 @@ object ContentHelp {
         var content1 = content
         val dict = makeDict(content1)
         var p = content1
-            .replace("&quot;".toRegex(), "“")
-            .replace("[:：]['\"‘”“]+".toRegex(), "：“")
-            .replace("[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
-            .split("\n(\\s*)".toRegex()).toTypedArray()
+            .replace(quotEntityRegex, "“")
+            .replace(colonQuotRegex, "：“")
+            .replace(adjQuotRegex, "”\n“")
+            .split(newlineIndentRegex).toTypedArray()
 
         //初始化StringBuilder的长度,在原content的长度基础上做冗余
         var buffer = StringBuilder((content1.length * 1.15).toInt())
@@ -29,7 +45,7 @@ object ContentHelp {
         buffer.append("  ")
         if (chapterName.trim { it <= ' ' } != p[0].trim { it <= ' ' }) {
             // 去除段落内空格。unicode 3000 象形字间隔（中日韩符号和标点），不包含在\s内
-            buffer.append(p[0].replace("[\u3000\\s]+".toRegex(), ""))
+            buffer.append(p[0].replace(fullSpaceOrWhitespaceRegex, ""))
         }
 
         //如果原文存在分段错误，需要把段落重新黏合
@@ -42,21 +58,18 @@ object ContentHelp {
             }
             // 段落开头以外的地方不应该有空格
             // 去除段落内空格。unicode 3000 象形字间隔（中日韩符号和标点），不包含在\s内
-            buffer.append(p[i].replace("[\u3000\\s]".toRegex(), ""))
+            buffer.append(p[i].replace(singleFullSpaceOrWhitespaceRegex, ""))
         }
         //     预分段预处理
         //         ”“处理为”\n“。
         //         ”。“处理为”。\n“。不考虑“？”  “！”的情况。
         // ”。xxx处理为 ”。\n xxx
         p = buffer.toString()
-            .replace("[\"”“]+\\s*[\"”“]+".toRegex(), "”\n“")
-            .replace("[\"”“]+(？。！?!~)[\"”“]+".toRegex(), "”$1\n“")
-            .replace("[\"”“]+(？。！?!~)([^\"”“])".toRegex(), "”$1\n$2")
-            .replace(
-                "([问说喊唱叫骂道着答])[\\.。]".toRegex(),
-                "$1。\n"
-            )
-            .split("\n".toRegex()).toTypedArray()
+            .replace(adjQuotPlusRegex, "”\n“")
+            .replace(quotEndQuotRegex, "”$1\n“")
+            .replace(quotEndNonQuotRegex, "”$1\n$2")
+            .replace(speechVerbEndRegex, "$1。\n")
+            .split(newlineRegex).toTypedArray()
         buffer = StringBuilder((content1.length * 1.15).toInt())
         for (s in p) {
             buffer.append("\n")
@@ -64,11 +77,11 @@ object ContentHelp {
         }
         buffer = reduceLength(buffer)
         content1 = (buffer.toString() //         处理章节头部空格和换行
-            .replaceFirst("^\\s+".toRegex(), "")
-            .replace("\\s*[\"”“]+\\s*[\"”“][\\s\"”“]*".toRegex(), "”\n“")
-            .replace("[:：][”“\"\\s]+".toRegex(), "：“")
-            .replace("\n[\"“”]([^\n\"“”]+)([,:，：][\"”“])([^\n\"“”]+)".toRegex(), "\n$1：“$3")
-            .replace("\n(\\s*)".toRegex(), "\n"))
+            .replaceFirst(leadingSpaceRegex, "")
+            .replace(spaceAdjQuotRegex, "”\n“")
+            .replace(colonSpaceQuotRegex, "：“")
+            .replace(dialogColonRegex, "\n$1：“$3")
+            .replace(newlineIndentRegex, "\n"))
         return content1
     }
 
@@ -82,7 +95,7 @@ object ContentHelp {
      * @return
      */
     private fun reduceLength(str: StringBuilder): StringBuilder {
-        val p = str.toString().split("\n".toRegex()).toTypedArray()
+        val p = str.toString().split(newlineRegex).toTypedArray()
         val l = p.size
         val b = BooleanArray(l)
         for (i in 0 until l) {

@@ -48,7 +48,6 @@ import kotlin.math.roundToInt
 import kotlin.math.ceil
 import android.util.Size
 import androidx.core.text.HtmlCompat
-import io.legado.app.constant.AppPattern.noWordCountRegex
 import io.legado.app.data.appDb
 import io.legado.app.ui.book.read.page.entities.TextLine.Companion.atLeastApi28
 import io.legado.app.ui.book.read.page.entities.column.TextHtmlColumn
@@ -70,6 +69,20 @@ import io.legado.app.ui.book.read.paragraph.ParagraphItems
 import io.legado.app.ui.book.read.page.provider.ChapterProvider.reviewChar
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
+
+internal fun countReadableChars(text: CharSequence): Int {
+    var count = 0
+    for (i in 0 until text.length) {
+        val c = text[i]
+        val isSkipped = c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+            c == '\u000B' || c == '\u000C' ||
+            c in '\u200B'..'\u200F' || c == '\uFEFF'
+        if (!isSkipped) {
+            count++
+        }
+    }
+    return count
+}
 
 class TextChapterLayout(
     scope: CoroutineScope,
@@ -476,7 +489,7 @@ class TextChapterLayout(
                 }
                 matcher.appendTail(sb)
                 text = sb.toString()
-                wordCount += text.replace(noWordCountRegex,"").length
+                wordCount += countReadableChars(text)
                 setTypeText(
                     book,
                     text,
@@ -556,7 +569,7 @@ class TextChapterLayout(
                             else -> {
                                 val textBefore = sb.toString()
                                 if (textBefore.isNotBlank()) {
-                                    wordCount += textBefore.replace(noWordCountRegex, "").length
+                                    wordCount += countReadableChars(textBefore)
                                     setTypeText(
                                         book,
                                         sb.toString(),
@@ -595,7 +608,7 @@ class TextChapterLayout(
                 }
                 text = sb.toString()
                 if (text.isNotBlank()) {
-                    wordCount += text.replace(noWordCountRegex,"").length
+                    wordCount += countReadableChars(text)
                     setTypeText(
                         book,
                         text,

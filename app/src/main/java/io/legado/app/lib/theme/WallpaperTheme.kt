@@ -16,6 +16,8 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.getPrefBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
 object WallpaperTheme {
@@ -98,6 +100,31 @@ object WallpaperTheme {
         if (!registerListener(context)) {
             context.defaultSharedPreferences.edit {
                 putBoolean(PreferKey.wallpaperColorAutoUpdate, false)
+            }
+        }
+    }
+
+    suspend fun syncWithPreferencesAsync(context: Context) {
+        if (!isAvailable()) return
+        if (!context.getPrefBoolean(PreferKey.wallpaperColorFollow)) return
+        if (!context.getPrefBoolean(PreferKey.wallpaperColorAutoUpdate, true)) {
+            withContext(Dispatchers.Main) { unregisterListener(context) }
+            return
+        }
+        val colors = withContext(Dispatchers.IO) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                readWallpaperSeed(context)?.let(::colorsForSeed)
+            } else null
+        }
+        withContext(Dispatchers.Main) {
+            unregisterListener(context)
+            if (colors != null) {
+                applyColors(context, colors, recreate = true)
+            }
+            if (!registerListener(context)) {
+                context.defaultSharedPreferences.edit {
+                    putBoolean(PreferKey.wallpaperColorAutoUpdate, false)
+                }
             }
         }
     }

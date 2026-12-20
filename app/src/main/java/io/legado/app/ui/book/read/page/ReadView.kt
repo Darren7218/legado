@@ -254,8 +254,29 @@ class ReadView(context: Context, attrs: AttributeSet) :
         brRect.set(width * 0.66f, height * 0.66f, width.toFloat() - pageTouchClick, height.toFloat())
     }
 
+    private var cachedGestureInsetBottom: Int = 0
+    private var cachedWindowHeight: Int = 0
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            cachedGestureInsetBottom = insets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.mandatorySystemGestures()
+            ).bottom
+            cachedWindowHeight = activity?.windowManager?.currentWindowMetrics?.bounds?.height() ?: height
+        }
+        return super.onApplyWindowInsets(insets)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            cachedWindowHeight = activity?.windowManager?.currentWindowMetrics?.bounds?.height() ?: h
+            rootWindowInsets?.let { insets ->
+                cachedGestureInsetBottom = insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.mandatorySystemGestures()
+                ).bottom
+            }
+        }
         setRect9x()
         prevPage.x = -w.toFloat()
         pageDelegate?.setViewSize(w, h)
@@ -313,18 +334,14 @@ class ReadView(context: Context, attrs: AttributeSet) :
             return true
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val insets = this.rootWindowInsets?.getInsetsIgnoringVisibility(
-                WindowInsets.Type.mandatorySystemGestures()
-            )
-            val height = activity?.windowManager?.currentWindowMetrics?.bounds?.height()
-            if (insets != null && height != null) {
-                if (event.y > height.minus(insets.bottom)
-                    && event.action != MotionEvent.ACTION_UP
-                    && event.action != MotionEvent.ACTION_CANCEL
-                ) {
-                    return true
-                }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && cachedGestureInsetBottom > 0) {
+            val windowHeight = if (cachedWindowHeight > 0) cachedWindowHeight else height
+            if (windowHeight > 0 &&
+                event.y > windowHeight - cachedGestureInsetBottom &&
+                event.action != MotionEvent.ACTION_UP &&
+                event.action != MotionEvent.ACTION_CANCEL
+            ) {
+                return true
             }
         }
 

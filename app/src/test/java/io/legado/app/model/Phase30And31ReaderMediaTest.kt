@@ -193,7 +193,7 @@ class Phase30And31ReaderMediaTest {
         assertTrue(simDelegate.contains("canvas.setBitmap(null)"))
 
         assertTrue(readView.contains("trRect.set(width * 0.66f"))
-        assertTrue(readView.contains("this.rootWindowInsets?.getInsetsIgnoringVisibility("))
+        assertTrue(readView.contains("getInsetsIgnoringVisibility("))
         assertTrue(readView.contains("autoPager.onDestroy()"))
         assertTrue(autoPager.contains("fun onDestroy()"))
 

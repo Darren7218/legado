@@ -66,8 +66,14 @@ object AppLog {
         mLogs.clear()
     }
 
+    private val exportDateFormat = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat =
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+    }
+
     fun exportText(entries: List<Triple<Long, String, Throwable?>>): String {
-        val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
+        val dateFormat = exportDateFormat.get()
+            ?: SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
         return buildString {
             entries.asReversed().forEach { (time, message, throwable) ->
                 append(dateFormat.format(Date(time)))

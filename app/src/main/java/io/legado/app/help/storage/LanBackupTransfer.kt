@@ -445,8 +445,16 @@ private fun String.hexToBytes(expectedLength: Int): ByteArray {
     }
 }
 
-private fun ByteArray.toHex(): String = joinToString("") { byte ->
-    "%02x".format(byte.toInt() and 0xff)
+private val HEX_CHARS = "0123456789abcdef".toCharArray()
+
+private fun ByteArray.toHex(): String {
+    val chars = CharArray(size * 2)
+    for (i in indices) {
+        val v = this[i].toInt() and 0xff
+        chars[i * 2] = HEX_CHARS[v ushr 4]
+        chars[i * 2 + 1] = HEX_CHARS[v and 0x0f]
+    }
+    return String(chars)
 }
 
 private fun sha256(file: File): ByteArray {

@@ -348,7 +348,16 @@ object QRCodeUtils {
             newOpts.inJustDecodeBounds = false
             return BitmapFactory.decodeFile(path, newOpts)
         }
-        return BitmapFactory.decodeFile(path)
+        val fallbackOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, fallbackOpts)
+        fallbackOpts.inSampleSize = calculatePowerOfTwoSampleSize(
+            fallbackOpts.outWidth,
+            fallbackOpts.outHeight,
+            reqWidth.coerceAtLeast(1080),
+            reqHeight.coerceAtLeast(1080),
+        )
+        fallbackOpts.inJustDecodeBounds = false
+        return BitmapFactory.decodeFile(path, fallbackOpts)
     }
 
 

@@ -30,13 +30,32 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.min
 
+internal fun computeProportionalCacheBudget(
+    maxMemoryBytes: Long,
+    configuredBytes: Int,
+    divisor: Int,
+    minBytes: Int,
+    hardCapBytes: Int,
+): Int {
+    val heapShare = (maxMemoryBytes / divisor.coerceAtLeast(1)).coerceAtLeast(minBytes.toLong())
+        .coerceAtMost(hardCapBytes.toLong()).toInt()
+    val configured = configuredBytes.coerceAtLeast(minBytes).coerceAtMost(hardCapBytes)
+    return min(configured, heapShare)
+}
+
 object ImageProvider {
 
     private val localImageLocks = Array(64) { Mutex() }
+    private val localDecodeLocks = Array(64) { Any() }
 
     private fun localImageLockFor(path: String): Mutex {
         val index = (path.hashCode() and Int.MAX_VALUE) % localImageLocks.size
         return localImageLocks[index]
+    }
+
+    private fun localDecodeLockFor(path: String): Any {
+        val index = (path.hashCode() and Int.MAX_VALUE) % localDecodeLocks.size
+        return localDecodeLocks[index]
     }
 
     private val errorBitmap: Bitmap by lazy {
@@ -48,12 +67,20 @@ object ImageProvider {
      * filePath bitmap
      */
     private const val M = 1024 * 1024
+    private const val MIN_CACHE_BYTES = 8 * M
+    private const val MAX_CACHE_BYTES = 128 * M
     val cacheSize: Int
         get() {
             if (AppConfig.bitmapCacheSize !in 1..1024) {
                 AppConfig.bitmapCacheSize = 50
             }
-            return AppConfig.bitmapCacheSize * M
+            return computeProportionalCacheBudget(
+                maxMemoryBytes = Runtime.getRuntime().maxMemory(),
+                configuredBytes = AppConfig.bitmapCacheSize * M,
+                divisor = 6,
+                minBytes = MIN_CACHE_BYTES,
+                hardCapBytes = MAX_CACHE_BYTES,
+            )
         }
 
     val bitmapLruCache = BitmapLruCache()
@@ -62,7 +89,7 @@ object ImageProvider {
 
         private var removeCount = 0
 
-        val count get() = putCount() + createCount() - evictionCount() - removeCount
+        val count get() = (putCount() + createCount() - evictionCount() - removeCount).coerceAtLeast(0)
 
         override fun sizeOf(key: String, value: Bitmap): Int {
             return value.byteCount
@@ -74,7 +101,7 @@ object ImageProvider {
             oldValue: Bitmap,
             newValue: Bitmap?
         ) {
-            if (!evicted) {
+            if (!evicted && newValue == null) {
                 synchronized(this) {
                     removeCount++
                 }
@@ -83,6 +110,14 @@ object ImageProvider {
             // ParagraphReadView / RenderNode may still hold a reference across frames.
         }
 
+    }
+
+    fun trimMemory(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            bitmapLruCache.evictAll()
+        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            bitmapLruCache.trimToSize(bitmapLruCache.size() / 2)
+        }
     }
 
     fun put(key: String, bitmap: Bitmap) {
@@ -98,21 +133,23 @@ object ImageProvider {
         return bitmapLruCache.remove(key)
     }
 
-    @Synchronized
     fun clearImage(book: Book, src: String) {
         val path = BookHelp.getImage(book, src).absolutePath
-        BookHelp.delImage(book, src)
-        bitmapLruCache.remove(path)
-        BitmapUtils.removeImageSizeCache(path)
+        synchronized(localDecodeLockFor(path)) {
+            BookHelp.delImage(book, src)
+            bitmapLruCache.remove(path)
+            BitmapUtils.removeImageSizeCache(path)
+        }
     }
 
-    @Synchronized
     internal fun replaceResources(book: Book, images: Collection<String>, replace: () -> Unit) {
         replace()
         images.forEach { src ->
             val path = BookHelp.getImage(book, src).absolutePath
-            bitmapLruCache.remove(path)
-            BitmapUtils.removeImageSizeCache(path)
+            synchronized(localDecodeLockFor(path)) {
+                bitmapLruCache.remove(path)
+                BitmapUtils.removeImageSizeCache(path)
+            }
         }
     }
 
@@ -129,10 +166,17 @@ object ImageProvider {
         val lruMaxSize = bitmapLruCache.maxSize()
         val lruSize = bitmapLruCache.size()
         val byteCount = bitmap.byteCount
+        val hardBudget = computeProportionalCacheBudget(
+            maxMemoryBytes = Runtime.getRuntime().maxMemory(),
+            configuredBytes = MAX_CACHE_BYTES,
+            divisor = 6,
+            minBytes = MIN_CACHE_BYTES,
+            hardCapBytes = MAX_CACHE_BYTES,
+        )
         val size = if (byteCount > lruMaxSize) {
-            min(256 * M, (byteCount * 1.3).toInt())
+            min(hardBudget, (byteCount * 1.3).toInt())
         } else if (lruSize + byteCount > lruMaxSize && bitmapLruCache.count < 5) {
-            min(256 * M, (lruSize + byteCount * 1.3).toInt())
+            min(hardBudget, (lruSize + byteCount * 1.3).toInt())
         } else {
             lruMaxSize
         }
@@ -225,8 +269,6 @@ object ImageProvider {
     /**
      *获取bitmap 使用LruCache缓存
      */
-    // ponytail: serialize local bitmap decode with invalidation; use per-path locks if contention matters.
-    @Synchronized
     fun getImage(
         book: Book,
         src: String,
@@ -239,21 +281,24 @@ object ImageProvider {
             appCtx.toastOnUi(R.string.error_image_url_empty)
         }
         val vFile = BookHelp.getImage(book, src)
-        if (!vFile.exists()) return errorBitmap
-        //epub文件提供图片链接是相对链接，同时阅读多个epub文件，缓存命中错误
-        //bitmapLruCache的key同一改成缓存文件的路径
-        val cacheBitmap = getNotRecycled(vFile.absolutePath)
-        if (cacheBitmap != null) return cacheBitmap
-        return kotlin.runCatching {
-            val bitmap = BitmapUtils.decodeBitmap(vFile.absolutePath, width, height)
-                ?: SvgUtils.createBitmap(vFile.absolutePath, width, height)
-                ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
-            put(vFile.absolutePath, bitmap)
-            bitmap
-        }.onFailure {
-            //错误图片占位,防止重复获取
-            put(vFile.absolutePath, errorBitmap)
-        }.getOrDefault(errorBitmap)
+        val path = vFile.absolutePath
+        synchronized(localDecodeLockFor(path)) {
+            if (!vFile.exists()) return errorBitmap
+            //epub文件提供图片链接是相对链接，同时阅读多个epub文件，缓存命中错误
+            //bitmapLruCache的key同一改成缓存文件的路径
+            val cacheBitmap = getNotRecycled(path)
+            if (cacheBitmap != null) return cacheBitmap
+            return kotlin.runCatching {
+                val bitmap = BitmapUtils.decodeBitmap(path, width, height)
+                    ?: SvgUtils.createBitmap(path, width, height)
+                    ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
+                put(path, bitmap)
+                bitmap
+            }.onFailure {
+                //错误图片占位,防止重复获取
+                put(path, errorBitmap)
+            }.getOrDefault(errorBitmap)
+        }
     }
 
     fun clear() {

@@ -161,14 +161,17 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             drawPage(canvas)
             canvas.restoreToCount(saved)
             if (isMainView && zoom.scale > 1f) {
-                val pages = mutableListOf(textPage to relativeOffset(0))
-                if (callBack.isScroll && pageFactory.hasNext()) {
-                    pages.add(relativePage(1) to relativeOffset(1))
-                    if (pageFactory.hasNextPlus()) pages.add(relativePage(2) to relativeOffset(2))
-                }
                 if (!zoom.isInteracting) {
+                    pdfZoomPagesScratch.clear()
+                    pdfZoomPagesScratch.add(textPage to relativeOffset(0))
+                    if (callBack.isScroll && pageFactory.hasNext()) {
+                        pdfZoomPagesScratch.add(relativePage(1) to relativeOffset(1))
+                        if (pageFactory.hasNextPlus()) {
+                            pdfZoomPagesScratch.add(relativePage(2) to relativeOffset(2))
+                        }
+                    }
                     val renderer = obtainPdfRenderer()
-                    ReadBook.book?.let { renderer.draw(canvas, it, zoom, pages) }
+                    ReadBook.book?.let { renderer.draw(canvas, it, zoom, pdfZoomPagesScratch) }
                 }
             } else if (pdfRenderer != null) {
                 closePdfRenderer()
@@ -178,6 +181,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             drawPage(canvas)
         }
     }
+
+    private val pdfZoomPagesScratch = ArrayList<Pair<TextPage, Float>>(3)
 
     /**
      * 绘制页面

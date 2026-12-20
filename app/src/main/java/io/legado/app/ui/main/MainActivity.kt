@@ -73,7 +73,9 @@ import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import splitties.views.bottomPadding
@@ -256,7 +258,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
     private fun initView() = binding.run {
         viewPagerMain.setEdgeEffectColor(primaryColor)
-        viewPagerMain.offscreenPageLimit = 3
+        viewPagerMain.offscreenPageLimit = 1
         viewPagerMain.adapter = adapter
         viewPagerMain.registerOnPageChangeCallback(PageChangeCallback())
         bottomNavigationView.setOnNavigationItemSelectedListener(this@MainActivity)
@@ -605,17 +607,26 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     }
 
     private fun upBottomBarSkin() {
-        val skin = BottomBarSkinManager.active
-        if (skin.isEmpty() || !BottomBarSkinManager.hasSkin(skin)) {
-            binding.bottomNavigationView.applySkin(null, 0)
-            return
-        }
         val sizePx = 30.dpToPx()
-        val map = HashMap<Int, StateListDrawable>()
-        menuIdToSlot.forEach { (id, slot) ->
-            BottomBarSkinManager.getStateDrawable(skin, slot, sizePx)?.let { map[id] = it }
+        lifecycleScope.launch {
+            val result = withContext(IO) {
+                val skin = BottomBarSkinManager.active
+                if (skin.isEmpty() || !BottomBarSkinManager.hasSkin(skin)) {
+                    null
+                } else {
+                    HashMap<Int, StateListDrawable>().apply {
+                        menuIdToSlot.forEach { (id, slot) ->
+                            BottomBarSkinManager.getStateDrawable(skin, slot, sizePx)?.let { put(id, it) }
+                        }
+                    }
+                }
+            }
+            if (result == null) {
+                binding.bottomNavigationView.applySkin(null, 0)
+            } else {
+                binding.bottomNavigationView.applySkin(result, sizePx)
+            }
         }
-        binding.bottomNavigationView.applySkin(map, sizePx)
     }
 
     private fun upHomePage() {

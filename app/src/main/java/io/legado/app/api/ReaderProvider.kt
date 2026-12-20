@@ -52,9 +52,6 @@ class ReaderProvider : ContentProvider() {
     }
 
     override fun onCreate(): Boolean {
-        context?.let { context ->
-            ShortCuts.buildShortCuts(context)
-        }
         return false
     }
 

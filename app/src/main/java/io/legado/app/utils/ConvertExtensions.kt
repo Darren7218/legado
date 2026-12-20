@@ -14,6 +14,26 @@ import java.text.DecimalFormat
 import kotlin.math.log10
 import kotlin.math.pow
 
+internal fun calculatePowerOfTwoSampleSize(
+    outWidth: Int,
+    outHeight: Int,
+    reqWidth: Int,
+    reqHeight: Int,
+): Int {
+    var inSampleSize = 1
+    if (outWidth <= 0 || outHeight <= 0 || reqWidth <= 0 || reqHeight <= 0) {
+        return inSampleSize
+    }
+    if (outHeight > reqHeight || outWidth > reqWidth) {
+        val halfHeight = outHeight / 2
+        val halfWidth = outWidth / 2
+        while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
+            inSampleSize *= 2
+        }
+    }
+    return inSampleSize
+}
+
 /**
  * 数据类型转换、单位转换
  *
@@ -25,6 +45,9 @@ object ConvertUtils {
     const val GB: Long = 1073741824
     const val MB: Long = 1048576
     const val KB: Long = 1024
+    private val fileSizeFormatter = object : ThreadLocal<DecimalFormat>() {
+        override fun initialValue(): DecimalFormat = DecimalFormat("#,##0.##")
+    }
 
     fun toInt(obj: Any): Int {
         return kotlin.runCatching {
@@ -59,21 +82,25 @@ object ConvertUtils {
 
     @JvmOverloads
     fun toBitmap(bytes: ByteArray, width: Int = -1, height: Int = -1): Bitmap? {
-        var bitmap: Bitmap? = null
-        if (bytes.isNotEmpty()) {
-            kotlin.runCatching {
-                val options = BitmapFactory.Options()
-                // 设置让解码器以最佳方式解码
-                options.inPreferredConfig = null
-                if (width > 0 && height > 0) {
-                    options.outWidth = width
-                    options.outHeight = height
-                }
-                bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                bitmap!!.density = 96// 96 dpi
+        if (bytes.isEmpty()) return null
+        return kotlin.runCatching {
+            val options = BitmapFactory.Options()
+            if (width > 0 && height > 0) {
+                options.inJustDecodeBounds = true
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                options.inSampleSize = calculatePowerOfTwoSampleSize(
+                    options.outWidth,
+                    options.outHeight,
+                    width,
+                    height,
+                )
+                options.inJustDecodeBounds = false
             }
-        }
-        return bitmap
+            options.inPreferredConfig = null
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.apply {
+                density = 96 // 96 dpi
+            }
+        }.getOrNull()
     }
 
     private fun toDrawable(bitmap: Bitmap?): Drawable? {
@@ -90,7 +117,8 @@ object ConvertUtils {
         //计算单位的，原理是利用lg,公式是 lg(1024^n) = nlg(1024)，最后 nlg(1024)/lg(1024) = n。
         val digitGroups = (log10(length.toDouble()) / log10(1024.0)).toInt()
         //计算原理是，size/单位值。单位值指的是:比如说b = 1024,KB = 1024^2
-        return DecimalFormat("#,##0.##").format(length / 1024.0.pow(digitGroups.toDouble())) + " " + units[digitGroups]
+        return (fileSizeFormatter.get() ?: DecimalFormat("#,##0.##"))
+            .format(length / 1024.0.pow(digitGroups.toDouble())) + " " + units[digitGroups]
     }
 
     @JvmOverloads

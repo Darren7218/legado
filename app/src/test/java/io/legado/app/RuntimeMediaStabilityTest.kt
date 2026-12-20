@@ -75,7 +75,7 @@ class RuntimeMediaStabilityTest {
         val load = source.substringAfter("path: String? = null,")
             .substringBefore("override fun onDetachedFromWindow")
         val emptyPath = load.substringAfter("if (currentPath == null) {")
-            .substringBefore("if (BookCover.drawBookName")
+            .substringBefore("var options = RequestOptions()")
 
         assertTrue(load.contains("currentJob?.cancel()"))
         assertTrue(load.contains("triggerChannel.tryReceive()"))
@@ -103,7 +103,8 @@ class RuntimeMediaStabilityTest {
         val localCache = source.substringAfter("private fun getNameBitmap")
             .substringBefore("private fun drawNameAuthor")
 
-        assertTrue(cache.contains("LruCache<String, Bitmap>(33)"))
+        assertTrue(cache.contains("LruCache<String, Bitmap>(coverCacheBudgetBytes)"))
+        assertTrue(cache.contains("value.allocationByteCount"))
         assertTrue(source.contains("private var currentNameBitmap: Pair<String, Bitmap>? = null"))
         assertTrue(localCache.contains("currentBitmap?.first == cacheKey"))
         assertTrue(localCache.contains("currentNameBitmap = cacheKey to it"))

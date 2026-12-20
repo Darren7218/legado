@@ -12,21 +12,39 @@ import io.legado.app.utils.memorySize
 private val queryTTFMap = LruCache<String, QueryTTF>(4)
 
 /**
- * 最多只缓存50M的数据,防止OOM
+ * 最多只缓存不超过堆内存1/10（且不超过50M）的数据,防止OOM
  */
-private val memoryLruCache = object : LruCache<String, Any>(1024 * 1024 * 50) {
+private val memoryCacheBudgetBytes: Int = io.legado.app.model.computeProportionalCacheBudget(
+    maxMemoryBytes = Runtime.getRuntime().maxMemory(),
+    configuredBytes = 1024 * 1024 * 50,
+    divisor = 10,
+    minBytes = 1024 * 1024 * 4,
+    hardCapBytes = 1024 * 1024 * 50,
+)
+
+private val memoryLruCache = object : LruCache<String, Any>(memoryCacheBudgetBytes) {
 
     override fun sizeOf(key: String, value: Any): Int = when (value) {
         is String -> value.memorySize()
         is ByteArray -> value.size + 24
         is Collection<*> -> (value.size * 32 + 32).coerceAtLeast(32)
+        is Map<*, *> -> (value.size * 48 + 32).coerceAtLeast(32)
         is Int, is Long, is Float, is Double, is Boolean -> 16
-        else -> value.toString().memorySize()
+        else -> 64
     }
 
 }
 
 object AppCacheManager {
+
+    fun trimMemory(level: Int) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            memoryLruCache.evictAll()
+            queryTTFMap.evictAll()
+        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            memoryLruCache.trimToSize(memoryLruCache.size() / 2)
+        }
+    }
 
     fun put(key: String, queryTTF: QueryTTF) {
         queryTTFMap.put(key, queryTTF)

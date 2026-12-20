@@ -89,39 +89,27 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
         binding.ivBook.visible(showIcon)
         binding.tvGzh.visible(showText)
         if (getPrefBoolean(PreferKey.customWelcome)) {
-            kotlin.runCatching {
-                when (ThemeConfig.getTheme()) {
-                    Theme.Dark -> {
-                        getPrefString(PreferKey.welcomeImageDark)?.let { path ->
+            val isDark = ThemeConfig.getTheme() == Theme.Dark
+            val prefKey = if (isDark) PreferKey.welcomeImageDark else PreferKey.welcomeImage
+            val path = getPrefString(prefKey)
+            if (path != null) {
+                val size = windowManager.windowSize
+                lifecycleScope.launch {
+                    val drawable = withContext(IO) {
+                        kotlin.runCatching {
                             if (path.endsWith(".9.png")) {
-                                BitmapUtils.decodeNinePatchDrawable(path)?.let {
-                                    window.decorView.background = it
-                                }
+                                BitmapUtils.decodeNinePatchDrawable(path)
                             } else {
-                                val size = windowManager.windowSize
-                                BitmapUtils.decodeBitmap(path, size.widthPixels, size.heightPixels)?.let {
-                                    window.decorView.background = it.toDrawable(resources)
-                                }
+                                BitmapUtils.decodeBitmap(path, size.widthPixels, size.heightPixels)
+                                    ?.toDrawable(resources)
                             }
-                        }
-                        return
+                        }.getOrNull()
                     }
-                    else -> {
-                        getPrefString(PreferKey.welcomeImage)?.let { path ->
-                            if (path.endsWith(".9.png")) {
-                                BitmapUtils.decodeNinePatchDrawable(path)?.let {
-                                    window.decorView.background = it
-                                }
-                            } else {
-                                val size = windowManager.windowSize
-                                BitmapUtils.decodeBitmap(path, size.widthPixels, size.heightPixels)?.let {
-                                    window.decorView.background = it.toDrawable(resources)
-                                }
-                            }
-                        }
-                        return
+                    if (!isFinishing && !isDestroyed && drawable != null) {
+                        window.decorView.background = drawable
                     }
                 }
+                return
             }
         }
         super.upBackgroundImage()
