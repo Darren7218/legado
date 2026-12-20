@@ -74,14 +74,14 @@ class ImportTxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
             adapter.notifyDataSetChanged()
             upSelectText()
         }
-        viewModel.errorLiveData.observe(this) {
+        viewModel.errorLiveData.observe(viewLifecycleOwner) {
             binding.rotateLoading.gone()
             binding.tvMsg.apply {
                 text = it
                 visible()
             }
         }
-        viewModel.successLiveData.observe(this) {
+        viewModel.successLiveData.observe(viewLifecycleOwner) {
             binding.rotateLoading.gone()
             if (it > 0) {
                 adapter.setItems(viewModel.allSources)

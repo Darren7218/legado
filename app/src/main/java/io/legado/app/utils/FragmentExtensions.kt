@@ -25,12 +25,16 @@ import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.widget.dialog.TextDialog
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 inline fun <reified T : DialogFragment> Fragment.showDialogFragment(
     arguments: Bundle.() -> Unit = {}
 ) {
-    @Suppress("DEPRECATION")
-    val dialog = T::class.java.newInstance()
+    if (!isAdded || childFragmentManager.isStateSaved) return
+    val dialog = T::class.java.getDeclaredConstructor().newInstance()
     val bundle = Bundle()
     bundle.apply(arguments)
     dialog.arguments = bundle
@@ -38,6 +42,7 @@ inline fun <reified T : DialogFragment> Fragment.showDialogFragment(
 }
 
 fun Fragment.showDialogFragment(dialogFragment: DialogFragment) {
+    if (!isAdded || childFragmentManager.isStateSaved) return
     dialogFragment.show(childFragmentManager, dialogFragment::class.simpleName)
 }
 
@@ -109,10 +114,16 @@ fun Fragment.startActivityForBook(
 }
 
 fun Fragment.showHelp(fileName: String) {
-    val mdText = String(requireContext().assets.open("web/help/md/${fileName}.md").readBytes())
-    showDialogFragment(
-        TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD, showToc = true)
-    )
+    val appContext = context?.applicationContext ?: return
+    lifecycleScope.launch {
+        val mdText = withContext(Dispatchers.IO) {
+            appContext.assets.open("web/help/md/${fileName}.md").use { String(it.readBytes()) }
+        }
+        if (!isAdded) return@launch
+        showDialogFragment(
+            TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD, showToc = true)
+        )
+    }
 }
 
 val Fragment.isCreated

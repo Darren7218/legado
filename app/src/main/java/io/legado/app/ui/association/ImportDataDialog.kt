@@ -42,13 +42,13 @@ class ImportDataDialog() : DialogFragment() {
                 requireArguments().getString("source")!!,
             )
         }
-        viewModel.importingData.observe(this) { importing ->
+        viewModel.importingData.observe(viewLifecycleOwner) { importing ->
             isCancelable = !importing
             alert.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = !importing
             alert.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = !importing
             if (importing) alert.setMessage(getString(R.string.importing))
         }
-        viewModel.importedData.observe(this) { imported ->
+        viewModel.importedData.observe(viewLifecycleOwner) { imported ->
             if (imported) dismissAllowingStateLoss()
         }
     }

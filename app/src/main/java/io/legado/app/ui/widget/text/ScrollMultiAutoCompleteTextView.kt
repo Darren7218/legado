@@ -40,6 +40,7 @@ open class ScrollMultiAutoCompleteTextView @JvmOverloads constructor(
     private val mViewFling: ViewFling by lazy { ViewFling() }
     private var velocityTracker: VelocityTracker? = null
 
+    @SuppressLint("Recycle") // Recycled in resetTouch() (ACTION_UP/CANCEL) and onDetachedFromWindow()
     private fun obtainVelocityTracker(): VelocityTracker =
         velocityTracker ?: VelocityTracker.obtain().also { velocityTracker = it }
     private var mScrollState = scrollStateIdle
@@ -205,7 +206,8 @@ open class ScrollMultiAutoCompleteTextView @JvmOverloads constructor(
     }
 
     private fun resetTouch() {
-        velocityTracker?.clear()
+        velocityTracker?.recycle()
+        velocityTracker = null
     }
 
     override fun onDetachedFromWindow() {

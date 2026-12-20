@@ -27,13 +27,10 @@ internal class CodeTextActions(private val editor: CodeEditor) : ActionMode.Call
     private var actionMode: ActionMode? = null
     private var nativeRequested = false
     private var selectingAll = false
-    private val toolbarSpace = platformDimension("floating_toolbar_height", 48) +
-        2 * platformDimension("floating_toolbar_vertical_margin", 8)
+    private val toolbarSpace = platformDimension(48) + 2 * platformDimension(8)
 
-    private fun platformDimension(name: String, fallbackDp: Int): Int {
-        val id = editor.resources.getIdentifier(name, "dimen", "android")
-        return if (id != 0) editor.resources.getDimensionPixelSize(id)
-        else (fallbackDp * editor.resources.displayMetrics.density).toInt()
+    private fun platformDimension(fallbackDp: Int): Int {
+        return (fallbackDp * editor.resources.displayMetrics.density).toInt()
     }
 
     init {

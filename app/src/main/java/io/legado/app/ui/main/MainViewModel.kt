@@ -32,8 +32,8 @@ import io.legado.app.utils.onEachParallel
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import kotlin.collections.forEach
 import kotlin.math.min
 import io.legado.app.model.RuleUpdate
@@ -55,8 +54,8 @@ import io.legado.app.model.SourceCallBack
 
 class MainViewModel(application: Application) : BaseViewModel(application) {
     private var threadCount = AppConfig.threadCount
-    private var poolSize = min(threadCount, AppConst.MAX_THREAD)
-    private var upTocPool = Executors.newFixedThreadPool(poolSize).asCoroutineDispatcher()
+    private var poolSize = min(threadCount, AppConst.MAX_THREAD).coerceAtLeast(1)
+    private var upTocPool = IO.limitedParallelism(poolSize)
     private val tocUpdateRequests = TocUpdateRequests()
     private val eventListenerSource = ConcurrentHashMap<BookSource, Boolean>()
     val onUpBooksLiveData = MutableLiveData<Int>()
@@ -80,7 +79,6 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         tocUpdateRequests.cancelAll()
         finishShelfRefreshCallbacks()
         super.onCleared()
-        upTocPool.close()
     }
 
     @Synchronized
@@ -89,13 +87,12 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         if (upTocJob?.isActive == true || cacheBookJob?.isActive == true) {
             return
         }
-        val newPoolSize = min(threadCount, AppConst.MAX_THREAD)
+        val newPoolSize = min(threadCount, AppConst.MAX_THREAD).coerceAtLeast(1)
         if (poolSize == newPoolSize) {
             return
         }
         poolSize = newPoolSize
-        upTocPool.close()
-        upTocPool = Executors.newFixedThreadPool(poolSize).asCoroutineDispatcher()
+        upTocPool = IO.limitedParallelism(poolSize)
     }
 
     fun isUpdate(bookUrl: String): Boolean {

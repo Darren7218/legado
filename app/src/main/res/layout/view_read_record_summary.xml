@@ -66,6 +66,7 @@
                 android:layout_height="64dp"
                 android:layout_marginStart="4dp"
                 android:layout_marginTop="30dp"
+                android:importantForAccessibility="no"
                 android:rotation="-10"
                 android:scaleType="centerCrop" />
 
@@ -75,6 +76,7 @@
                 android:layout_height="72dp"
                 android:layout_marginStart="28dp"
                 android:layout_marginTop="20dp"
+                android:importantForAccessibility="no"
                 android:rotation="-3"
                 android:scaleType="centerCrop" />
 
@@ -84,6 +86,7 @@
                 android:layout_height="80dp"
                 android:layout_marginStart="46dp"
                 android:layout_marginTop="8dp"
+                android:importantForAccessibility="no"
                 android:rotation="8"
                 android:scaleType="centerCrop" />
         </FrameLayout>

@@ -705,9 +705,14 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             FileInputStream(image).use { input ->
                 if (uri.isContentScheme()) {
                     DocumentFile.fromTreeUri(context, uri)?.let { doc ->
-                        val imageDoc = DocumentUtils.createFileIfNotExist(doc, image.name)!!
-                        context.contentResolver.openOutputStream(imageDoc.uri)!!.use { output ->
+                        val imageDoc = DocumentUtils.createFileIfNotExist(doc, image.name)
+                            ?: return@let
+                        val output = context.contentResolver.openOutputStream(imageDoc.uri)
+                            ?: return@let
+                        try {
                             input.copyTo(output)
+                        } finally {
+                            output.close()
                         }
                     }
                 } else {

@@ -62,10 +62,12 @@ class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultC
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         val fTag = "qrCodeFragment"
-        val qrCodeFragment = QrCodeFragment()
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fl_content, qrCodeFragment, fTag)
-            .commit()
+        if (supportFragmentManager.findFragmentByTag(fTag) == null) {
+            val qrCodeFragment = QrCodeFragment()
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.fl_content, qrCodeFragment, fTag)
+                .commit()
+        }
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

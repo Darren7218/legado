@@ -41,12 +41,8 @@ class IconListPreference(context: Context, attrs: AttributeSet) : ListPreference
         }
 
         for (iconName in iconNames) {
-            val resId = context.resources
-                .getIdentifier(iconName.toString(), "mipmap", context.packageName)
-            var d: Drawable? = null
-            kotlin.runCatching {
-                d = context.getCompatDrawable(resId)
-            }
+            val resId = resolveLauncherMipmapRes(iconName.toString())
+            val d = if (resId != 0) runCatching { context.getCompatDrawable(resId) }.getOrNull() else null
             mEntryDrawables.add(d)
         }
     }
@@ -170,22 +166,17 @@ class IconListPreference(context: Context, attrs: AttributeSet) : ListPreference
                         label.text = it[index]
                     }
                     dialogIconNames?.let {
-                        val resId = context.resources
-                            .getIdentifier(it[index].toString(), "mipmap", context.packageName)
-                        val d = try {
-                            context.getCompatDrawable(resId)
-                        } catch (e: Exception) {
+                        val resId = resolveLauncherMipmapRes(it[index].toString())
+                        val d = if (resId != 0) {
+                            runCatching { context.getCompatDrawable(resId) }.getOrNull()
+                        } else {
                             null
                         }
-                        d?.let {
-                            icon.setImageDrawable(d)
+                        d?.let { drawable ->
+                            icon.setImageDrawable(drawable)
                         }
                     }
                     label.isChecked = item.toString() == dialogValue
-                    root.setOnClickListener {
-                        onChanged?.invoke(item.toString())
-                        this@IconDialog.dismissAllowingStateLoss()
-                    }
                 }
             }
 
@@ -196,6 +187,7 @@ class IconListPreference(context: Context, attrs: AttributeSet) : ListPreference
                 holder.itemView.setOnClickListener {
                     getItem(holder.layoutPosition)?.let {
                         onChanged?.invoke(it.toString())
+                        this@IconDialog.dismissAllowingStateLoss()
                     }
                 }
             }
@@ -212,4 +204,15 @@ class IconListPreference(context: Context, attrs: AttributeSet) : ListPreference
             }
         }
     }
+}
+
+internal fun resolveLauncherMipmapRes(name: String): Int = when (name) {
+    "ic_launcher" -> R.mipmap.ic_launcher
+    "launcher1" -> R.mipmap.launcher1
+    "launcher2" -> R.mipmap.launcher2
+    "launcher3" -> R.mipmap.launcher3
+    "launcher4" -> R.mipmap.launcher4
+    "launcher5" -> R.mipmap.launcher5
+    "launcher6" -> R.mipmap.launcher6
+    else -> 0
 }

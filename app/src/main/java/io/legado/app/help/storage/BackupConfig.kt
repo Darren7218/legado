@@ -1,5 +1,6 @@
 package io.legado.app.help.storage
 
+import android.content.Context
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.FileUtils
@@ -13,7 +14,9 @@ import splitties.init.appCtx
 @Suppress("ConstPropertyName")
 object BackupConfig {
 
-    private val ignoreConfigPath = FileUtils.getPath(appCtx.filesDir, "restoreIgnore.json")
+    private val ignoreConfigPath: String by lazy {
+        FileUtils.getPath(appCtx.filesDir, "restoreIgnore.json")
+    }
     val ignoreConfig: HashMap<String, Boolean> by lazy {
         val file = FileUtils.createFileIfNotExist(ignoreConfigPath)
         val json = file.readText()
@@ -57,20 +60,23 @@ object BackupConfig {
         runtimeSourceCacheContentKey,
     )
 
-    val contentTitles = arrayOf(
-        appCtx.getString(R.string.backup_content_bookshelf),
-        appCtx.getString(R.string.backup_content_annotations),
-        appCtx.getString(R.string.backup_content_sources),
-        appCtx.getString(R.string.backup_content_rules),
-        appCtx.getString(R.string.backup_content_history),
-        appCtx.getString(R.string.backup_content_read_record_covers),
-        appCtx.getString(R.string.backup_content_settings),
-        appCtx.getString(R.string.backup_content_persisted_covers),
-        appCtx.getString(R.string.backup_content_other_covers),
-        appCtx.getString(R.string.backup_content_backgrounds),
-        appCtx.getString(R.string.backup_content_cookies),
-        appCtx.getString(R.string.backup_content_source_variables),
+    val contentTitleResIds = intArrayOf(
+        R.string.backup_content_bookshelf,
+        R.string.backup_content_annotations,
+        R.string.backup_content_sources,
+        R.string.backup_content_rules,
+        R.string.backup_content_history,
+        R.string.backup_content_read_record_covers,
+        R.string.backup_content_settings,
+        R.string.backup_content_persisted_covers,
+        R.string.backup_content_other_covers,
+        R.string.backup_content_backgrounds,
+        R.string.backup_content_cookies,
+        R.string.backup_content_source_variables,
     )
+
+    fun contentTitles(context: Context): Array<String> =
+        Array(contentTitleResIds.size) { context.getString(contentTitleResIds[it]) }
 
     //配置忽略key
     val ignoreKeys = arrayOf(
@@ -87,18 +93,21 @@ object BackupConfig {
     )
 
     //配置忽略标题
-    val ignoreTitle = arrayOf(
-        appCtx.getString(R.string.read_config),
-        appCtx.getString(R.string.theme_mode),
-        appCtx.getString(R.string.theme_config),
-        appCtx.getString(R.string.cover_config),
-        appCtx.getString(R.string.bookshelf_layout),
-        appCtx.getString(R.string.show_rss),
-        appCtx.getString(R.string.thread_count),
-        appCtx.getString(R.string.local_book),
-        appCtx.getString(R.string.backup_content_cookies),
-        appCtx.getString(R.string.backup_content_source_variables),
+    val ignoreTitleResIds = intArrayOf(
+        R.string.read_config,
+        R.string.theme_mode,
+        R.string.theme_config,
+        R.string.cover_config,
+        R.string.bookshelf_layout,
+        R.string.show_rss,
+        R.string.thread_count,
+        R.string.local_book,
+        R.string.backup_content_cookies,
+        R.string.backup_content_source_variables,
     )
+
+    fun ignoreTitles(context: Context): Array<String> =
+        Array(ignoreTitleResIds.size) { context.getString(ignoreTitleResIds[it]) }
 
     //自动忽略keys
     private val ignorePrefKeys = arrayOf(

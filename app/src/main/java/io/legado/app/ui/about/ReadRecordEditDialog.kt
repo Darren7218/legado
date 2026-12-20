@@ -39,6 +39,12 @@ class ReadRecordEditDialog : DialogFragment() {
             }
         }
         model.error.observe(this) { binding.layout1.error = it }
+        model.saving.observe(this) {
+            val alertDialog = dialog as? AlertDialog ?: return@observe
+            alertDialog.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = !it
+            alertDialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.isEnabled = !it
+            isCancelable = !it
+        }
         return AlertDialog.Builder(requireContext()).setTitle(R.string.read_record_edit)
             .setMessage(R.string.read_record_edit_summary).setView(binding.root)
             .setPositiveButton(R.string.action_save, null).setNegativeButton(R.string.cancel, null).create()
@@ -46,12 +52,12 @@ class ReadRecordEditDialog : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        val button = (requireDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE)
-        model.saving.observe(this) {
-            button.isEnabled = !it
-            (requireDialog() as AlertDialog).getButton(DialogInterface.BUTTON_NEGATIVE).isEnabled = !it
-            isCancelable = !it
-        }
+        val alertDialog = dialog as? AlertDialog ?: return
+        val button = alertDialog.getButton(DialogInterface.BUTTON_POSITIVE)
+        val saving = model.saving.value == true
+        button.isEnabled = !saving
+        alertDialog.getButton(DialogInterface.BUTTON_NEGATIVE)?.isEnabled = !saving
+        isCancelable = !saving
         button.setOnClickListener {
             val name = binding.edit1.text?.toString().orEmpty().trim()
             val author = binding.edit2.text?.toString().orEmpty().trim()

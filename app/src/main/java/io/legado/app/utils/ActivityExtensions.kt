@@ -20,12 +20,17 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 import androidx.fragment.app.DialogFragment
+import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.ui.widget.dialog.TextDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 inline fun <reified T : DialogFragment> AppCompatActivity.showDialogFragment(
     arguments: Bundle.() -> Unit = {}
 ) {
+    if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
     val dialog = T::class.java.getDeclaredConstructor().newInstance()
     val bundle = Bundle()
     bundle.apply(arguments)
@@ -42,6 +47,7 @@ inline fun <reified T : DialogFragment> AppCompatActivity.dismissDialogFragment(
 }
 
 fun AppCompatActivity.showDialogFragment(dialogFragment: DialogFragment) {
+    if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
     dialogFragment.show(supportFragmentManager, dialogFragment::class.simpleName)
 }
 
@@ -199,57 +205,15 @@ fun Activity.toggleSystemBar(show: Boolean) {
 /////以下方法需要在View完全被绘制出来之后调用，否则判断不了,在比如 onWindowFocusChanged（）方法中可以得到正确的结果/////
 
 /**
- * 返回NavigationBar
- */
-val Activity.navigationBar: View?
-    get() {
-        val viewGroup = (window.decorView as? ViewGroup) ?: return null
-        for (i in 0 until viewGroup.childCount) {
-            val child = viewGroup.getChildAt(i)
-            val childId = child.id
-            if (childId != View.NO_ID
-                && resources.getResourceEntryName(childId) == "navigationBarBackground"
-            ) {
-                return child
-            }
-        }
-        return null
-    }
-
-/**
- * 返回NavigationBar是否存在
- */
-val Activity.isNavigationBarExist: Boolean
-    get() = navigationBar != null
-
-/**
- * 返回NavigationBar高度
- */
-val Activity.navigationBarHeight: Int
-    @SuppressLint("InternalInsetResource", "DiscouragedApi")
-    get() {
-        if (isNavigationBarExist) {
-            val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-            return resources.getDimensionPixelSize(resourceId)
-        }
-        return 0
-    }
-
-/**
- * 返回navigationBar位置
- */
-val Activity.navigationBarGravity: Int
-    get() {
-        val gravity = (navigationBar?.layoutParams as? FrameLayout.LayoutParams)?.gravity
-        return gravity ?: Gravity.BOTTOM
-    }
-
-/**
  * 显示目录help下的帮助文档
  */
 fun AppCompatActivity.showHelp(fileName: String) {
-    val mdText = String(assets.open("web/help/md/${fileName}.md").readBytes())
-    showDialogFragment(
-        TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD, showToc = true)
-    )
+    lifecycleScope.launch {
+        val mdText = withContext(Dispatchers.IO) {
+            assets.open("web/help/md/${fileName}.md").use { String(it.readBytes()) }
+        }
+        showDialogFragment(
+            TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD, showToc = true)
+        )
+    }
 }

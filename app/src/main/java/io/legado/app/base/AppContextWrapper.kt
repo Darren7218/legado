@@ -48,7 +48,9 @@ object AppContextWrapper {
     fun wrap(context: Context): Context {
         val resources: Resources = context.resources
         val configuration: Configuration = resources.configuration
-        if (AppCompatDelegate.getApplicationLocales().isEmpty) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
+            AppCompatDelegate.getApplicationLocales().isEmpty
+        ) {
             val targetLocale = getSetLocale(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 configuration.setLocale(targetLocale)

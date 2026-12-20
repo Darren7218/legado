@@ -185,10 +185,13 @@ class ParagraphReadView @JvmOverloads constructor(
     fun showMessage(text: CharSequence) {
         updateReadAloudHighlight(null)
         invalidatePendingScroll()
+        val oldSize = items.size
         chapter = null
         items = emptyList()
         imageNumbers = IntArray(0)
-        itemAdapter.notifyDataSetChanged()
+        if (oldSize > 0) {
+            itemAdapter.notifyItemRangeRemoved(0, oldSize)
+        }
         list.isVisible = false
         message.isVisible = true
         message.text = text
@@ -199,6 +202,7 @@ class ParagraphReadView @JvmOverloads constructor(
     fun setChapter(textChapter: TextChapter, itemId: String?, position: Int) {
         updateReadAloudHighlight(null)
         invalidatePendingScroll()
+        val oldSize = items.size
         chapter = textChapter
         items = textChapter.paragraphItems
         imageNumbers = buildImageNumbers(items)
@@ -206,7 +210,19 @@ class ParagraphReadView @JvmOverloads constructor(
         list.isVisible = items.isNotEmpty()
         message.isVisible = items.isEmpty()
         message.text = textChapter.title
-        itemAdapter.notifyDataSetChanged()
+        when {
+            oldSize == 0 && items.isNotEmpty() -> itemAdapter.notifyItemRangeInserted(0, items.size)
+            oldSize > 0 && items.isEmpty() -> itemAdapter.notifyItemRangeRemoved(0, oldSize)
+            oldSize > items.size -> {
+                itemAdapter.notifyItemRangeChanged(0, items.size)
+                itemAdapter.notifyItemRangeRemoved(items.size, oldSize - items.size)
+            }
+            oldSize < items.size -> {
+                itemAdapter.notifyItemRangeChanged(0, oldSize)
+                itemAdapter.notifyItemRangeInserted(oldSize, items.size - oldSize)
+            }
+            oldSize > 0 -> itemAdapter.notifyItemRangeChanged(0, oldSize)
+        }
         list.post { list.invalidateItemDecorations() }
         val exact = items.indexOfFirst { it.id == itemId }
         val index = if (exact >= 0) exact else findPosition(position)
@@ -453,7 +469,9 @@ class ParagraphReadView @JvmOverloads constructor(
             ReadBookConfig.paddingRight.dpToPx(),
             ReadBookConfig.paddingBottom.dpToPx()
         )
-        itemAdapter.notifyDataSetChanged()
+        if (items.isNotEmpty()) {
+            itemAdapter.notifyItemRangeChanged(0, items.size)
+        }
         updateControls()
         ViewCompat.requestApplyInsets(this)
     }

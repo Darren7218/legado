@@ -46,11 +46,9 @@ fun AppCompatActivity.readUri(
             val doc = DocumentFile.fromSingleUri(this, uri)
             doc ?: throw NoStackTraceException("未获取到文件")
             val fileDoc = FileDoc.fromDocumentFile(doc)
-            val stream = contentResolver.openInputStream(uri)
-                ?: throw NoStackTraceException("打开文件失败\n$uri")
-            stream.use { inputStream ->
+            contentResolver.openInputStream(uri)?.use { inputStream ->
                 success.invoke(fileDoc, inputStream)
-            }
+            } ?: throw NoStackTraceException("打开文件失败\n$uri")
         } else {
             PermissionsCompat.Builder()
                 .addPermissions(*Permissions.Group.STORAGE)
@@ -85,11 +83,9 @@ fun Fragment.readUri(uri: Uri?, success: (fileDoc: FileDoc, inputStream: InputSt
             val doc = DocumentFile.fromSingleUri(requireContext(), uri)
             doc ?: throw NoStackTraceException("未获取到文件")
             val fileDoc = FileDoc.fromDocumentFile(doc)
-            val stream = requireContext().contentResolver.openInputStream(uri)
-                ?: throw NoStackTraceException("打开文件失败\n$uri")
-            stream.use { inputStream ->
+            requireContext().contentResolver.openInputStream(uri)?.use { inputStream ->
                 success.invoke(fileDoc, inputStream)
-            }
+            } ?: throw NoStackTraceException("打开文件失败\n$uri")
         } else {
             PermissionsCompat.Builder()
                 .addPermissions(*Permissions.Group.STORAGE)
@@ -118,14 +114,11 @@ fun AppCompatActivity.readUriAsync(
 ) {
     uri ?: return
     val appContext = applicationContext
-    fun runOnIo(open: () -> Pair<FileDoc, InputStream>?) {
+    fun runOnIo(openAndConsume: suspend () -> Boolean) {
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val pair = open() ?: throw NoStackTraceException("未获取到文件")
-                    pair.second.use { input ->
-                        block(pair.first, input)
-                    }
+                    if (!openAndConsume()) throw NoStackTraceException("未获取到文件")
                 }
             }.onFailure { e ->
                 e.printOnDebug()
@@ -136,9 +129,12 @@ fun AppCompatActivity.readUriAsync(
     }
     if (uri.isContentScheme()) {
         runOnIo {
-            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo null
-            val input = appContext.contentResolver.openInputStream(uri) ?: return@runOnIo null
-            FileDoc.fromDocumentFile(doc) to input
+            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo false
+            val fileDoc = FileDoc.fromDocumentFile(doc)
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                block(fileDoc, input)
+                true
+            } ?: false
         }
     } else {
         PermissionsCompat.Builder()
@@ -146,9 +142,12 @@ fun AppCompatActivity.readUriAsync(
             .rationale(R.string.get_storage_per)
             .onGranted {
                 runOnIo {
-                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo null
+                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo false
                     val file = File(path)
-                    FileDoc.fromFile(file) to FileInputStream(file)
+                    FileInputStream(file).use { input ->
+                        block(FileDoc.fromFile(file), input)
+                    }
+                    true
                 }
             }
             .request()
@@ -162,15 +161,12 @@ fun Fragment.readUriAsync(
 ) {
     uri ?: return
     val appContext = context?.applicationContext ?: return
-    fun runOnIo(open: () -> Pair<FileDoc, InputStream>?) {
+    fun runOnIo(openAndConsume: suspend () -> Boolean) {
         val scope = if (view != null) viewLifecycleOwner.lifecycleScope else lifecycleScope
         scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val pair = open() ?: throw NoStackTraceException("未获取到文件")
-                    pair.second.use { input ->
-                        block(pair.first, input)
-                    }
+                    if (!openAndConsume()) throw NoStackTraceException("未获取到文件")
                 }
             }.onFailure { e ->
                 e.printOnDebug()
@@ -181,9 +177,12 @@ fun Fragment.readUriAsync(
     }
     if (uri.isContentScheme()) {
         runOnIo {
-            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo null
-            val input = appContext.contentResolver.openInputStream(uri) ?: return@runOnIo null
-            FileDoc.fromDocumentFile(doc) to input
+            val doc = DocumentFile.fromSingleUri(appContext, uri) ?: return@runOnIo false
+            val fileDoc = FileDoc.fromDocumentFile(doc)
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                block(fileDoc, input)
+                true
+            } ?: false
         }
     } else {
         PermissionsCompat.Builder()
@@ -191,9 +190,12 @@ fun Fragment.readUriAsync(
             .rationale(R.string.get_storage_per)
             .onGranted {
                 runOnIo {
-                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo null
+                    val path = RealPathUtil.getPath(appContext, uri) ?: return@runOnIo false
                     val file = File(path)
-                    FileDoc.fromFile(file) to FileInputStream(file)
+                    FileInputStream(file).use { input ->
+                        block(FileDoc.fromFile(file), input)
+                    }
+                    true
                 }
             }
             .request()

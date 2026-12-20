@@ -626,8 +626,11 @@ object ChapterProvider {
 
     private fun loadTypeface(fontPath: String): Typeface? = when {
         fontPath.isContentScheme() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
-            appCtx.contentResolver.openFileDescriptor(fontPath.toUri(), "r")!!.use {
-                Typeface.Builder(it.fileDescriptor).build()
+            val pfd = appCtx.contentResolver.openFileDescriptor(fontPath.toUri(), "r") ?: return null
+            try {
+                Typeface.Builder(pfd.fileDescriptor).build()
+            } finally {
+                pfd.close()
             }
         }
 

@@ -497,7 +497,7 @@ class BackupConfigFragment : PreferenceFragment(),
             BackupConfig.ignoreConfig[BackupConfig.ignoreKeys[it]] ?: false
         }
         alert(R.string.restore_ignore) {
-            multiChoiceItems(BackupConfig.ignoreTitle, checkedItems) { _, which, isChecked ->
+            multiChoiceItems(BackupConfig.ignoreTitles(requireContext()), checkedItems) { _, which, isChecked ->
                 BackupConfig.ignoreConfig[BackupConfig.ignoreKeys[which]] = isChecked
             }
             onDismiss {
@@ -511,7 +511,7 @@ class BackupConfigFragment : PreferenceFragment(),
             BackupConfig.contentIsEnabled(BackupConfig.contentKeys[it])
         }
         alert(R.string.backup_content) {
-            multiChoiceItems(BackupConfig.contentTitles, checkedItems) { _, which, isChecked ->
+            multiChoiceItems(BackupConfig.contentTitles(requireContext()), checkedItems) { _, which, isChecked ->
                 BackupConfig.ignoreConfig[BackupConfig.contentKeys[which]] = !isChecked
             }
             onDismiss {

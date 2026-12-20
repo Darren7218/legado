@@ -187,6 +187,11 @@ class BookSourceAdapter(
         }
     }
 
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        handler.removeCallbacksAndMessages(null)
+        super.onDetachedFromRecyclerView(recyclerView)
+    }
+
     override fun onCurrentListChanged() {
         callBack.upCountView()
         recyclerView.doOnLayout {
@@ -346,7 +351,7 @@ class BookSourceAdapter(
     }
 
     fun getHeaderText(position: Int): String {
-        val source = getItem(position)!!
+        val source = getItem(position) ?: return ""
         return callBack.getSourceHost(source.bookSourceUrl)
     }
 
