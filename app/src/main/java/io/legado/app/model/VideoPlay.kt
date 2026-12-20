@@ -301,7 +301,23 @@ object VideoPlay : CoroutineScope by MainScope(){
                     chapter = chapter
                 )
                 when (val danmaku = chapter.getDanmaku()) {
-                    is String -> danmakuStr = danmaku
+                    is String -> {
+                        danmakuStr = if (danmaku.startsWith("http", ignoreCase = true)) {
+                            runCatching {
+                                AnalyzeUrl(
+                                    danmaku,
+                                    source = source,
+                                    ruleData = book,
+                                    chapter = chapter,
+                                    coroutineContext = coroutineContext,
+                                ).getStrResponseAwait().body
+                            }.onFailure {
+                                AppLog.put("获取弹幕出错\n${it.localizedMessage}", it)
+                            }.getOrNull()
+                        } else {
+                            danmaku
+                        }
+                    }
                     is File -> danmakuFile = danmaku
                 }
                 val playUrl = analyzeUrl.url

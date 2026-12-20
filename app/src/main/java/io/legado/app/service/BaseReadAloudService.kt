@@ -129,6 +129,7 @@ abstract class BaseReadAloudService : BaseService(),
     )
 
     companion object {
+        private val mediaSessionIdSeq = java.util.concurrent.atomic.AtomicLong(0)
         @Volatile private var currentService: BaseReadAloudService? = null
 
         fun currentParagraphProgress(): ParagraphProgress? = currentService?.let { service ->
@@ -306,7 +307,7 @@ abstract class BaseReadAloudService : BaseService(),
     private val mediaSessionDelegate = lazy {
         RemoteControlPlayer.buildMediaSession(
             context = this,
-            id = "readAloud",
+            id = "readAloud:${this::class.simpleName}:${mediaSessionIdSeq.incrementAndGet()}",
             player = remotePlayer,
             customActions = mapOf(
                 "ACTION_ADD_TIMER" to ::addTimer,

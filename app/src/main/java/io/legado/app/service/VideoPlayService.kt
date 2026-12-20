@@ -118,6 +118,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         floatingView.findViewById<FloatingPlayer>(R.id.floatingPlayerView)
     }
     private var isNew = true
+    private var handingOffToActivity = false
     private var mediaNotificationReady = false
     private var upNotificationJob: Coroutine<*>? = null
     private var animator: SpringAnimation? = null
@@ -271,6 +272,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             return startResult
         }
         isNew = intent.getBooleanExtra("isNew", true)
+        handingOffToActivity = false
         upNotificationJob?.cancel()
         if (isNew) {
             mediaNotificationReady = false
@@ -286,22 +288,36 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             val bookUrl = intent.getStringExtra("bookUrl")
             val record = intent.getStringExtra("record")
             VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            if (!VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)) {
-                stopSelfResult(startId)
-                return START_NOT_STICKY
+            setupPlayerView()
+            if (floatingView.parent == null) {
+                createFloatingWindow()
             }
-            VideoPlay.startPlay(playerView)
-            VideoPlay.saveRead()
+            execute {
+                VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
+            }.onSuccess { initialized ->
+                if (!initialized) {
+                    stopSelfResult(startId)
+                } else {
+                    VideoPlay.startPlay(playerView)
+                    VideoPlay.saveRead()
+                }
+            }.onError {
+                AppLog.put("初始化视频源出错\n${it.localizedMessage}", it)
+                stopSelfResult(startId)
+            }
         } else {
+            setupPlayerView()
+            if (floatingView.parent == null) {
+                createFloatingWindow()
+            }
             VideoPlay.clonePlayState(playerView)
             playerView.setSurfaceToPlay()
             playerView.startAfterPrepared()
-        }
-        setupPlayerView()
-        if (floatingView.parent == null) {
-            createFloatingWindow()
-        }
-        if (!isNew) {
+            if (!requestFocus()) {
+                pause(fromCB = false, abandonFocus = false)
+            } else {
+                upPlayProgress()
+            }
             mediaNotificationReady = true
             upVideoPlayNotification()
         }
@@ -689,6 +705,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             putExtra("isNew", false)
         }
         startActivity(fullscreenIntent)
+        handingOffToActivity = true
         playerView.needDestroy = false
     }
 
@@ -735,7 +752,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         runCatching { broadcastReceiver?.let { unregisterReceiver(it) } }
         runCatching { application.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks) }
         runCatching {
-            if (playerInitialized) {
+            if (playerInitialized && !handingOffToActivity) {
                 playerView.release()
             }
         }

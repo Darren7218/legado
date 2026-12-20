@@ -946,9 +946,11 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     @Synchronized
-    fun playPositionChanged(position: Int) {
+    fun playPositionChanged(position: Int, persist: Boolean = true) {
         durChapterPos = position
-        saveRead()
+        if (persist) {
+            saveRead()
+        }
     }
 
     fun upLoading(loading: Boolean) {

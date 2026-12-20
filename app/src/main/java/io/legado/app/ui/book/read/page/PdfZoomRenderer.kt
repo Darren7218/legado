@@ -92,7 +92,9 @@ internal class PdfZoomRenderer(private val view: ContentTextView) {
                     bitmap = image
                     rendered = work.request
                     renderCount++
-                    if (oldBitmap != null && oldBitmap !== image) {
+                    if (oldBitmap != null && oldBitmap !== image &&
+                        android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O
+                    ) {
                         oldBitmap.recycle()
                     }
                     view.invalidate()
@@ -135,6 +137,8 @@ internal class PdfZoomRenderer(private val view: ContentTextView) {
         bitmap = null
         rendered = null
         requested = null
-        oldBitmap?.recycle()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) {
+            oldBitmap?.recycle()
+        }
     }
 }

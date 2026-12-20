@@ -108,11 +108,13 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
 
     private fun releaseBitmaps() {
         canvas.setBitmap(null)
-        curBitmap?.recycle()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            curBitmap?.recycle()
+            prevBitmap?.recycle()
+            nextBitmap?.recycle()
+        }
         curBitmap = null
-        prevBitmap?.recycle()
         prevBitmap = null
-        nextBitmap?.recycle()
         nextBitmap = null
     }
 
@@ -265,6 +267,7 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
 
     override fun onDraw(canvas: Canvas) {
         if (!isRunning) return
+        if (curBitmap == null && prevBitmap == null && nextBitmap == null) return
         when (mDirection) {
             PageDirection.NEXT -> {
                 calcPoints()
@@ -323,12 +326,8 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             canvas.clipPath(mPath1)
         } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            canvas.clipPath(mPath1)
-        } else {
             @Suppress("DEPRECATION")
             canvas.clipPath(mPath1, Region.Op.INTERSECT)
-        }
         }
 
         mPaint.colorFilter = mColorMatrixFilter
@@ -503,12 +502,8 @@ class SimulationPageDelegate(readView: ReadView) : HorizontalPageDelegate(readVi
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             canvas.clipPath(mPath1)
         } else {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            canvas.clipPath(mPath1)
-        } else {
             @Suppress("DEPRECATION")
             canvas.clipPath(mPath1, Region.Op.INTERSECT)
-        }
         }
         canvas.drawBitmap(bitmap, 0f, 0f, null)
         canvas.rotate(mDegrees, mBezierStart1.x, mBezierStart1.y)

@@ -557,7 +557,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         createSilentSound(fileName)
                     } else if (!hasSpeakFile(fileName)) {
                         runCatching {
-                            val inputStream = getSpeakStream(httpTts, speakText, sessionId)
+                            val inputStream = getSpeakStream(httpTts, speakText, sessionId, prefetch = true)
                             if (inputStream != null) {
                                 createSpeakFile(fileName, inputStream)
                             } else {
@@ -614,7 +614,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 createSilentSound(fileName)
             } else if (!hasSpeakFile(fileName)) {
                 runCatching {
-                    val inputStream = getSpeakStream(httpTts, speakText, sessionId)
+                    val inputStream = getSpeakStream(httpTts, speakText, sessionId, prefetch = true)
                     if (inputStream != null) {
                         createSpeakFile(fileName, inputStream)
                     } else {
@@ -633,9 +633,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                 ensureActive()
                 ensureSessionActive(sessionId)
                 val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
-                val downloaderChannel = Channel<Downloader>()
+                val downloaderChannel = Channel<Pair<Downloader, Boolean>>()
                 val worker = launch {
-                    for (downloader in downloaderChannel) {
+                    for ((downloader, isPrefetch) in downloaderChannel) {
                         activeDownloader.set(downloader)
                         try {
                             runInterruptible { downloader.download(null) }
@@ -644,7 +644,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                             throw e
                         } catch (e: Exception) {
                             AppLog.put("朗读音频流缓存失败\n${e.localizedMessage}", e)
-                            if (isSessionActive(sessionId)) {
+                            if (!isPrefetch && isSessionActive(sessionId)) {
                                 lifecycleScope.launch(Main) {
                                     if (isSessionActive(sessionId)) pauseReadAloud()
                                 }
@@ -674,7 +674,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                             sessionId
                         )
                         val downloader = createDownloader(dataSourceFactory, fileName)
-                        downloaderChannel.send(downloader)
+                        downloaderChannel.send(downloader to false)
                         val mediaSource = createMediaSource(
                             dataSourceFactory,
                             fileName,
@@ -716,7 +716,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private suspend fun preDownloadAudiosStream(
         httpTts: HttpTTS,
-        downloaderChannel: Channel<Downloader>,
+        downloaderChannel: Channel<Pair<Downloader, Boolean>>,
         sessionId: Long
     ) {
         val textChapter = ReadBook.nextTextChapter ?: return
@@ -729,16 +729,22 @@ class HttpReadAloudService : BaseReadAloudService(),
             currentCoroutineContext().ensureActive()
             val fileName = md5SpeakFileName(content, textChapter)
             val speakText = content.replace(AppPattern.notReadAloudRegex, "")
-            val dataSourceFactory = createDataSourceFactory(httpTts, speakText, sessionId)
+            val dataSourceFactory = createDataSourceFactory(
+                httpTts,
+                speakText,
+                sessionId,
+                prefetch = true,
+            )
             val downloader = createDownloader(dataSourceFactory, fileName)
-            downloaderChannel.send(downloader)
+            downloaderChannel.send(downloader to true)
         }
     }
 
     private fun createDataSourceFactory(
         httpTts: HttpTTS,
         speakText: String,
-        sessionId: Long
+        sessionId: Long,
+        prefetch: Boolean = false,
     ): CacheDataSource.Factory {
         val upstreamFactory = DataSource.Factory {
             InputStreamDataSource {
@@ -747,14 +753,14 @@ class HttpReadAloudService : BaseReadAloudService(),
                 } else {
                     kotlin.runCatching {
                         runBlocking {
-                            getSpeakStream(httpTts, speakText, sessionId)
+                            getSpeakStream(httpTts, speakText, sessionId, prefetch = prefetch)
                         }
                     }.onFailure {
                         when (it) {
                             is InterruptedException,
                             is CancellationException -> Unit
 
-                            else -> if (isSessionActive(sessionId)) {
+                            else -> if (!prefetch && isSessionActive(sessionId)) {
                                 lifecycleScope.launch(Main) {
                                     if (isSessionActive(sessionId)) pauseReadAloud()
                                 }

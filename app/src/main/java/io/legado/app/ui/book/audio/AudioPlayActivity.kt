@@ -561,7 +561,7 @@ class AudioPlayActivity :
             speedControlPopup.dismiss()
         }
         super.onDestroy()
-        if (AudioPlay.status != Status.PLAY) {
+        if (!isChangingConfigurations && AudioPlay.status != Status.PLAY) {
             AudioPlay.stop()
         }
         AudioPlay.unregister(this)
@@ -604,8 +604,10 @@ class AudioPlayActivity :
             binding.tvAllTime.text = it.toDurationTime()
         }
         observeEventSticky<Int>(EventBus.AUDIO_PROGRESS) {
-            if (!adjustProgress) binding.playerProgress.progress = it
-            binding.tvDurTime.text = it.toDurationTime()
+            if (!adjustProgress) {
+                binding.playerProgress.progress = it
+                binding.tvDurTime.text = it.toDurationTime()
+            }
         }
         observeEventSticky<Int>(EventBus.AUDIO_BUFFER_PROGRESS) {
             binding.playerProgress.secondaryProgress = it

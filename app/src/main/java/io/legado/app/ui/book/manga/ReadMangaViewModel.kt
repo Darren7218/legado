@@ -285,11 +285,12 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     }
 
     private fun checkLocalBookFileExist(book: Book): Boolean {
-        try {
-            LocalBook.getBookInputStream(book)
-            return true
-        } catch (_: Throwable) {
-            return false
+        return try {
+            LocalBook.getBookInputStream(book).use { }
+            true
+        } catch (e: Throwable) {
+            ReadManga.loadFail("打开本地漫画出错: ${e.localizedMessage}", false)
+            false
         }
     }
 

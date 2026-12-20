@@ -35,7 +35,7 @@ class AudioOfflineCachePlaybackTest {
             "src/main/java/io/legado/app/service/AudioPlayService.kt"
         ).readText()
         assertTrue(serviceSource.contains("requestUrl = AudioPlay.durMediaUrl"))
-        assertTrue(serviceSource.contains("localMediaItem(requestUrl) ?: analyzeUrl.getMediaItem()"))
+        assertTrue(serviceSource.contains("localItem ?: AnalyzeUrl("))
         assertTrue(serviceSource.contains("url.startsWith(\"content://\", true)"))
     }
 

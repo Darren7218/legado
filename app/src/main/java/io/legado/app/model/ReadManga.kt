@@ -360,11 +360,13 @@ object ReadManga : CoroutineScope by MainScope() {
             curMangaChapter = prevMangaChapter
             prevMangaChapter = null
             if (curMangaChapter == null) {
+                mCallback?.startLoad()
                 loadContent(durChapterIndex)
             } else {
                 mCallback?.upContent()
             }
             loadContent(durChapterIndex - 1)
+            curPageChanged()
             saveRead()
             return true
         }
@@ -462,7 +464,6 @@ object ReadManga : CoroutineScope by MainScope() {
     fun cancelPreDownloadTask() {
         if (curMangaChapter != null && nextMangaChapter != null) {
             preDownloadTask?.cancel()
-            downloadScope.coroutineContext.cancelChildren()
         }
     }
 

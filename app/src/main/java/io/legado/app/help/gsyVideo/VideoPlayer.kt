@@ -1,5 +1,7 @@
 package io.legado.app.help.gsyVideo
 
+import io.legado.app.constant.AppLog
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
@@ -359,16 +361,20 @@ class VideoPlayer: StandardGSYVideoPlayer {
         val loader = DanmakuLoaderFactory.create(DanmakuLoaderFactory.TAG_BILI)
         try {
             if (danmakuFile != null) {
-                loader.load(FileInputStream(danmakuFile))
+                FileInputStream(danmakuFile).use { input ->
+                    loader.load(input)
+                }
             } else if (danmakuStr != null) {
-                if (danmakuStr.startsWith("http",true)) {
-                    loader.load(danmakuStr)
+                if (danmakuStr.startsWith("http", true)) {
+                    AppLog.put("跳过主线程同步加载远程弹幕: $danmakuStr")
                 } else {
                     loader.load(danmakuStr.byteInputStream())
                 }
             }
         } catch (e: IllegalDataException) {
             e.printStackTrace()
+        } catch (e: Exception) {
+            AppLog.put("加载弹幕失败\n${e.localizedMessage}", e)
         }
         val parser: BaseDanmakuParser = BiliDanmukuParser()
         val dataSource = loader.dataSource

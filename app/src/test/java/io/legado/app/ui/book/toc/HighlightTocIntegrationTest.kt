@@ -143,7 +143,7 @@ class HighlightTocIntegrationTest {
         assertTrue(readBook.contains("if (hasPendingHighlightJump()) return"))
         assertTrue(readBook.countMatches("positionReady && !available") >= 2)
         assertTrue(readBook.contains("if (curTextChapter !== textChapter) return false"))
-        assertEquals(2, readBook.countMatches("resolvePendingHighlightAnchor(book, textChapter)"))
+        assertEquals(2, Regex("""resolvePendingHighlightAnchor\(book, (?:textChapter|chapterLayout)\)""").findAll(readBook).count())
         assertTrue(readBook.contains("if (!chapter.isCompleted)"))
         assertTrue(readBook.contains("manualHighlightAnchorsVersion"))
         assertTrue(readBook.contains("val cacheResult = textChapter.isCompleted"))

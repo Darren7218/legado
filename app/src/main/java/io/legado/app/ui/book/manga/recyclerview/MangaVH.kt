@@ -151,6 +151,7 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                 }
             }).into(mImage)
         } catch (e: Exception) {
+            ProgressManager.removeListener(imageUrl)
             e.printOnDebug()
         }
 

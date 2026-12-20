@@ -1,5 +1,7 @@
 package io.legado.app.service
 
+import kotlinx.coroutines.withContext
+
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -77,6 +79,8 @@ class AudioPlayService : BaseService(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
     companion object {
+        private const val PROGRESS_PERSIST_INTERVAL_MS = 12_000L
+        private val audioSessionIdSeq = java.util.concurrent.atomic.AtomicLong(0)
         private const val ACTION_UPDATE_NOTIFICATION = "updateNotification"
 
         @JvmStatic
@@ -184,7 +188,7 @@ class AudioPlayService : BaseService(),
     private val mediaSessionDelegate = lazy {
         RemoteControlPlayer.buildMediaSession(
             context = this,
-            id = "readAloud",
+            id = "audioPlay:${audioSessionIdSeq.incrementAndGet()}",
             player = remotePlayer,
             customActions = mapOf(
                 APP_ACTION_STOP to ::stopSelf,
@@ -371,46 +375,59 @@ class AudioPlayService : BaseService(),
     ) {
         val requestUrl = url
         val requestPosition = position
-        execute(context = Main) {
-            val handled = AudioPlay.runIfPlaybackCurrent(generation) {
-                installPlayerListener(generation)
-                resetAudioSkipState(generation)
-                AudioPlay.status = Status.STOP
-                postEvent(EventBus.AUDIO_STATE, Status.STOP)
-                upPlayProgressJob?.cancel()
-                val startPosition = if (requestUrl.isJsonArray() && !preservePosition) {
-                    0
-                } else {
-                    requestPosition
-                }
-                if (requestUrl.isJsonArray()) {
-                    val mediaSource = ExoPlayerHelper.getMediaSource(
-                        this@AudioPlayService,
-                        requestUrl
-                    ) ?: throw NoStackTraceException("url格式错误")
-                    exoPlayer.setMediaSource(mediaSource)
-                } else {
-                    val analyzeUrl = AnalyzeUrl(
-                        requestUrl,
-                        source = AudioPlay.bookSource,
-                        ruleData = AudioPlay.book,
-                        chapter = AudioPlay.durChapter,
-                        coroutineContext = coroutineContext
-                    )
-                    exoPlayer.setMediaItem(localMediaItem(requestUrl) ?: analyzeUrl.getMediaItem())
-                }
-                position = startPosition
-                if (!requestFocus()) return@runIfPlaybackCurrent
-                if (useWakeLock) {
-                    wakeLock.acquire()
-                    wifiLock?.acquire()
-                }
-                upAudioPlayNotification()
-                exoPlayer.playWhenReady = false
-                exoPlayer.seekTo(startPosition.toLong())
-                exoPlayer.prepare()
+        val requestBookSource = AudioPlay.bookSource
+        val requestBook = AudioPlay.book
+        val requestChapter = AudioPlay.durChapter
+        execute {
+            val resolvedSource: androidx.media3.exoplayer.source.MediaSource?
+            val resolvedItem: androidx.media3.common.MediaItem?
+            val startPosition = if (requestUrl.isJsonArray() && !preservePosition) {
+                0
+            } else {
+                requestPosition
             }
-            if (!handled) return@execute
+            if (requestUrl.isJsonArray()) {
+                resolvedSource = ExoPlayerHelper.getMediaSource(
+                    this@AudioPlayService,
+                    requestUrl
+                ) ?: throw NoStackTraceException("url格式错误")
+                resolvedItem = null
+            } else {
+                resolvedSource = null
+                val localItem = localMediaItem(requestUrl)
+                resolvedItem = localItem ?: AnalyzeUrl(
+                    requestUrl,
+                    source = requestBookSource,
+                    ruleData = requestBook,
+                    chapter = requestChapter,
+                    coroutineContext = coroutineContext
+                ).getMediaItem()
+            }
+            withContext(Main) {
+                val handled = AudioPlay.runIfPlaybackCurrent(generation) {
+                    installPlayerListener(generation)
+                    resetAudioSkipState(generation)
+                    AudioPlay.status = Status.STOP
+                    postEvent(EventBus.AUDIO_STATE, Status.STOP)
+                    upPlayProgressJob?.cancel()
+                    if (resolvedSource != null) {
+                        exoPlayer.setMediaSource(resolvedSource)
+                    } else if (resolvedItem != null) {
+                        exoPlayer.setMediaItem(resolvedItem)
+                    }
+                    position = startPosition
+                    if (!requestFocus()) return@runIfPlaybackCurrent
+                    if (useWakeLock) {
+                        wakeLock.acquire()
+                        wifiLock?.acquire()
+                    }
+                    upAudioPlayNotification()
+                    exoPlayer.playWhenReady = false
+                    exoPlayer.seekTo(startPosition.toLong())
+                    exoPlayer.prepare()
+                }
+                if (!handled) return@withContext
+            }
         }.onError {
             AudioPlay.runIfPlaybackCurrent(generation) {
                 AppLog.put("播放出错\n${it.localizedMessage}", it)
@@ -797,15 +814,21 @@ class AudioPlayService : BaseService(),
     private fun upPlayProgress() {
         upPlayProgressJob?.cancel()
         val generation = playbackGeneration
+        var lastPersistElapsedMs = android.os.SystemClock.elapsedRealtime()
         upPlayProgressJob = lifecycleScope.launch {
             while (isActive) {
                 if (pause) break
                 var chapterCompleted = false
+                val nowElapsedMs = android.os.SystemClock.elapsedRealtime()
+                val shouldPersist = nowElapsedMs - lastPersistElapsedMs >= PROGRESS_PERSIST_INTERVAL_MS
                 val handled = AudioPlay.runIfPlaybackCurrent(generation) {
                     if (pause) return@runIfPlaybackCurrent
                     val durP = exoPlayer.currentPosition
                     //更新buffer位置
-                    AudioPlay.playPositionChanged(durP.toInt())
+                    AudioPlay.playPositionChanged(durP.toInt(), persist = shouldPersist)
+                    if (shouldPersist) {
+                        lastPersistElapsedMs = nowElapsedMs
+                    }
                     postEvent(EventBus.AUDIO_BUFFER_PROGRESS, exoPlayer.bufferedPosition.toInt())
                     postEvent(EventBus.AUDIO_PROGRESS, AudioPlay.durChapterPos)
                     postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())

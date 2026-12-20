@@ -463,6 +463,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     override fun onDestroy() {
         mScrollTimer.release()
+        syncDialog?.dismiss()
+        syncDialog = null
         ReadManga.unregister(this)
         super.onDestroy()
     }

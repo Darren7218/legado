@@ -24,7 +24,7 @@ class Phase15PlatformServicesImportTest {
             videoDestroy.indexOf("upMediaSessionPlaybackState(MediaPlaybackState.STOPPED)") in
                 0 until videoDestroy.indexOf("mediaSession.release()")
         )
-        assertTrue(videoDestroy.contains("if (playerInitialized)"))
+        assertTrue(videoDestroy.contains("if (playerInitialized && !handingOffToActivity)"))
         assertTrue(videoDestroy.contains("cancelAnimator()"))
         assertTrue(videoDestroy.contains("notificationManager.cancel(NotificationId.VideoPlayService)"))
         assertTrue(videoService.contains("params.width = parentWidth"))

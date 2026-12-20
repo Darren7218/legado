@@ -104,7 +104,7 @@ class ReadBookHighlightIsolationTest {
         assertTrue(observer.contains("override fun onLayoutCompleted()"))
         assertTrue(observer.contains("launch { ruleMatchesOfChapter(textChapter) }"))
         assertTrue(observer.contains("if (textChapter.isCompleted) ruleMatchesOfChapter(textChapter)"))
-        assertTrue(source.countOccurrences("observeHighlightRuleLayout(textChapter)") >= 6)
+        assertTrue(source.countOccurrences("observeHighlightRuleLayout(") >= 6)
     }
 
     @Test

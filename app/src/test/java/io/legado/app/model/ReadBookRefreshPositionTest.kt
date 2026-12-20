@@ -74,15 +74,15 @@ class ReadBookRefreshPositionTest {
         val readBook = source("app/src/main/java/io/legado/app/model/ReadBook.kt")
         val loadCurrentChapter = readBook.substringAfter("suspend fun contentLoadFinishAwait(")
             .substringBefore("fun pageAnim()")
-            .substringAfter("0 -> {")
-            .substringBefore("-1 -> {")
+            .substringAfter("0 -> curChapterLoadingLock.withLock {")
+            .substringBefore("-1 -> prevChapterLoadingLock.withLock {")
         val anchorResolver = readBook.substringAfter("private fun resolvePendingHighlightAnchor(")
             .substringBefore("private fun currentPositionAnchor()")
 
         assertOrder(
             loadCurrentChapter,
-            "for (page in textChapter.layoutChannel)",
-            "resolvePendingHighlightAnchor(book, textChapter)"
+            "for (page in chapterLayout.layoutChannel)",
+            "resolvePendingHighlightAnchor(book, chapterLayout)"
         )
         assertFalse(anchorResolver.contains("textChapter.isCompleted"))
         assertTrue(loadCurrentChapter.contains("restoredAnchor || (!available && shouldResetPageOffset)"))

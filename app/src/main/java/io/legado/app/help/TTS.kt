@@ -24,6 +24,7 @@ class TTS {
     private var text: String? = null
 
     private var onInit = false
+    private var reinitAttempts = 0
 
     private val initListener by lazy {
         InitListener()
@@ -52,6 +53,7 @@ class TTS {
     fun speak(text: String) {
         handler.removeCallbacks(clearTtsRunnable)
         this.text = text
+        reinitAttempts = 0
         if (onInit) {
             return
         }
@@ -69,6 +71,8 @@ class TTS {
 
     @Synchronized
     fun clearTts() {
+        handler.removeCallbacks(clearTtsRunnable)
+        onInit = false
         textToSpeech?.let { tts ->
             tts.stop()
             tts.shutdown()
@@ -81,10 +85,19 @@ class TTS {
         kotlin.runCatching {
             var result = tts.speak("", TextToSpeech.QUEUE_FLUSH, null, null)
             if (result == TextToSpeech.ERROR) {
-                clearTts()
-                textToSpeech = TextToSpeech(appCtx, initListener)
+                if (reinitAttempts < MAX_REINIT_ATTEMPTS) {
+                    reinitAttempts++
+                    clearTts()
+                    onInit = true
+                    textToSpeech = TextToSpeech(appCtx, initListener)
+                } else {
+                    clearTts()
+                    AppLog.put("tts朗读出错: 重试次数已达上限")
+                    appCtx.toastOnUi(R.string.tts_init_failed)
+                }
                 return
             }
+            reinitAttempts = 0
             text?.splitNotBlank("\n")?.forEachIndexed { i, s ->
                 result = tts.speak(s, TextToSpeech.QUEUE_ADD, null, tag + i)
                 if (result == TextToSpeech.ERROR) {
@@ -141,5 +154,9 @@ class TTS {
     interface SpeakStateListener {
         fun onStart()
         fun onDone()
+    }
+
+    companion object {
+        private const val MAX_REINIT_ATTEMPTS = 2
     }
 }

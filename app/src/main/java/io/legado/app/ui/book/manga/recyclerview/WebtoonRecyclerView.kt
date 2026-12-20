@@ -125,6 +125,14 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         return positionY.coerceIn(-maxPositionY, maxPositionY)
     }
 
+    private var activeAnimator: AnimatorSet? = null
+
+    private fun cancelActiveAnimator() {
+        activeAnimator?.cancel()
+        activeAnimator = null
+        isZooming = false
+    }
+
     private fun zoom(
         fromRate: Float,
         toRate: Float,
@@ -133,6 +141,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         fromY: Float,
         toY: Float,
     ) {
+        cancelActiveAnimator()
         isZooming = true
         val animatorSet = AnimatorSet()
         val translationXAnimator = ValueAnimator.ofFloat(fromX, toX)
@@ -149,16 +158,21 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         animatorSet.playTogether(translationXAnimator, translationYAnimator, scaleAnimator)
         animatorSet.duration = ANIMATOR_DURATION_TIME.toLong()
         animatorSet.interpolator = DecelerateInterpolator()
-        animatorSet.start()
         animatorSet.doOnEnd {
-            isZooming = false
-            currentScale = toRate
+            if (activeAnimator === animatorSet) {
+                activeAnimator = null
+                isZooming = false
+                currentScale = toRate
+            }
         }
+        activeAnimator = animatorSet
+        animatorSet.start()
     }
 
     fun zoomFling(velocityX: Int, velocityY: Int): Boolean {
         if (currentScale <= 1f) return false
 
+        cancelActiveAnimator()
         val distanceTimeFactor = 0.4f
         val animatorSet = AnimatorSet()
 
@@ -183,6 +197,12 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
         animatorSet.duration = 400
         animatorSet.interpolator = DecelerateInterpolator()
+        animatorSet.doOnEnd {
+            if (activeAnimator === animatorSet) {
+                activeAnimator = null
+            }
+        }
+        activeAnimator = animatorSet
         animatorSet.start()
 
         return true
@@ -379,6 +399,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        cancelActiveAnimator()
         detector.release()
         super.onDetachedFromWindow()
     }

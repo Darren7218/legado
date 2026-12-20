@@ -82,7 +82,9 @@ class MangaAdapter(private val context: Context) :
             return if (oldItem is ReaderLoading && newItem is ReaderLoading) {
                 newItem.mMessage == oldItem.mMessage
             } else if (oldItem is MangaPage && newItem is MangaPage) {
-                oldItem.mImageUrl == newItem.mImageUrl
+                oldItem.chapterIndex == newItem.chapterIndex &&
+                    oldItem.index == newItem.index &&
+                    oldItem.mImageUrl == newItem.mImageUrl
             } else false
         }
 

@@ -283,6 +283,10 @@ class TTSReadAloudService : BaseReadAloudService() {
         } else {
             val speechRate = (AppConfig.ttsSpeechRate + 5) / 10f
             textToSpeech?.setSpeechRate(speechRate)
+            if (reset && !pause) {
+                playStop()
+                play()
+            }
         }
     }
 

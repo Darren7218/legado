@@ -54,6 +54,10 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             }
 
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> {
+                if (mDirection == PageDirection.NONE) {
+                    abortAnim()
+                    return
+                }
                 onAnimStart(readView.defaultAnimationSpeed)
             }
         }
@@ -108,6 +112,8 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             if (mDirection == PageDirection.NEXT && delta > 0) {
                 if (!hasPrev()) {
                     noNext = true
+                    isCancel = true
+                    readView.setTouchPoint(startX, focusY)
                     return
                 }
                 setDirection(PageDirection.PREV)
@@ -115,6 +121,8 @@ abstract class HorizontalPageDelegate(readView: ReadView) : PageDelegate(readVie
             } else if (mDirection == PageDirection.PREV && delta < 0) {
                 if (!hasNext()) {
                     noNext = true
+                    isCancel = true
+                    readView.setTouchPoint(startX, focusY)
                     return
                 }
                 setDirection(PageDirection.NEXT)

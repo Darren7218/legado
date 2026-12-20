@@ -24,34 +24,31 @@ class DanmakuAdapter(private val mDanmakuView: IDanmakuView?) : BaseCacheStuffer
     override fun prepareDrawing(danmaku: BaseDanmaku, fromWorkerThread: Boolean) {
         if (danmaku.text is Spanned) { // 根据你的条件检查是否需要需要更新弹幕
             // FIXME 这里只是简单启个线程来加载远程url图片，请使用你自己的异步线程池，最好加上你的缓存池
-            object : Thread() {
-                override fun run() {
-                    val url = "http://www.bilibili.com/favicon.ico"
-                    var inputStream: InputStream? = null
-                    var drawable = mDrawable
-                    if (drawable == null) {
-                        try {
-                            val urlConnection = URL(url).openConnection()
-                            inputStream = urlConnection.getInputStream()
-                            drawable = BitmapDrawable.createFromStream(inputStream, "bitmap")
-                            mDrawable = drawable
-                        } catch (e: MalformedURLException) {
-                            e.printStackTrace()
-                        } catch (e: IOException) {
-                            e.printStackTrace()
-                        } finally {
-                            IOUtils.closeQuietly(inputStream)
-                        }
-                    }
-                    if (drawable != null) {
-                        drawable.setBounds(0, 0, 100, 100)
-                        val spannable = createSpannable(drawable)
-                        danmaku.text = spannable
-                        mDanmakuView?.invalidateDanmaku(danmaku, false)
-                        return
+            io.legado.app.help.globalExecutor.execute {
+                val url = "http://www.bilibili.com/favicon.ico"
+                var inputStream: InputStream? = null
+                var drawable = mDrawable
+                if (drawable == null) {
+                    try {
+                        val urlConnection = URL(url).openConnection()
+                        inputStream = urlConnection.getInputStream()
+                        drawable = BitmapDrawable.createFromStream(inputStream, "bitmap")
+                        mDrawable = drawable
+                    } catch (e: MalformedURLException) {
+                        e.printStackTrace()
+                    } catch (e: IOException) {
+                        e.printStackTrace()
+                    } finally {
+                        IOUtils.closeQuietly(inputStream)
                     }
                 }
-            }.start()
+                if (drawable != null) {
+                    drawable.setBounds(0, 0, 100, 100)
+                    val spannable = createSpannable(drawable)
+                    danmaku.text = spannable
+                    mDanmakuView?.invalidateDanmaku(danmaku, false)
+                }
+            }
         }
     }
 

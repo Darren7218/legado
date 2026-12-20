@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.utils.toastOnUi
+
 import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.content.Context
@@ -67,11 +69,13 @@ fun Context.showBookDownloadDialog(book: Book) {
         customView { alertBinding.root }
         okButton {
             alertBinding.run {
-                val start = editStart.text!!.toString().let {
-                    if (it.isEmpty()) 0 else it.toInt()
-                }
-                val end = editEnd.text!!.toString().let {
-                    if (it.isEmpty()) book.totalChapterNum else it.toInt()
+                val startText = editStart.text?.toString()?.trim().orEmpty()
+                val endText = editEnd.text?.toString()?.trim().orEmpty()
+                val start = if (startText.isEmpty()) 0 else startText.toIntOrNull()
+                val end = if (endText.isEmpty()) book.totalChapterNum else endText.toIntOrNull()
+                if (start == null || end == null || start < 0 || end < 0) {
+                    toastOnUi(R.string.error)
+                    return@run
                 }
                 CacheBook.start(this@showBookDownloadDialog, book, start - 1, end - 1)
             }

@@ -21,7 +21,7 @@ class DefaultFloatingVideoEntryContractTest {
         assertTrue(onStart.contains("if (startResult == START_NOT_STICKY) return startResult"))
         val nullIntent = onStart.substringAfter("if (intent == null) {").substringBefore("}")
         assertTrue(nullIntent.contains("stopSelfResult(startId)"))
-        val missingSource = onStart.substringAfter("if (!VideoPlay.initSource(")
+        val missingSource = onStart.substringAfter("if (!initialized) {")
             .substringBefore("}")
         assertTrue(missingSource.contains("stopSelfResult(startId)"))
         val newPlayer = onStart.substringAfter("if (isNew) {").substringBefore("} else {")
@@ -36,7 +36,7 @@ class DefaultFloatingVideoEntryContractTest {
         assertTrue(newPlayer.contains("VideoPlay.singleUrl = videoUrl != null"))
         assertTrue(newPlayer.indexOf("mediaNotificationReady = false") in
                 0 until newPlayer.indexOf("startForegroundNotification()"))
-        val clonedPlayer = onStart.substringAfter("if (!isNew) {").substringBefore("}")
+        val clonedPlayer = onStart.substringAfter("} else {").substringBefore("return startResult")
         assertTrue(clonedPlayer.contains("mediaNotificationReady = true"))
         assertTrue(clonedPlayer.contains("upVideoPlayNotification()"))
 

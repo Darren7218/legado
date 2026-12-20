@@ -1928,9 +1928,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             upSeekBarProgress()
             restoreAloudFollowOnVisiblePage()
         }
-        executor.execute {
-            startBackupJob()
-        }
+        startBackupJob()
     }
 
     override fun onReadScroll(offset: Int) {
@@ -2052,7 +2050,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     private fun upTextChapterAloudSpan(chapterStart: Int) {
         if (chapterStart < 0) return
         val textChapter = ReadBook.curTextChapter ?: return
-        lifecycleScope.launch(IO) {
+        lifecycleScope.launch(Main.immediate) {
             ReadBook.durChapterPos = chapterStart
             val pageIndex = ReadBook.durPageIndex
             val aloudSpanStart = chapterStart - textChapter.getReadLength(pageIndex)
@@ -3388,6 +3386,8 @@ class ReadBookActivity : BaseReadBookActivity(),
         popupAction.dismiss()
         readerOverflowPopup?.dismiss()
         highlightPopup?.dismiss()
+        syncDialog?.dismiss()
+        syncDialog = null
         binding.readView.onDestroy()
         val wasCurrentReader = ReadBook.unregister(this)
         handler.removeCallbacksAndMessages(null) // 清理Handler消息

@@ -732,6 +732,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             putExtra("isNew", false)
         }
         ContextCompat.startForegroundService(this, intent)
+        forwardedToFloatingWindow = true
         playerView.needDestroy = false
         finish() //如果在播放器复刻前活动被销毁，会导致状态继承异常（这里服务创建很快，没发现异常）
     }

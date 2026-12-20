@@ -105,7 +105,7 @@ class HttpTtsPauseTest {
                 playStop.indexOf("cancelDownloadTask()")
         )
         assertTrue(cancelDownload.contains("activeDownloader.getAndSet(null)?.cancel()"))
-        assertTrue(dataSource.contains("getSpeakStream(httpTts, speakText, sessionId)"))
+        assertTrue(dataSource.contains("getSpeakStream(httpTts, speakText, sessionId, prefetch = prefetch)"))
         assertTrue(dataSource.contains("isSessionActive(sessionId)"))
         assertTrue(speakStream.contains("ensureSessionActive(sessionId)"))
         assertTrue(createSpeakFile.contains("downloadCancellable"))

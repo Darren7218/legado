@@ -1718,27 +1718,73 @@ object ReadBook : CoroutineScope by MainScope() {
         try {
             val (displayTitle, contents) = processChapterContent(book, chapter, content)
             currentCoroutineContext().ensureActive()
-            val textChapter = ChapterProvider.getTextChapterAsync(
-                this@ReadBook, book, chapter, displayTitle, contents, simulatedChapterSize,
-                hasBodyContent = contents.textList.isNotEmpty() &&
-                        !content.isContentLoadFailurePlaceholder(),
-            )
-            when (val offset = chapter.index - durChapterIndex) {
-                0 -> curChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureContentCurrent(book, contentToken)
-                        curTextChapter?.cancelLayout()
-                        curTextChapter = textChapter
-                        observeHighlightRuleLayout(textChapter)
-                    }
-                    callBack?.upMenuView()
-                    var available = false
-                    for (page in textChapter.layoutChannel) {
-                        ensureContentCurrent(book, contentToken)
-                        val index = page.index
-                        val positionReady = resolvePendingPdfJump(book, textChapter, page) &&
-                            resolvePendingHighlightJump(book, textChapter)
-                        if (positionReady && !available && page.containPos(durChapterPos)) {
+            var textChapter: TextChapter? = null
+            try {
+                coroutineScope {
+                    val chapterLayout = ChapterProvider.getTextChapterAsync(
+                        this, book, chapter, displayTitle, contents, simulatedChapterSize,
+                        hasBodyContent = contents.textList.isNotEmpty() &&
+                            !content.isContentLoadFailurePlaceholder(),
+                    )
+                    textChapter = chapterLayout
+                    when (val offset = chapter.index - durChapterIndex) {
+                        0 -> curChapterLoadingLock.withLock {
+                            withContext(Main) {
+                                ensureContentCurrent(book, contentToken)
+                                curTextChapter?.cancelLayout()
+                                curTextChapter = chapterLayout
+                                observeHighlightRuleLayout(chapterLayout)
+                            }
+                            callBack?.upMenuView()
+                            var available = false
+                            for (page in chapterLayout.layoutChannel) {
+                                ensureContentCurrent(book, contentToken)
+                                val index = page.index
+                                val positionReady = resolvePendingPdfJump(book, chapterLayout, page) &&
+                                    resolvePendingHighlightJump(book, chapterLayout)
+                                if (positionReady && !available && page.containPos(durChapterPos)) {
+                                    if (upContent) {
+                                        callBack?.upContent(
+                                            offset,
+                                            shouldResetPageOffset,
+                                            readPositionVersion = readPositionVersion,
+                                        )
+                                    }
+                                    available = true
+                                }
+                                if (positionReady && upContent && isScroll) {
+                                    if (max(index - 3, 0) < durPageIndex) {
+                                        callBack?.upContent(offset, false)
+                                    }
+                                }
+                                callBack?.onLayoutPageCompleted(index, page)
+                            }
+                            ensureContentCurrent(book, contentToken)
+                            finishPendingPdfJump(book, chapterLayout)
+                            val restoredAnchor = resolvePendingHighlightAnchor(book, chapterLayout)
+                            if (upContent) {
+                                callBack?.upContent(
+                                    offset,
+                                    restoredAnchor || (!available && shouldResetPageOffset),
+                                    readPositionVersion = readPositionVersion,
+                                )
+                            }
+                            curPageChanged(
+                                syncReadAloudFollow = BaseReadAloudService.shouldSyncSpeechNavigation(),
+                                updateReadAloud = updateReadAloud
+                            )
+                            callBack?.contentLoadFinish()
+                        }
+
+                        -1 -> prevChapterLoadingLock.withLock {
+                            withContext(Main) {
+                                ensureContentCurrent(book, contentToken)
+                                prevTextChapter?.cancelLayout()
+                                prevTextChapter = chapterLayout
+                                observeHighlightRuleLayout(chapterLayout)
+                            }
+                            chapterLayout.layoutChannel.receiveAsFlow()
+                                .collect { ensureContentCurrent(book, contentToken) }
                             if (upContent) {
                                 callBack?.upContent(
                                     offset,
@@ -1746,72 +1792,36 @@ object ReadBook : CoroutineScope by MainScope() {
                                     readPositionVersion = readPositionVersion,
                                 )
                             }
-                            available = true
                         }
-                        if (positionReady && upContent && isScroll) {
-                            if (max(index - 3, 0) < durPageIndex) {
-                                callBack?.upContent(offset, false)
+
+                        1 -> nextChapterLoadingLock.withLock {
+                            withContext(Main) {
+                                ensureContentCurrent(book, contentToken)
+                                nextTextChapter?.cancelLayout()
+                                nextTextChapter = chapterLayout
+                                observeHighlightRuleLayout(chapterLayout)
+                            }
+                            for (page in chapterLayout.layoutChannel) {
+                                ensureContentCurrent(book, contentToken)
+                                if (page.index > 1) {
+                                    continue
+                                }
+                                if (upContent) {
+                                    callBack?.upContent(
+                                        offset,
+                                        shouldResetPageOffset,
+                                        readPositionVersion = readPositionVersion,
+                                    )
+                                }
                             }
                         }
-                        callBack?.onLayoutPageCompleted(index, page)
                     }
-                    ensureContentCurrent(book, contentToken)
-                    finishPendingPdfJump(book, textChapter)
-                    val restoredAnchor = resolvePendingHighlightAnchor(book, textChapter)
-                    if (upContent) {
-                        callBack?.upContent(
-                            offset,
-                            restoredAnchor || (!available && shouldResetPageOffset),
-                            readPositionVersion = readPositionVersion,
-                        )
-                    }
-                    curPageChanged(
-                        syncReadAloudFollow = BaseReadAloudService.shouldSyncSpeechNavigation(),
-                        updateReadAloud = updateReadAloud
-                    )
-                    callBack?.contentLoadFinish()
+                    publishTextChapterReady(book, chapterLayout, contentToken)
                 }
-
-                -1 -> prevChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureContentCurrent(book, contentToken)
-                        prevTextChapter?.cancelLayout()
-                        prevTextChapter = textChapter
-                        observeHighlightRuleLayout(textChapter)
-                    }
-                    textChapter.layoutChannel.receiveAsFlow().collect { ensureContentCurrent(book, contentToken) }
-                    if (upContent) {
-                        callBack?.upContent(
-                            offset,
-                            shouldResetPageOffset,
-                            readPositionVersion = readPositionVersion,
-                        )
-                    }
-                }
-
-                1 -> nextChapterLoadingLock.withLock {
-                    withContext(Main) {
-                        ensureContentCurrent(book, contentToken)
-                        nextTextChapter?.cancelLayout()
-                        nextTextChapter = textChapter
-                        observeHighlightRuleLayout(textChapter)
-                    }
-                    for (page in textChapter.layoutChannel) {
-                        ensureContentCurrent(book, contentToken)
-                        if (page.index > 1) {
-                            continue
-                        }
-                        if (upContent) {
-                            callBack?.upContent(
-                                offset,
-                                shouldResetPageOffset,
-                                readPositionVersion = readPositionVersion,
-                            )
-                        }
-                    }
-                }
+            } catch (e: Throwable) {
+                textChapter?.cancelLayout()
+                throw e
             }
-            publishTextChapterReady(book, textChapter, contentToken)
         } catch (e: CancellationException) {
             throw e
         } catch (it: Throwable) {
