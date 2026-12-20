@@ -15,7 +15,7 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.CacheManager
+import io.legado.app.help.ScriptCacheManager
 import io.legado.app.help.JsExtensions
 import io.legado.app.help.http.BackstageWebView
 import io.legado.app.help.http.CookieStore
@@ -901,7 +901,7 @@ class AnalyzeRule(
         val bindings = buildScriptBindings { bindings ->
             bindings["java"] = this
             bindings["cookie"] = CookieStore
-            bindings["cache"] = CacheManager
+            bindings["cache"] = ScriptCacheManager
             bindings["source"] = source
             bindings["book"] = book
             bindings["result"] = result

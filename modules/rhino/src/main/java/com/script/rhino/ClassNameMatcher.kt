@@ -5,7 +5,7 @@ import kotlin.math.min
 
 class ClassNameMatcher(classNames: List<String>) {
 
-    private val sortedClassNames = classNames.sorted()
+    private val sortedClassNames = buildNormalizedPrefixes(classNames)
     private val matchCache = LruCache<String, Boolean>(64)
 
     fun match(className: String): Boolean {
@@ -25,7 +25,28 @@ class ClassNameMatcher(classNames: List<String>) {
             return true
         }
         val prefix = sortedClassNames.getOrNull(-index - 2) ?: return false
-        return className.getOrNull(prefix.length) == '.' && className.startsWith(prefix)
+        val boundary = className.getOrNull(prefix.length)
+        return (boundary == '.' || boundary == '$') && className.startsWith(prefix)
+    }
+
+    private fun buildNormalizedPrefixes(classNames: List<String>): List<String> {
+        val sorted = classNames.filter { it.isNotEmpty() }.sorted()
+        val result = ArrayList<String>(sorted.size)
+        for (entry in sorted) {
+            val prev = result.lastOrNull()
+            if (prev != null && isSameOrDescendant(entry, prev)) {
+                continue
+            }
+            result.add(entry)
+        }
+        return result
+    }
+
+    private fun isSameOrDescendant(candidate: String, prefix: String): Boolean {
+        if (candidate == prefix) return true
+        if (!candidate.startsWith(prefix)) return false
+        val boundary = candidate[prefix.length]
+        return boundary == '.' || boundary == '$'
     }
 
     private fun comparePrefix(className: String, prefix: String): Int {

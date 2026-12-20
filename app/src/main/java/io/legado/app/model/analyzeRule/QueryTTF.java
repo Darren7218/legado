@@ -551,36 +551,44 @@ public class QueryTTF {
             return byteBuffer.get();
         }
 
+        private static final int MAX_CMAP_MAPPINGS = 65_536;
+
+        private void ensureRemaining(int len, int elemSize) {
+            if (len < 0 || (long) len * elemSize > byteBuffer.remaining()) {
+                throw new IllegalArgumentException("Invalid TTF array length: " + len);
+            }
+        }
+
         public byte[] ReadByteArray(int len) {
-            assert len >= 0;
+            ensureRemaining(len, 1);
             byte[] result = new byte[len];
             byteBuffer.get(result);
             return result;
         }
 
         public int[] ReadUInt8Array(int len) {
-            assert len >= 0;
+            ensureRemaining(len, 1);
             var result = new int[len];
             for (int i = 0; i < len; ++i) result[i] = byteBuffer.get() & 0xFF;
             return result;
         }
 
         public int[] ReadInt16Array(int len) {
-            assert len >= 0;
+            ensureRemaining(len, 2);
             var result = new int[len];
             for (int i = 0; i < len; ++i) result[i] = byteBuffer.getShort();
             return result;
         }
 
         public int[] ReadUInt16Array(int len) {
-            assert len >= 0;
+            ensureRemaining(len, 2);
             var result = new int[len];
             for (int i = 0; i < len; ++i) result[i] = byteBuffer.getShort() & 0xFFFF;
             return result;
         }
 
         public int[] ReadInt32Array(int len) {
-            assert len >= 0;
+            ensureRemaining(len, 4);
             var result = new int[len];
             for (int i = 0; i < len; ++i) result[i] = byteBuffer.getInt();
             return result;
@@ -713,9 +721,18 @@ public class QueryTTF {
                     f.glyphIdArray = reader.ReadUInt16Array(glyphIdArrayLength);
 
                     // 记录 unicode->glyphId 映射表
+                    int mappingCount = 0;
                     for (int segmentIndex = 0; segmentIndex < segCount; segmentIndex++) {
                         int unicodeInclusive = f.startCode[segmentIndex];
                         int unicodeExclusive = f.endCode[segmentIndex];
+                        if (unicodeInclusive > unicodeExclusive) {
+                            throw new IllegalArgumentException("Invalid cmap format 4 segment range");
+                        }
+                        int rangeSize = unicodeExclusive - unicodeInclusive + 1;
+                        if (rangeSize > BufferReader.MAX_CMAP_MAPPINGS - mappingCount) {
+                            throw new IllegalArgumentException("TTF cmap format 4 exceeds mapping limit");
+                        }
+                        mappingCount += rangeSize;
                         int idDelta = f.idDelta[segmentIndex];
                         int idRangeOffset = f.idRangeOffsets[segmentIndex];
                         for (int unicode = unicodeInclusive; unicode <= unicodeExclusive; unicode++) {
@@ -794,7 +811,15 @@ public class QueryTTF {
         var reader = new BufferReader(buffer, 0);
         for (int index = 0; index < glyfCount; index++) {
             if (loca[index] == loca[index + 1]) continue;   // 当前loca与下一个loca相同，表示这个字形不存在
-            int offset = dataTable.offset + loca[index];
+            long glyphRelOffset = loca[index];
+            long glyphAbsOffset = (long) dataTable.offset + glyphRelOffset;
+            if (glyphRelOffset < 0 || glyphAbsOffset < 0 || glyphAbsOffset + 10 > buffer.length) {
+                throw new IllegalArgumentException("Invalid TTF glyf offset: " + glyphAbsOffset);
+            }
+            if (dataTable.length > 0 && glyphRelOffset + 10 > dataTable.length) {
+                throw new IllegalArgumentException("TTF glyf offset exceeds table length: " + glyphRelOffset);
+            }
+            int offset = (int) glyphAbsOffset;
             // 读GlyphHeaders
             var glyph = new GlyfLayout();
             reader.position(offset);
@@ -971,6 +996,9 @@ public class QueryTTF {
             d.checkSum = fontReader.ReadUInt32();
             d.offset = fontReader.ReadUInt32();
             d.length = fontReader.ReadUInt32();
+            if (d.offset < 0 || d.length < 0 || (long) d.offset + d.length > buffer.length) {
+                throw new IllegalArgumentException("Invalid TTF table bounds for " + d.tableTag);
+            }
             directorys.put(d.tableTag, d);
         }
 

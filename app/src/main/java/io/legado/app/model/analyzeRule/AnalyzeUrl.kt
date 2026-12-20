@@ -18,6 +18,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
+import io.legado.app.help.ScriptCacheManager
 import io.legado.app.help.ConcurrentRateLimiter
 import io.legado.app.help.JsExtensions
 import io.legado.app.help.config.AppConfig
@@ -397,7 +398,7 @@ class AnalyzeUrl(
             bindings["java"] = this
             bindings["baseUrl"] = baseUrl
             bindings["cookie"] = CookieStore
-            bindings["cache"] = CacheManager
+            bindings["cache"] = ScriptCacheManager
             bindings["page"] = page
             bindings["key"] = key
             bindings["speakText"] = speakText

@@ -17,6 +17,7 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.glide.ImageLoader
+import io.legado.app.help.http.okHttpClient
 import io.legado.app.model.BookCover
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
@@ -29,8 +30,13 @@ import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.stackTraceStr
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Request
 import splitties.init.appCtx
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
 import java.util.WeakHashMap
@@ -176,7 +182,16 @@ object BookController {
             } ?: return returnData.setErrorMsg("bookUrl不对")
         val bitmap = runBlocking {
             withTimeout(WEB_REQUEST_TIMEOUT_MS) {
-                ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
+                val isHttpImage = src.startsWith("http://", ignoreCase = true) ||
+                    src.startsWith("https://", ignoreCase = true)
+                if (isHttpImage && !imageContext.book.isLocal) {
+                    if (!BookHelp.isImageExist(imageContext.book, src)) {
+                        val bytes = fetchSafeWebImageBytes(src)
+                        BookHelp.writeImage(imageContext.book, src, bytes)
+                    }
+                } else {
+                    ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
+                }
                 ImageProvider.getImage(imageContext.book, src, width)
             }
         }
@@ -388,9 +403,18 @@ object BookController {
 
 }
 
+private const val MAX_WEB_IMAGE_BYTES = 32L * 1024 * 1024
+private const val MAX_WEB_IMAGE_REDIRECTS = 5
+
 internal fun isSafeWebImageSrc(rawSrc: String): Boolean {
     val trimmed = rawSrc.trim()
     if (trimmed.isEmpty() || trimmed.startsWith("//")) return false
+    val lower = trimmed.lowercase()
+    if (lower.contains("@js:") || lower.contains("<js>") ||
+        trimmed.contains("{{") || trimmed.contains(",{")
+    ) {
+        return false
+    }
     val uri = runCatching { URI(trimmed) }.getOrNull() ?: return false
     val scheme = uri.scheme?.lowercase() ?: return true
     if (scheme != "http" && scheme != "https") return false
@@ -412,18 +436,89 @@ internal fun isSafeWebImageSrc(rawSrc: String): Boolean {
     val isIpLiteral = host.all { it.isDigit() || it == '.' } || host.contains(':')
     if (isIpLiteral) {
         val addr = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
-        if (addr.isLoopbackAddress || addr.isLinkLocalAddress ||
-            addr.isAnyLocalAddress || addr.isSiteLocalAddress || addr.isMulticastAddress
-        ) {
-            return false
-        }
-        val bytes = addr.address
-        if (bytes.size == 4) {
-            val b0 = bytes[0].toInt() and 0xFF
-            val b1 = bytes[1].toInt() and 0xFF
-            // Block CGNAT 100.64.0.0/10
-            if (b0 == 100 && b1 in 64..127) return false
-        }
+        if (!isSafeResolvedAddress(addr)) return false
     }
     return true
+}
+
+internal fun isSafeResolvedAddress(addr: InetAddress): Boolean {
+    if (addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+        addr.isAnyLocalAddress || addr.isSiteLocalAddress || addr.isMulticastAddress
+    ) {
+        return false
+    }
+    val bytes = addr.address
+    if (bytes.size == 4) {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        // Block CGNAT 100.64.0.0/10
+        if (b0 == 100 && b1 in 64..127) return false
+    }
+    return true
+}
+
+private fun fetchSafeWebImageBytes(rawUrl: String): ByteArray {
+    var currentUrl = rawUrl.trim()
+    repeat(MAX_WEB_IMAGE_REDIRECTS + 1) {
+        if (!isSafeWebImageSrc(currentUrl)) {
+            throw IOException("Blocked unsafe image URL")
+        }
+        val httpUrl = currentUrl.toHttpUrlOrNull()
+            ?: throw IOException("Invalid image URL")
+        val resolved = InetAddress.getAllByName(httpUrl.host)
+        if (resolved.isEmpty() || resolved.any { !isSafeResolvedAddress(it) }) {
+            throw IOException("Blocked non-public image host")
+        }
+        val pinnedDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                if (hostname.equals(httpUrl.host, ignoreCase = true)) {
+                    return resolved.toList()
+                }
+                return InetAddress.getAllByName(hostname).also { addrs ->
+                    if (addrs.isEmpty() || addrs.any { !isSafeResolvedAddress(it) }) {
+                        throw IOException("Blocked non-public DNS target")
+                    }
+                }.toList()
+            }
+        }
+        val client = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .dns(pinnedDns)
+            .build()
+        val request = Request.Builder().url(httpUrl).get().build()
+        client.newCall(request).execute().use { response ->
+            if (response.code in 300..399) {
+                val location = response.header("Location")
+                    ?: throw IOException("Redirect missing Location")
+                val nextUrl = httpUrl.resolve(location)?.toString()
+                    ?: throw IOException("Invalid redirect target")
+                currentUrl = nextUrl
+                return@repeat
+            }
+            if (!response.isSuccessful) {
+                throw IOException("HTTP ${response.code}: ${response.message}")
+            }
+            val body = response.body ?: throw IOException("Empty image body")
+            if (body.contentLength() > MAX_WEB_IMAGE_BYTES) {
+                throw IOException("Image exceeds maximum size")
+            }
+            body.byteStream().use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > MAX_WEB_IMAGE_BYTES) {
+                        throw IOException("Image exceeds maximum size")
+                    }
+                    out.write(buf, 0, read)
+                }
+                return out.toByteArray()
+            }
+        }
+    }
+    throw IOException("Too many image redirects")
 }

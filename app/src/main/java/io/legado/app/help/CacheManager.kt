@@ -194,47 +194,128 @@ object CacheManager {
     }
 }
 
+internal fun isReservedCacheKey(key: String): Boolean {
+    return key == "webReadConfig" ||
+        key.startsWith("loginHeader_") ||
+        key.startsWith("userInfo_") ||
+        key.startsWith("sourceVariable_") ||
+        key.startsWith("webview_result_") ||
+        key.endsWith("_cookie") ||
+        key.endsWith("_session_cookie")
+}
+
 @Keep
 @Suppress("unused")
 object WebCacheManager {
     @JvmOverloads
     @JavascriptInterface
     fun put(key: String, value: String, saveTime: Int = 0) {
+        if (isReservedCacheKey(key)) return
         CacheManager.put(key, value, saveTime)
     }
     @JavascriptInterface
     fun putMemory(key: String, value: String) {
+        if (isReservedCacheKey(key)) return
         memoryLruCache.put(key, value)
     }
     @JavascriptInterface
     fun getFromMemory(key: String): String? {
+        if (isReservedCacheKey(key)) return null
         return memoryLruCache[key]?.toString()
     }
     @JavascriptInterface
     fun deleteMemory(key: String) {
+        if (isReservedCacheKey(key)) return
         memoryLruCache.remove(key)
     }
     @JavascriptInterface
     @Synchronized
     fun get(key: String): String? {
+        if (isReservedCacheKey(key)) return null
         return CacheManager.get(key)
     }
     @JavascriptInterface
     @Synchronized
     fun get(key: String, onlyDisk: Boolean): String? {
+        if (isReservedCacheKey(key)) return null
         return CacheManager.get(key, onlyDisk)
     }
     @JavascriptInterface
     fun putFile(key: String, value: String, saveTime: Int = 0) {
+        if (isReservedCacheKey(key)) return
         CacheManager.putFile(key, value, saveTime)
     }
     @JavascriptInterface
     fun getFile(key: String): String? {
+        if (isReservedCacheKey(key)) return null
         return CacheManager.getFile(key)
     }
     @JavascriptInterface
     @Synchronized
     fun delete(key: String) {
+        if (isReservedCacheKey(key)) return
+        CacheManager.delete(key)
+    }
+}
+
+@Keep
+@Suppress("unused")
+object ScriptCacheManager {
+    @JvmOverloads
+    fun put(key: String, value: Any, saveTime: Int = 0) {
+        if (isReservedCacheKey(key)) return
+        CacheManager.put(key, value, saveTime)
+    }
+    fun putMemory(key: String, value: Any) {
+        if (isReservedCacheKey(key)) return
+        CacheManager.putMemory(key, value)
+    }
+    fun getFromMemory(key: String): Any? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getFromMemory(key)
+    }
+    fun deleteMemory(key: String) {
+        if (isReservedCacheKey(key)) return
+        CacheManager.deleteMemory(key)
+    }
+    fun get(key: String): String? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.get(key)
+    }
+    fun get(key: String, onlyDisk: Boolean): String? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.get(key, onlyDisk)
+    }
+    fun getInt(key: String): Int? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getInt(key)
+    }
+    fun getLong(key: String): Long? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getLong(key)
+    }
+    fun getDouble(key: String): Double? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getDouble(key)
+    }
+    fun getFloat(key: String): Float? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getFloat(key)
+    }
+    fun getByteArray(key: String): ByteArray? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getByteArray(key)
+    }
+    fun putFile(key: String, value: String, saveTime: Int = 0) {
+        if (isReservedCacheKey(key)) return
+        CacheManager.putFile(key, value, saveTime)
+    }
+    fun getFile(key: String): String? {
+        if (isReservedCacheKey(key)) return null
+        return CacheManager.getFile(key)
+    }
+    fun delete(key: String) {
+        if (isReservedCacheKey(key)) return
         CacheManager.delete(key)
     }
 }

@@ -70,6 +70,13 @@ object RhinoWrapFactory : WrapFactory() {
         }
         return wrapOrNull(scope, javaObject, resolvedType.asClass())
             ?: when {
+                javaObject is java.net.URL -> ProtectedNativeJavaObject(
+                    scope = scope,
+                    javaObject = javaObject,
+                    staticType = resolvedType,
+                    protectedNames = RhinoClassShutter.urlBlockedMethods,
+                )
+
                 List::class.java.isAssignableFrom(resolvedType.asClass()) ->
                     CatchableNativeJavaList(
                         scope = scope,

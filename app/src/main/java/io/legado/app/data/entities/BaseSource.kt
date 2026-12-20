@@ -11,6 +11,7 @@ import io.legado.app.constant.AppPattern.JS_PATTERN
 import io.legado.app.data.entities.rule.RowUi
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
+import io.legado.app.help.ScriptCacheManager
 import io.legado.app.help.ConcurrentRateLimiter.Companion.updateConcurrentRate
 import io.legado.app.help.JsExtensions
 import io.legado.app.help.config.AppConfig
@@ -418,7 +419,7 @@ interface BaseSource : JsExtensions {
             bindings["sourceApi"] = this
             bindings["baseUrl"] = getKey()
             bindings["cookie"] = CookieStore
-            bindings["cache"] = CacheManager
+            bindings["cache"] = ScriptCacheManager
             bindings.apply(bindingsConfig)
         }
         val sharedGlobalStateKey = getSharedGlobalStateKey()

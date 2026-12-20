@@ -309,12 +309,9 @@ object Backup {
         writeListToJson(appDb.dictRuleDao.all, "dictRule.json", backupPath)
         writeListToJson(appDb.autoTaskRuleDao.all(), "autoTask.json", backupPath)
         GSON.toJson(appDb.serverDao.all).let { json ->
-            aes.runCatching {
-                encryptBase64(json)
-            }.getOrDefault(json).let {
-                FileUtils.createFileIfNotExist(backupPath + File.separator + "servers.json")
-                    .writeText(it)
-            }
+            val encrypted = aes.encryptBase64(json)
+            FileUtils.createFileIfNotExist(backupPath + File.separator + "servers.json")
+                .writeText(encrypted)
         }
         if (BackupConfig.cookieContentKey in enabledContentKeys) {
             val encryptedCookies = aes.encryptBase64(GSON.toJson(appDb.cookieDao.all))
@@ -363,9 +360,7 @@ object Backup {
                 ) {
                     when (key) {
                         PreferKey.webDavPassword -> {
-                            putString(key, aes.runCatching {
-                                encryptBase64(value.toString())
-                            }.getOrDefault(value.toString()))
+                            putString(key, aes.encryptBase64(value.toString()))
                         }
 
                         else -> when (value) {

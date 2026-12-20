@@ -42,6 +42,29 @@ open class CatchableNativeJavaObject(
     }
 }
 
+internal class ProtectedNativeJavaObject(
+    scope: VarScope?,
+    javaObject: Any,
+    staticType: TypeInfo,
+    private val protectedNames: Set<String>,
+) : CatchableNativeJavaObject(scope, javaObject, staticType) {
+
+    override fun has(name: String, start: Scriptable): Boolean {
+        if (protectedNames.contains(name)) return false
+        return super.has(name, start)
+    }
+
+    override fun get(name: String, start: Scriptable): Any? {
+        if (protectedNames.contains(name)) return NOT_FOUND
+        return super.get(name, start)
+    }
+
+    override fun put(name: String, start: Scriptable, value: Any?) {
+        if (protectedNames.contains(name)) return
+        super.put(name, start, value)
+    }
+}
+
 internal class CatchableNativeJavaList(
     scope: VarScope?,
     javaObject: Any,

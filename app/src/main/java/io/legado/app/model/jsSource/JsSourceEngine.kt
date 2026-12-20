@@ -9,7 +9,7 @@ import com.script.rhino.RhinoScriptEngine
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.BookSource
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.CacheManager
+import io.legado.app.help.ScriptCacheManager
 import io.legado.app.help.JsExtensions
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.source.getShareScope
@@ -110,7 +110,7 @@ class JsSourceEngine(
             b["sourceApi"] = source
             b["baseUrl"] = source.getKey()
             b["cookie"] = CookieStore
-            b["cache"] = CacheManager
+            b["cache"] = ScriptCacheManager
             args.forEach { (k, v) -> b[k] = v }
         }
         val sharedGlobalStateKey = source.getSharedGlobalStateKey()

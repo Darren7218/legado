@@ -26,13 +26,10 @@ import io.legado.app.help.source.withSourceNavigationContext
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.WebViewRequestConfig
 import io.legado.app.help.webView.WebJsExtensions
-import io.legado.app.help.webView.WebJsExtensions.Companion.getInjectionString
-import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
-import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
-import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebViewPool
 import io.legado.app.help.webView.toWebViewRequestConfig
 import io.legado.app.model.Debug
+import io.legado.app.utils.GSON
 import io.legado.app.utils.runOnUI
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Runnable
@@ -71,6 +68,11 @@ class BackstageWebView(
 
     private val mHandler = Handler(Looper.getMainLooper())
     private val resultCacheKey = buildBackstageResultCacheKey()
+    private val sessionBridgeCache = randomBridgeName()
+    private val sessionBridgeSource = randomBridgeName()
+    private val sessionBridgeJava = randomBridgeName()
+    private val sessionInjectionString =
+        "try{var cache=$sessionBridgeCache,source=$sessionBridgeSource,java=$sessionBridgeJava;}catch(e){}"
     private var compiledSourceRegex: Regex? = null
     private var compiledOverrideUrlRegex: Regex? = null
     private var callback: Callback? = null
@@ -134,13 +136,13 @@ class BackstageWebView(
             when {
                 !html.isNullOrEmpty() -> {
                     if (isRule) {
-                        webView.addJavascriptInterface(WebCacheManager, nameCache)
+                        webView.addJavascriptInterface(WebCacheManager, sessionBridgeCache)
                         preloadedSource?.let {
                             val source = (it as BaseSource).withSourceNavigationContext(navigationContext)
-                            webView.addJavascriptInterface(source, nameSource)
+                            webView.addJavascriptInterface(source, sessionBridgeSource)
                             val webJsExtensions = WebJsExtensions(it, null, webView,
                                 navigationContext = navigationContext)
-                            webView.addJavascriptInterface(webJsExtensions, nameJava)
+                            webView.addJavascriptInterface(webJsExtensions, sessionBridgeJava)
                         }
                     }
                     result?.let {
@@ -203,6 +205,9 @@ class BackstageWebView(
         val released = pooledWebView
         pooledWebView = null
         released?.let {
+            it.realWebView.removeJavascriptInterface(sessionBridgeCache)
+            it.realWebView.removeJavascriptInterface(sessionBridgeSource)
+            it.realWebView.removeJavascriptInterface(sessionBridgeJava)
             if (discardWebView) {
                 WebViewPool.discard(it)
             } else {
@@ -294,7 +299,7 @@ class BackstageWebView(
             if (!ownsWebView(view, navigationContext)) return
             setCookie(url)
             result?.let {
-                view.evaluateJavascript("window.result = $nameCache.getFromMemory('$resultCacheKey')", null)
+                view.evaluateJavascript("window.result = ${GSON.toJson(it)}", null)
             }
             runnable?.let { mHandler.removeCallbacks(it) }
             val nextRunnable = EvalJsRunnable(view, url, getJs())
@@ -340,7 +345,7 @@ class BackstageWebView(
             private val intervals = listOf(200L, 400L, 600L, 800L, 1000L)
             private val mWebView: WeakReference<WebView> = WeakReference(webView)
             private val jsStr = if (isRule) {
-                "$getInjectionString\n$mJavaScript"
+                "$sessionInjectionString\n$mJavaScript"
             } else mJavaScript
             override fun run() {
                 val webView = mWebView.get() ?: return
@@ -531,6 +536,11 @@ class BackstageWebView(
     companion object {
         const val JS = "document.documentElement.outerHTML"
         private val quoteRegex = "^\"|\"$".toRegex()
+
+        private fun randomBridgeName(): String {
+            val token = UUID.randomUUID().toString().replace("-", "")
+            return "b$token"
+        }
     }
 
     abstract class Callback {

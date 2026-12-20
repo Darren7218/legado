@@ -26,6 +26,7 @@ object LibArchiveUtils {
 
     private const val MAX_ARCHIVE_ENTRIES = 10_000
     private const val MAX_ARCHIVE_TOTAL_BYTES = 512L * 1024 * 1024
+    private const val MAX_SINGLE_ENTRY_BYTES = 32L * 1024 * 1024
 
     @Throws(ArchiveException::class)
     fun openArchive(
@@ -174,6 +175,9 @@ object LibArchiveUtils {
                             fd as FileDescriptor?, request, OsConstants.SEEK_CUR
                         )
                     } catch (e: ErrnoException) {
+                        if (e.errno == OsConstants.ESPIPE) {
+                            return@readSetSkipCallback 0L
+                        }
                         throw ArchiveException(Archive.ERRNO_FATAL, "Os.lseek", e)
                     }
                     request
@@ -302,9 +306,13 @@ object LibArchiveUtils {
 
     fun getByteArrayContent(inputStream: InputStream, path: String): ByteArray? {
         val archive = openArchive(inputStream)
+        var entryCount = 0
         try {
             var entry: Long
             while (Archive.readNextHeader(archive).also { entry = it } != 0L) {
+                if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw SecurityException("Too many entries in archive (>$MAX_ARCHIVE_ENTRIES)")
+                }
                 val entryName =
                     getEntryString(ArchiveEntry.pathnameUtf8(entry), ArchiveEntry.pathname(entry))
                         ?: continue
@@ -319,11 +327,17 @@ object LibArchiveUtils {
                 if (entryName == path) {
                     val byteBuffer = ByteBuffer.allocateDirect(DEFAULT_BUFFER_SIZE)
                     val buffer = Buffer()
+                    var totalBytes = 0L
                     while (true) {
                         Archive.readData(archive, byteBuffer)
                         byteBuffer.flip()
-                        if (!byteBuffer.hasRemaining()) {
+                        val remaining = byteBuffer.remaining()
+                        if (remaining <= 0) {
                             return buffer.readByteArray()
+                        }
+                        totalBytes += remaining
+                        if (totalBytes > MAX_SINGLE_ENTRY_BYTES) {
+                            throw SecurityException("Archive entry size limit exceeded")
                         }
                         buffer.write(byteBuffer)
                         byteBuffer.clear()

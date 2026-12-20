@@ -153,7 +153,27 @@ object RhinoClassShutter : ClassShutter {
 
     private val systemClassProtectedName by lazy {
         Collections.unmodifiableSet(
-            hashSetOf("load", "loadLibrary", "exit", "getenv", "getProperty", "setProperty")
+            hashSetOf(
+                "load",
+                "loadLibrary",
+                "exit",
+                "getenv",
+                "getProperty",
+                "setProperty",
+                "getProperties",
+                "setProperties",
+                "clearProperty",
+                "console",
+                "setIn",
+                "setOut",
+                "setErr",
+            )
+        )
+    }
+
+    internal val urlBlockedMethods: Set<String> by lazy {
+        Collections.unmodifiableSet(
+            hashSetOf("openStream", "openConnection", "getContent")
         )
     }
 

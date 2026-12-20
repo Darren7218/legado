@@ -625,6 +625,9 @@ interface JsExtensions : JsEncodeUtils {
         val type = AnalyzeUrl(url, source = getSource(), coroutineContext = context).type
             ?: return ""
         val cacheDir = FileUtils.createFolderIfNotExist(FileUtils.getCachePath())
+        if (content.length / 2L > MAX_JS_FILE_BYTES) {
+            throw NoStackTraceException("文件大小超过限制(${MAX_JS_FILE_BYTES / 1024 / 1024}MB)")
+        }
         val file = resolveDownloadCacheFile(cacheDir, url, type)
         file.createFileReplace()
         HexUtil.decodeHex(content).let {
