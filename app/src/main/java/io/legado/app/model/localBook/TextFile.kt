@@ -166,10 +166,18 @@ class TextFile(private var book: Book) {
      * 按规则解析目录
      */
     private fun analyze(rr: List<String>): Pair<ArrayList<BookChapter>, Int> {
-        val pattern = rr[0].toPattern(Pattern.MULTILINE)
-        val jsStr = rr.getOrNull(1)
-        if (rr[0].isEmpty()) {
+        if (rr.isEmpty() || rr[0].isEmpty()) {
             return analyze()
+        }
+        val pattern = try {
+            rr[0].toPattern(Pattern.MULTILINE)
+        } catch (_: java.util.regex.PatternSyntaxException) {
+            return analyze()
+        }
+        val jsStr = rr.getOrNull(1)
+        val byteLenCharset = when (charset) {
+            Charsets.UTF_16 -> Charsets.UTF_16BE
+            else -> charset
         }
         lastVolumeTitle.value = ""
         val toc = arrayListOf<BookChapter>()
@@ -216,8 +224,8 @@ class TextFile(private var book: Book) {
                     //获取章节内容
                     val chapterContent = blockContent.substring(seekPos, chapterStart)
                     val chapterContentLength = chapterContent.length
-                    val chapterLength = chapterContent.toByteArray(charset).size.toLong()
-                    val titleLength = matcher.group().toByteArray(charset).size.toLong()
+                    val chapterLength = chapterContent.toByteArray(byteLenCharset).size.toLong()
+                    val titleLength = matcher.group().toByteArray(byteLenCharset).size.toLong()
                     val chapterEndOffset = blockByteOffset + chapterLength
                     val lastStart = toc.lastOrNull()?.start ?: curOffset
                     val lastChapter = toc.lastOrNull()
@@ -440,11 +448,11 @@ class TextFile(private var book: Book) {
             if (fileStart == 0L) {
                 val head = readUpTo(bis, 3)
                 head.copyInto(buffer)
-                if (head.size == 3 && Utf8BomUtils.hasBom(buffer)) {
-                    bufferStart = 0
-                    curOffset = 3
-                } else {
-                    bufferStart = head.size
+                val bomBytes = stripTextBom(head, charset)
+                bufferStart = head.size - bomBytes
+                if (bomBytes > 0) {
+                    buffer.copyInto(buffer, 0, bomBytes, head.size)
+                    curOffset = bomBytes.toLong()
                 }
             } else {
                 skipFully(bis, fileStart)
@@ -473,11 +481,32 @@ class TextFile(private var book: Book) {
                     //是否长度超过一章
                     if (strLength > maxLengthWithNoToc) { //在buffer中一章的终止点
                         var end = length
-                        //寻找换行符作为终止点
-                        for (i in chapterOffset + maxLengthWithNoToc until length) {
-                            if (buffer[i] == blank) {
-                                end = i
-                                break
+                        val safeEnd = findSafeChunkEnd(
+                            buffer,
+                            length,
+                            charset,
+                            blank,
+                        )
+                        if (safeEnd > chapterOffset + maxLengthWithNoToc) {
+                            end = safeEnd
+                        } else if (charset == Charsets.UTF_16LE || charset == Charsets.UTF_16BE || charset == Charsets.UTF_16) {
+                            end = length and 1.inv()
+                            if (end <= chapterOffset) end = length
+                        } else {
+                            //寻找换行符作为终止点
+                            for (i in chapterOffset + maxLengthWithNoToc until length) {
+                                if (buffer[i] == blank) {
+                                    end = i + 1
+                                    break
+                                }
+                            }
+                            if (end == length) {
+                                end = (chapterOffset + findSafeChunkEnd(
+                                    buffer.copyOfRange(chapterOffset, length),
+                                    length - chapterOffset,
+                                    charset,
+                                    blank,
+                                )).coerceAtLeast(chapterOffset + 1).coerceAtMost(length)
                             }
                         }
                         val content = String(buffer, chapterOffset, end - chapterOffset, charset)
@@ -735,7 +764,7 @@ internal fun findSafeChunkEnd(
                 }
                 i -= 2
             }
-            return alignedEnd.coerceAtLeast(totalBytes)
+            return if (totalBytes >= 2) alignedEnd else totalBytes
         }
         Charsets.UTF_16BE, Charsets.UTF_16 -> {
             val alignedEnd = totalBytes and 1.inv()
@@ -746,7 +775,7 @@ internal fun findSafeChunkEnd(
                 }
                 i -= 2
             }
-            return alignedEnd.coerceAtLeast(totalBytes)
+            return if (totalBytes >= 2) alignedEnd else totalBytes
         }
         else -> {
             for (i in totalBytes - 1 downTo 0) {

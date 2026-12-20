@@ -193,30 +193,35 @@ public class AndroidZipFile implements ZipConstants {
          * FIXME: This searches the whole file in a very slow manner if the
          * file isn't a zip file.
          */
-        //long pos = raf.length() - ENDHDR;
-        long pos = PfdHelper.length(pfd) - ENDHDR;
-        byte[] ebs = new byte[CENHDR];
-
-        do {
-            if (pos < 0)
-                throw new ZipException
-                        ("central directory not found, probably not a zip file: " + name);
-            //raf.seek(pos--);
-            seek(pfd, pos--);
+        long fileLen = PfdHelper.length(pfd);
+        if (fileLen < ENDHDR) {
+            throw new ZipException("central directory not found, probably not a zip file: " + name);
         }
-        //while (readLeInt(raf, ebs) != ENDSIG);
-        while (readLeInt(pfd, ebs) != ENDSIG);
+        int searchLen = (int) Math.min(fileLen, 65535L + ENDHDR);
+        long searchStart = fileLen - searchLen;
+        byte[] tail = new byte[searchLen];
+        seek(pfd, searchStart);
+        PfdHelper.readFully(pfd, tail, 0, searchLen);
 
-        if (PfdHelper.skipBytes(pfd, ENDTOT - ENDNRD) != ENDTOT - ENDNRD)
-            throw new EOFException(name);
-        //int count = readLeShort(raf, ebs);
-        int count = readLeShort(pfd, ebs);
-        if (PfdHelper.skipBytes(pfd, ENDOFF - ENDSIZ) != ENDOFF - ENDSIZ)
-            throw new EOFException(name);
-        int centralOffset = readLeInt(pfd, ebs);
+        int eocdIdx = -1;
+        for (int i = searchLen - ENDHDR; i >= 0; i--) {
+            if (readLeInt(tail, i) == ENDSIG) {
+                eocdIdx = i;
+                break;
+            }
+        }
+        if (eocdIdx < 0) {
+            throw new ZipException("central directory not found, probably not a zip file: " + name);
+        }
+
+        int count = readLeShort(tail, eocdIdx + ENDTOT);
+        long centralOffset = readLeInt(tail, eocdIdx + ENDOFF) & 0xffffffffL;
+        if (centralOffset > fileLen) {
+            throw new ZipException("Invalid central directory offset: " + centralOffset);
+        }
 
         entries = new HashMap<>(count + count / 2);
-        //raf.seek(centralOffset);
+        byte[] ebs = new byte[CENHDR];
         seek(pfd, centralOffset);
 
         byte[] buffer = new byte[16];
@@ -235,7 +240,10 @@ public class AndroidZipFile implements ZipConstants {
             int extraLen = readLeShort(ebs, CENEXT);
             int commentLen = readLeShort(ebs, CENCOM);
 
-            int offset = readLeInt(ebs, CENOFF);
+            long offset = readLeInt(ebs, CENOFF) & 0xffffffffL;
+            if (offset > fileLen) {
+                throw new ZipException("Invalid entry offset: " + offset);
+            }
 
             int needBuffer = Math.max(nameLen, commentLen);
             if (buffer.length < needBuffer)
@@ -387,6 +395,21 @@ public class AndroidZipFile implements ZipConstants {
                 final Inflater inf = new Inflater(true);
                 return new InflaterInputStream(is, inf) {
                     private boolean closed = false;
+                    private boolean eofDummyProvided = false;
+
+                    @Override
+                    protected void fill() throws IOException {
+                        if (eofDummyProvided) {
+                            throw new EOFException("Unexpected end of ZLIB input stream");
+                        }
+                        len = in.read(buf, 0, buf.length);
+                        if (len == -1) {
+                            buf[0] = 0;
+                            len = 1;
+                            eofDummyProvided = true;
+                        }
+                        inf.setInput(buf, 0, len);
+                    }
 
                     @Override
                     public void close() throws IOException {

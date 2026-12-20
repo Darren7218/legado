@@ -166,12 +166,7 @@ public class NCXDocumentV2 {
         }
         String result = DOMUtil
                 .getAttribute(contentElement, NAMESPACE_NCX, NCXAttributes.src);
-        try {
-            result = URLDecoder.decode(result, Constants.CHARACTER_ENCODING);
-        } catch (UnsupportedEncodingException e) {
-            Log.e(TAG, e.getMessage());
-        }
-        return result;
+        return ResourceUtil.decodeHref(result);
     }
 
     private static String readNavLabel(Element navpointElement) {

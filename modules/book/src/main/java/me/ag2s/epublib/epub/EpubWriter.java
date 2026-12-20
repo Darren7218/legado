@@ -58,16 +58,15 @@ public class EpubWriter {
         }
         epubWriterProcessor.setTotalProgress(epubWriterProcessor.getTotalProgress() + book.getResources().size());
         book = processBook(book);
-        ZipOutputStream resultStream = new ZipOutputStream(out);
-        //resultStream.setLevel(ZipOutputStream.STORED);
-        writeMimeType(resultStream);
-        writeContainer(resultStream);
-        initTOCResource(book);
-        epubWriterProcessor.updateCurrentProgress(1);
-        writeResources(book, resultStream);
-        writePackageDocument(book, resultStream);
-        epubWriterProcessor.updateCurrentProgress(epubWriterProcessor.getCurrentProgress() + 1);
-        resultStream.close();
+        try (ZipOutputStream resultStream = new ZipOutputStream(out)) {
+            writeMimeType(resultStream);
+            writeContainer(resultStream);
+            initTOCResource(book);
+            epubWriterProcessor.updateCurrentProgress(1);
+            writeResources(book, resultStream);
+            writePackageDocument(book, resultStream);
+            epubWriterProcessor.updateCurrentProgress(epubWriterProcessor.getCurrentProgress() + 1);
+        }
         epubWriterProcessor.updateCurrentProgress(epubWriterProcessor.getCurrentProgress() + 1);
         if (Objects.nonNull(epubWriterProcessor.getCallback())) {
             epubWriterProcessor.getCallback().onEnd(book);
@@ -81,7 +80,7 @@ public class EpubWriter {
         return book;
     }
 
-    private void initTOCResource(EpubBook book) {
+    private void initTOCResource(EpubBook book) throws IOException {
         Resource tocResource;
         try {
             if (book.isEpub3()) {
@@ -96,13 +95,15 @@ public class EpubWriter {
             }
             book.getSpine().setTocResource(tocResource);
             book.getResources().add(tocResource);
+        } catch (IOException ex) {
+            throw ex;
         } catch (Exception ex) {
-            Log.e(TAG, "Error writing table of contents: " + ex.getClass().getName() + ": " + ex.getMessage(), ex);
+            throw new IOException("Error writing table of contents: " + ex.getMessage(), ex);
         }
     }
 
 
-    private void writeResources(EpubBook book, ZipOutputStream resultStream) {
+    private void writeResources(EpubBook book, ZipOutputStream resultStream) throws IOException {
         for (Resource resource : book.getResources().getAll()) {
             writeResource(resource, resultStream);
             epubWriterProcessor.updateCurrentProgress(epubWriterProcessor.getCurrentProgress() + 1);
@@ -115,18 +116,15 @@ public class EpubWriter {
      * @param resource     resource
      * @param resultStream resultStream
      */
-    private void writeResource(Resource resource, ZipOutputStream resultStream) {
+    private void writeResource(Resource resource, ZipOutputStream resultStream) throws IOException {
         if (resource == null) {
             return;
         }
-        try {
-            resultStream.putNextEntry(new ZipEntry("OEBPS/" + resource.getHref()));
-            InputStream inputStream = resource.getInputStream();
-
+        resultStream.putNextEntry(new ZipEntry("OEBPS/" + resource.getHref()));
+        try (InputStream inputStream = resource.getInputStream()) {
             IOUtil.copy(inputStream, resultStream);
-            inputStream.close();
-        } catch (Exception e) {
-            Log.e(TAG, e.getMessage(), e);
+        } finally {
+            resultStream.closeEntry();
         }
     }
 

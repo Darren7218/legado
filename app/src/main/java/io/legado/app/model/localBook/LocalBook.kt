@@ -1,5 +1,7 @@
 package io.legado.app.model.localBook
 
+import io.legado.app.utils.toFileOrContentUri
+
 import android.net.Uri
 import android.util.Base64
 import androidx.documentfile.provider.DocumentFile
@@ -386,6 +388,11 @@ object LocalBook {
                 action()
             }
 
+            fileName.endsWith(".txt", true) -> synchronized(TextFile) {
+                TextFile.clear()
+                action()
+            }
+
             else -> action()
         }
     }
@@ -581,7 +588,7 @@ object LocalBook {
         inputStream.use {
             val defaultBookTreeUri = AppConfig.defaultBookTreeUri
             if (defaultBookTreeUri.isNullOrBlank()) throw NoBooksDirException()
-            val treeUri = defaultBookTreeUri.toUri()
+            val treeUri = defaultBookTreeUri.toFileOrContentUri()
             return if (treeUri.isContentScheme()) {
                 val treeDoc = DocumentFile.fromTreeUri(appCtx, treeUri)
                     ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")

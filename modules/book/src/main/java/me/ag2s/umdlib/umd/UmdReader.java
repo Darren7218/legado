@@ -22,6 +22,7 @@ public class UmdReader {
     private static final int MAX_TOTAL_CONTENT_BYTES = 128 * 1024 * 1024;
     private static final int MAX_CHAPTER_OFFSETS_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CHAPTER_COUNT = 1_000_000;
+    private static final int MAX_SECTION_BYTES = 16 * 1024 * 1024;
     UmdBook book;
     InputStream inputStream;
     int _AdditionalCheckNumber;
@@ -75,15 +76,22 @@ public class UmdReader {
     private void readAdditionalSection(short segType, int additionalCheckNumber, int length, StreamReader reader) throws Exception {
         switch (segType) {
             case 14:
-                //this._TotalImageList.Add((object) Image.FromStream((Stream) new MemoryStream(reader.ReadBytes((int) length))));
-                break;
             case 15:
-                //this._TotalImageList.Add((object) Image.FromStream((Stream) new MemoryStream(reader.ReadBytes((int) length))));
+                if (length < 0 || length > MAX_SECTION_BYTES) {
+                    throw new IOException("Invalid UMD image section length: " + length);
+                }
+                reader.readBytes(length);
                 break;
             case 129:
+                if (length < 0 || length > MAX_SECTION_BYTES) {
+                    throw new IOException("Invalid UMD section 129 length: " + length);
+                }
                 reader.readBytes(length);
                 break;
             case 130:
+                if (length < 0 || length > MAX_SECTION_BYTES) {
+                    throw new IOException("Invalid UMD cover length: " + length);
+                }
                 //byte[] covers = reader.readBytes(length);
                 book.setCover(new UmdCover(reader.readBytes(length)));
                 //this._Book.Cover = BitmapImage.FromStream((Stream) new MemoryStream(reader.ReadBytes((int) length)));
@@ -99,6 +107,9 @@ public class UmdReader {
                 break;
             case 132:
                 if (this._AdditionalCheckNumber != additionalCheckNumber) {
+                    if (length < 0 || length > MAX_SECTION_BYTES) {
+                        throw new IOException("Invalid UMD compressed chunk length: " + length);
+                    }
                     byte[] decompressed = UmdUtils.decompress(reader.readBytes(length));
                     if (book.getChapters().contents.size() + decompressed.length > MAX_TOTAL_CONTENT_BYTES) {
                         throw new IOException("UMD total content exceeds safe size limit");

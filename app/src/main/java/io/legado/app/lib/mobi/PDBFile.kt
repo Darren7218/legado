@@ -45,7 +45,9 @@ class PDBFile(
         var pos = startPosition
         while (dst.hasRemaining()) {
             val read = fc.read(dst, pos)
-            if (read <= 0) break
+            if (read <= 0) {
+                throw java.io.EOFException("Unexpected EOF while reading PDB record at offset $pos")
+            }
             pos += read
         }
     }
@@ -54,12 +56,19 @@ class PDBFile(
         if (index !in 0..<recordCount) {
             throw IndexOutOfBoundsException("Record index out of bounds")
         }
-        val len = offsets.getOrElse(index + 1) { fc.size().toInt() } - offsets[index]
-        if (len < 0 || len > MAX_PDB_RECORD_SIZE) {
-            throw IllegalStateException("Invalid PDB record length: $len")
+        val fileSize = fc.size()
+        val start = offsets[index].toLong() and 0xffffffffL
+        val end = if (index + 1 < offsets.size) {
+            offsets[index + 1].toLong() and 0xffffffffL
+        } else {
+            fileSize
         }
-        val buffer = ByteBuffer.allocate(len)
-        readFully(buffer, offsets[index].toLong())
+        val lenLong = end - start
+        if (start > fileSize || end > fileSize || lenLong < 0L || lenLong > MAX_PDB_RECORD_SIZE) {
+            throw IllegalStateException("Invalid PDB record bounds: start=$start end=$end fileSize=$fileSize")
+        }
+        val buffer = ByteBuffer.allocate(lenLong.toInt())
+        readFully(buffer, start)
         buffer.flip()
         return buffer
     }

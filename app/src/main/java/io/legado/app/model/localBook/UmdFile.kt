@@ -106,8 +106,8 @@ class UmdFile(var book: Book) {
         } else {
             upBookCover()
             val hd = umd.header
-            book.name = hd.title
-            book.author = hd.author
+            book.name = hd.title ?: book.originName
+            book.author = hd.author.orEmpty()
             book.kind = hd.bookType
         }
     }

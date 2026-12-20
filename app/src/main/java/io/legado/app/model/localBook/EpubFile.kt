@@ -185,6 +185,7 @@ class EpubFile(var book: Book) : AutoCloseable {
         }
 
         private val COVER_PAGE_REGEX = Regex("^(?:cover|bookcover|frontcover)(?:[_-]?\\d+)?\\.(?:x?html?)$")
+        private const val MAX_EPUB_IMAGE_BYTES = 32L * 1024 * 1024
         private val XML_ENCODING_REGEX = Regex("<?xml[^>]*encoding=['\"]([^'\"]+)['\"]", RegexOption.IGNORE_CASE)
     }
 
@@ -335,7 +336,14 @@ class EpubFile(var book: Book) : AutoCloseable {
 
         val resourceCharset = resolveResourceCharset(res, mCharset)
         // Jsoup可能会修复不规范的xhtml文件 解析处理后再获取
-        var bodyElement = Jsoup.parse(String(res.data, resourceCharset)).body()
+        val rawBodyHtml = try {
+            String(res.data, resourceCharset)
+        } finally {
+            if (res is me.ag2s.epublib.domain.LazyResource) {
+                res.close()
+            }
+        }
+        var bodyElement = Jsoup.parse(rawBodyHtml).body()
         bodyElement.children().run {
             select("script").remove()
             select("style").remove()
@@ -413,14 +421,30 @@ class EpubFile(var book: Book) : AutoCloseable {
     }
 
     private fun getImage(href: String): InputStream? {
-        if (href == "cover.jpeg") return epubBook?.coverImage?.inputStream
-        val resources = epubBook?.resources ?: return null
-        resources.getByHref(href)?.inputStream?.let { return it }
-        val abHref = decodeEpubHref(href)
-        if (abHref != href) {
-            return resources.getByHref(abHref)?.inputStream
-        }
-        return null
+        val resource = if (href == "cover.jpeg") {
+            epubBook?.coverImage
+        } else {
+            val resources = epubBook?.resources ?: return null
+            resources.getByHref(href) ?: decodeEpubHref(href).takeIf { it != href }?.let {
+                resources.getByHref(it)
+            }
+        } ?: return null
+        val bytes = resource.inputStream?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > MAX_EPUB_IMAGE_BYTES) {
+                    throw IOException("EPUB image exceeds safe size limit")
+                }
+                out.write(buf, 0, read)
+            }
+            out.toByteArray()
+        } ?: return null
+        return java.io.ByteArrayInputStream(bytes)
     }
 
     private fun upBookCover(fastCheck: Boolean = false) {
@@ -516,8 +540,9 @@ class EpubFile(var book: Book) : AutoCloseable {
                     var title = resource.title.orEmpty()
                     if (title.isEmpty()) {
                         try {
+                            val titleCharset = resolveResourceCharset(resource, mCharset)
                             val doc =
-                                Jsoup.parse(String(resource.data, mCharset))
+                                Jsoup.parse(String(resource.data, titleCharset))
                             val elements = doc.getElementsByTag("title")
                             if (elements.isNotEmpty()) {
                                 title = elements[0].text()
@@ -583,9 +608,11 @@ class EpubFile(var book: Book) : AutoCloseable {
             val chapter = BookChapter()
             var title = content.title
             if (title.isNullOrEmpty()) {
-                val resourceData = epubBook?.resources?.getByHref(content.href)?.data ?: content.data
+                val titleResource = epubBook?.resources?.getByHref(content.href) ?: content
+                val resourceData = titleResource.data
+                val titleCharset = resolveResourceCharset(titleResource, mCharset)
                 val elements = resourceData?.let {
-                    Jsoup.parse(String(it, mCharset)).getElementsByTag("title")
+                    Jsoup.parse(String(it, titleCharset)).getElementsByTag("title")
                 }
                 title =
                     if (!elements.isNullOrEmpty() && elements[0].text().isNotBlank())

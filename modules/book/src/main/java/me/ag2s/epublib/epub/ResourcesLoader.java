@@ -73,8 +73,9 @@ public class ResourcesLoader {
             if (shouldLoadLazy(href, lazyLoadedTypes)) {
                 resource = new LazyResource(resourceProvider, zipEntry.getSize(), href);
             } else {
-                resource = ResourceUtil
-                        .createResource(zipEntry.getName(), zipFileWrapper.getInputStream(zipEntry));
+                try (java.io.InputStream entryStream = zipFileWrapper.getInputStream(zipEntry)) {
+                    resource = ResourceUtil.createResource(zipEntry.getName(), entryStream);
+                }
             }
 
             if (resource.getMediaType() == MediaTypes.XHTML) {

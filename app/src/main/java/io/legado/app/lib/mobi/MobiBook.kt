@@ -179,10 +179,20 @@ abstract class MobiBook(
                 value = (value shl 7) or (byte and 0b111_1111)
             }
             extraSize += value
+            if (extraSize < 0 || extraSize > byteArray.size) {
+                return byteArray
+            }
         }
         if (multibyte) {
-            val byte = byteArray[byteArray.lastIndex - extraSize]
+            val flagIdx = byteArray.lastIndex - extraSize
+            if (flagIdx < 0 || flagIdx >= byteArray.size) {
+                return byteArray
+            }
+            val byte = byteArray[flagIdx]
             extraSize += (byte and 0b11) + 1
+        }
+        if (extraSize < 0 || extraSize > byteArray.size) {
+            return byteArray
         }
         return byteArray.copyOfRange(0, byteArray.size - extraSize)
     }
@@ -220,9 +230,12 @@ abstract class MobiBook(
             array.add(it)
         }
 
+        val visited = HashSet<Int>()
+
         fun getChildren(item: NCX): NCX {
+            if (!visited.add(item.index)) return item
             if (item.firstChild == null) return item
-            item.children = parentItemMap[item.index]?.map(::getChildren)
+            item.children = parentItemMap[item.index]?.filter { it.index !in visited }?.map(::getChildren)
             return item
         }
 
@@ -391,6 +404,7 @@ abstract class MobiBook(
                     if (byte and 0b1000_0000 != 0) break
                 }
                 pos += length
+                if (value < 0 || pos + value > array.size) break
                 val result = record.readString(pos, value, charset)
                 pos += value
                 cncx[cncxRecordOffset + index] = result

@@ -31,7 +31,7 @@ object ArchiveUtils {
         path: String = TEMP_PATH,
         filter: ((String) -> Boolean)? = null
     ): List<File> {
-        return deCompress(Uri.parse(archivePath), path, filter)
+        return deCompress(archivePath.toFileOrContentUri(), path, filter)
     }
 
     fun deCompress(
@@ -104,7 +104,7 @@ object ArchiveUtils {
         archiveName: String,
         workPath: String
     ): FileDoc {
-        return FileDoc.fromUri(Uri.parse(workPath), true)
+        return FileDoc.fromUri(workPath.toFileOrContentUri(), true)
             .createFolderIfNotExist(MD5Utils.md5Encode16(archiveName))
     }
 }

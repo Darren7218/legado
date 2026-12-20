@@ -103,7 +103,7 @@ public class IOUtil {
             ByteArrayOutputStream result;
 
             if (size > 0) {
-                result = new ByteArrayOutputStream(size);
+                result = new ByteArrayOutputStream(Math.min(size, 65536));
             } else {
                 result = new ByteArrayOutputStream();
             }

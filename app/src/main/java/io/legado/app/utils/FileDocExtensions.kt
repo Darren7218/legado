@@ -74,11 +74,11 @@ data class FileDoc(
         }
 
         fun fromDir(path: String): FileDoc {
-            return fromUri(path.toUri(), true)
+            return fromUri(path.toFileOrContentUri(), true)
         }
 
         fun fromFile(path: String): FileDoc {
-            return fromUri(path.toUri(), false)
+            return fromUri(path.toFileOrContentUri(), false)
         }
 
         fun fromDir(uri: Uri): FileDoc {
@@ -445,3 +445,6 @@ fun DocumentFile.checkWrite(): Boolean {
         file?.delete()
     }
 }
+
+fun String.toFileOrContentUri(): Uri =
+    if (isUri()) toUri() else Uri.fromFile(File(this))

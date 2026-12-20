@@ -65,7 +65,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
 
         URI packagePath;
         try {
-            packagePath = new URI(packageHref);
+            packagePath = new URI(URLEncodeUtil.encode(packageHref));
         } catch (URISyntaxException e) {
             throw new RuntimeException(e);
         }
@@ -113,11 +113,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
             String resolvedHref = resolvePath(packagePath, href);
             itemElement.setAttribute("href", resolvedHref);
             fixedElements.add(itemElement);
-            try {
-                href = URLDecoder.decode(resolvedHref, Constants.CHARACTER_ENCODING);
-            } catch (UnsupportedEncodingException e) {
-                Log.e(TAG, e.getMessage());
-            }
+            href = ResourceUtil.decodeHref(resolvedHref);
             originItemHrefSet.add(href);
         }
 
@@ -180,11 +176,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
             String href = DOMUtil
                     .getAttribute(itemElement, NAMESPACE_OPF, OPFAttributes.href);
 
-            try {
-                href = URLDecoder.decode(href, Constants.CHARACTER_ENCODING);
-            } catch (UnsupportedEncodingException e) {
-                Log.e(TAG, e.getMessage());
-            }
+            href = ResourceUtil.decodeHref(href);
             String mediaTypeName = DOMUtil
                     .getAttribute(itemElement, NAMESPACE_OPF, OPFAttributes.media_type);
             Resource resource = resources.remove(href);
@@ -474,11 +466,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
     private static String resolvePath(URI parentPath, String href) {
         href = URLEncodeUtil.encode(href);
         String resolved = parentPath.resolve(href).toString();
-        try {
-            return URLDecoder.decode(resolved, Constants.CHARACTER_ENCODING);
-        } catch (UnsupportedEncodingException e) {
-            throw new RuntimeException(e);
-        }
+        return ResourceUtil.decodeHref(resolved);
     }
 
     /**

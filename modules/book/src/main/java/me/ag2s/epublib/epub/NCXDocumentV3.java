@@ -117,12 +117,35 @@ public class NCXDocumentV3 {
             Document ncxDocument = ResourceUtil.getAsDocument(ncxResource);
             Log.d(TAG, ncxDocument.getNodeName());
 
-            Element navMapElement = (Element) ncxDocument.getElementsByTagName(XHTMLTgs.nav).item(0);
+            org.w3c.dom.NodeList navNodes = ncxDocument.getElementsByTagName(XHTMLTgs.nav);
+            Element navMapElement = null;
+            Element firstNavWithOl = null;
+            for (int i = 0; i < navNodes.getLength(); i++) {
+                Element candidate = (Element) navNodes.item(i);
+                Element ol = (Element) candidate.getElementsByTagName(XHTMLTgs.ol).item(0);
+                if (ol == null) continue;
+                if (firstNavWithOl == null) {
+                    firstNavWithOl = ol;
+                }
+                String epubType = candidate.getAttribute("epub:type");
+                if (epubType.isEmpty()) {
+                    epubType = candidate.getAttributeNS("http://www.idpf.org/2007/ops", "type");
+                }
+                for (String token : epubType.trim().split("\\s+")) {
+                    if ("toc".equalsIgnoreCase(token)) {
+                        navMapElement = ol;
+                        break;
+                    }
+                }
+                if (navMapElement != null) break;
+            }
             if (navMapElement == null) {
-                Log.d(TAG, "epub3目录文件未发现nav节点，尝试使用epub2的规则解析");
+                navMapElement = firstNavWithOl;
+            }
+            if (navMapElement == null) {
+                Log.d(TAG, "epub3目录文件未发现nav/ol节点，尝试使用epub2的规则解析");
                 return NCXDocumentV2.read(book, epubReader);
             }
-            navMapElement = (Element) navMapElement.getElementsByTagName(XHTMLTgs.ol).item(0);
             Log.d(TAG, navMapElement.getTagName());
 
             TableOfContents tableOfContents = new TableOfContents(
@@ -233,13 +256,7 @@ public class NCXDocumentV3 {
         }
         String result = DOMUtil
                 .getAttribute(contentElement, "", XHTMLAttributes.href);
-        try {
-            result = URLDecoder.decode(result, Constants.CHARACTER_ENCODING);
-        } catch (UnsupportedEncodingException e) {
-            Log.e(TAG, e.getMessage());
-        }
-
-        return result;
+        return ResourceUtil.decodeHref(result);
 
     }
 

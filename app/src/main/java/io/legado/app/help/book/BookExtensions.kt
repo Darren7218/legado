@@ -2,6 +2,8 @@
 
 package io.legado.app.help.book
 
+import io.legado.app.utils.toFileOrContentUri
+
 import android.net.Uri
 import androidx.core.net.toUri
 import com.script.buildScriptBindings
@@ -140,7 +142,7 @@ fun Book.getLocalUri(): Uri {
 
     // 查找书籍保存目录
     if (!defaultBookDir.isNullOrBlank()) {
-        val treeUri = defaultBookDir.toUri()
+        val treeUri = defaultBookDir.toFileOrContentUri()
         val treeFileDoc = FileDoc.fromUri(treeUri, true)
         if (!treeFileDoc.exists()) {
             appCtx.toastOnUi("书籍保存目录失效，请重新设置！")
@@ -176,7 +178,7 @@ fun Book.getLocalUri(): Uri {
 fun Book.getArchiveUri(): Uri? {
     val defaultBookDir = AppConfig.defaultBookTreeUri
     return if (isArchive && !defaultBookDir.isNullOrBlank()) {
-        FileDoc.fromUri(defaultBookDir.toUri(), true)
+        FileDoc.fromUri(defaultBookDir.toFileOrContentUri(), true)
             .find(archiveName)?.uri
     } else {
         null

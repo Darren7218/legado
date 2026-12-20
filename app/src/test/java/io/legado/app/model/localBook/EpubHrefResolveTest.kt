@@ -67,7 +67,7 @@ class EpubHrefResolveTest {
         assertTrue(source.contains("decodeEpubHref(href)"))
         assertTrue(source.contains("cover.recycle()"))
         assertTrue(source.contains("FileOutputStream(coverFile).use"))
-        assertTrue(source.contains("epubBook?.resources?.getByHref(content.href)?.data"))
+        assertTrue(source.contains("epubBook?.resources?.getByHref(content.href) ?: content"))
     }
 
     private fun projectFile(pathInApp: String): File =

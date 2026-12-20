@@ -77,8 +77,43 @@ public class ResourceUtil {
             return null;
         }
         MediaType mediaType = MediaTypes.determineMediaType(file.getName());
-        byte[] data = IOUtil.toByteArray(new FileInputStream(file));
+        byte[] data;
+        try (FileInputStream input = new FileInputStream(file)) {
+            data = IOUtil.toByteArray(input);
+        }
         return new Resource(data, mediaType);
+    }
+
+    /**
+     * RFC-3986 percent decoding that preserves literal '+' and tolerates bare '%'.
+     */
+    public static String decodeHref(String raw) {
+        if (raw == null || raw.indexOf('%') < 0) {
+            return raw;
+        }
+        byte[] out = new byte[raw.length()];
+        int outLen = 0;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '%' && i + 2 < raw.length()) {
+                int hi = Character.digit(raw.charAt(i + 1), 16);
+                int lo = Character.digit(raw.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out[outLen++] = (byte) ((hi << 4) | lo);
+                    i += 2;
+                    continue;
+                }
+            }
+            byte[] encoded = String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (outLen + encoded.length > out.length) {
+                byte[] grown = new byte[Math.max(out.length * 2, outLen + encoded.length)];
+                System.arraycopy(out, 0, grown, 0, outLen);
+                out = grown;
+            }
+            System.arraycopy(encoded, 0, out, outLen, encoded.length);
+            outLen += encoded.length;
+        }
+        return new String(out, 0, outLen, java.nio.charset.StandardCharsets.UTF_8);
     }
 
 
