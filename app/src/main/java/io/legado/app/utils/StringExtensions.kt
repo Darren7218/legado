@@ -75,8 +75,13 @@ fun String?.isXml(): Boolean =
 
 private val falseBooleanRegex = Regex("(?i)^(?:false|no|not|0|0.0)$")
 private val chineseCharRegex = Pattern.compile("[\u4e00-\u9fa5]")
-private val icuZhCollatorLocal = object : ThreadLocal<Collator>() {
-    override fun initialValue(): Collator = Collator.getInstance(ULocale.SIMPLIFIED_CHINESE)
+@androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.N)
+private object IcuZhCollator {
+    val local = object : ThreadLocal<Collator>() {
+        override fun initialValue(): Collator = Collator.getInstance(ULocale.SIMPLIFIED_CHINESE)
+    }
+    fun compare(a: String, b: String): Int =
+        (local.get() ?: Collator.getInstance(ULocale.SIMPLIFIED_CHINESE)).compare(a, b)
 }
 private val javaZhCollatorLocal = object : ThreadLocal<java.text.Collator>() {
     override fun initialValue(): java.text.Collator = java.text.Collator.getInstance(Locale.CHINA)
@@ -123,7 +128,7 @@ fun String?.renameGroupExact(oldGroup: String, newGroup: String?): String? {
 @SuppressLint("ObsoleteSdkInt")
 fun String.cnCompare(other: String): Int {
     return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-        (icuZhCollatorLocal.get() ?: Collator.getInstance(ULocale.SIMPLIFIED_CHINESE)).compare(this, other)
+        IcuZhCollator.compare(this, other)
     } else {
         (javaZhCollatorLocal.get() ?: java.text.Collator.getInstance(Locale.CHINA)).compare(this, other)
     }

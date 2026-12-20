@@ -84,11 +84,7 @@ android {
                 signingConfig = signingConfigs.myConfig
             }
             applicationIdSuffix '.release'
-            if (getApplicationIdSuffix() == '.releaseA') {
-                manifestPlaceholders.put("app_name", "@string/app_name_a")
-            } else {
-                manifestPlaceholders.put("app_name", "@string/app_name")
-            }
+            manifestPlaceholders.put("app_name", "@string/app_name")
 
             minifyEnabled true
             shrinkResources = true
@@ -119,11 +115,8 @@ android {
     }
     // 设定Room的KSP参数
     ksp {
-        arg("room.incremental", "true")
         arg("room.expandProjection", "true")
         arg("room.generateKotlin", "false")
-        //arg("room.schemaLocation", "$projectDir/schemas")
-
     }
 
     compileOptions {
@@ -181,13 +174,9 @@ android {
     }
     lint {
         checkDependencies = true
+        lintConfig = file('lint.xml')
         //忽略string翻译缺失，后面需要翻译时去掉，todo
         disable += 'MissingTranslation'
-    }
-    tasks.withType(JavaCompile).tap {
-        configureEach {
-            //options.compilerArgs << "-Xlint:unchecked"
-        }
     }
 }
 
@@ -206,11 +195,15 @@ tasks.register('jacocoTestAppDebugUnitTestReport', JacocoReport) {
             '**/databinding/*',
             '**/*_Impl*.*'
     ]
-    def kotlinClasses = fileTree(dir: "${layout.buildDirectory.get()}/tmp/kotlin-classes/appDebug", excludes: fileFilter)
-    def javaClasses = fileTree(dir: "${layout.buildDirectory.get()}/intermediates/javac/appDebug/compileAppDebugJavaWithJavac/classes", excludes: fileFilter)
-    classDirectories.setFrom(files([kotlinClasses, javaClasses]))
-    sourceDirectories.setFrom(files(['src/main/java']))
-    executionData.setFrom(fileTree(dir: layout.buildDirectory.get().asFile, includes: ['jacoco/testAppDebugUnitTest.exec']))
+    def kotlinClasses = layout.buildDirectory.dir('tmp/kotlin-classes/appDebug').map { dir ->
+        fileTree(dir: dir, excludes: fileFilter)
+    }
+    def javaClasses = layout.buildDirectory.dir('intermediates/javac/appDebug/compileAppDebugJavaWithJavac/classes').map { dir ->
+        fileTree(dir: dir, excludes: fileFilter)
+    }
+    classDirectories.setFrom(kotlinClasses, javaClasses)
+    sourceDirectories.setFrom(files('src/main/java'))
+    executionData.setFrom(layout.buildDirectory.file('jacoco/testAppDebugUnitTest.exec'))
 }
 
 def mockitoAgent = configurations.create('mockitoAgent') {
@@ -218,11 +211,21 @@ def mockitoAgent = configurations.create('mockitoAgent') {
     transitive = false
 }
 
+abstract class MockitoAgentArgProvider implements org.gradle.process.CommandLineArgumentProvider {
+    @org.gradle.api.tasks.Classpath
+    abstract org.gradle.api.file.ConfigurableFileCollection getAgentJar()
+
+    @Override
+    Iterable<String> asArguments() {
+        ["-javaagent:${agentJar.asPath}"]
+    }
+}
+
 tasks.withType(Test).configureEach {
     // Attach explicitly on Java 21 instead of relying on runtime self-attachment.
-    jvmArgumentProviders.add({
-        ["-javaagent:${mockitoAgent.asPath}"]
-    } as org.gradle.process.CommandLineArgumentProvider)
+    def provider = objects.newInstance(MockitoAgentArgProvider)
+    provider.agentJar.from(mockitoAgent)
+    jvmArgumentProviders.add(provider)
 }
 
 dependencies {
@@ -246,6 +249,7 @@ dependencies {
     implementation(libs.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.window)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.appcompat.appcompat)
     implementation(libs.activity.ktx)
     implementation(libs.fragment.ktx)

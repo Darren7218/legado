@@ -23,9 +23,6 @@ android {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
     }
-    lint {
-        checkDependencies = true
-    }
     tasks.withType(JavaCompile).tap {
         configureEach {
             options.compilerArgs << "-Xlint:deprecation"

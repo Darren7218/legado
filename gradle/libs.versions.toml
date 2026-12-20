@@ -10,6 +10,7 @@ constraintlayout = "2.2.1"
 core = "1.18.0"
 splashscreen = "1.0.1"
 window = "1.4.0"
+profileinstaller = "1.4.1"
 flexbox = "3.0.0"
 fragment = "1.8.9"
 documentfile = "1.1.0"
@@ -54,7 +55,6 @@ pdfbox-android = "2.0.27.0"
 #noinspection NewerVersionAvailable
 jsoup = "1.23.2"
 
-# 新版本使用了 Android 6 以下缺少的 Arrays.setAll 方法，导致进入阅读界面会崩溃
 #noinspection GradleDependency,NewerVersionAvailable
 commonsText = "1.13.1"
 
@@ -96,6 +96,7 @@ androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayo
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "core" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "splashscreen" }
 androidx-window = { module = "androidx.window:window", version.ref = "window" }
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 
 androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version = "3.6.1" }
 

@@ -242,7 +242,9 @@ class RemoteControlPlayer(
                             handler()
                             Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                         } else {
-                            Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                            Futures.immediateFuture(
+                                SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED)
+                            )
                         }
                     }
 

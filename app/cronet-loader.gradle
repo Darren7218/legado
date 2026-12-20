@@ -2,6 +2,16 @@ import java.security.MessageDigest
 import java.util.jar.JarOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
@@ -17,23 +27,33 @@ buildscript {
     dependencies { classpath 'org.ow2.asm:asm-tree:9.8' }
 }
 
-// Version-pinned adaptation. Keep the checked-in official JAR byte-for-byte intact.
-// Cronet 152's public setLibraryLoader() is a no-op; reconnect its actual load site instead.
-def original = file('cronetlib/cronet_impl_native_java.jar')
-def adapted = layout.buildDirectory.file('cronet-dynamic/cronet_impl_native_java.jar')
-def adaptCronetLoader = tasks.register('adaptCronetLoader') {
-    inputs.file(original)
-    inputs.file('cronet-loader.gradle')
-    inputs.property('version', CronetVersion)
-    outputs.file(adapted)
-    doLast {
-        if (CronetVersion != '152.0.7977.54' ||
+@CacheableTask
+abstract class AdaptCronetLoaderTask extends DefaultTask {
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getOriginalJar()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract RegularFileProperty getScriptFile()
+
+    @Input
+    abstract Property<String> getCronetVersion()
+
+    @OutputFile
+    abstract RegularFileProperty getAdaptedJar()
+
+    @TaskAction
+    void adapt() {
+        File original = originalJar.get().asFile
+        String version = cronetVersion.get()
+        if (version != '152.0.7977.54' ||
                 MessageDigest.getInstance('SHA-256').digest(original.bytes).encodeHex().toString() !=
                 '63e84592871f3d6e0509887c6d756a9c773385ef87e287f02ebc2a9314d6ffc8') {
             throw new GradleException('Review the dynamic loader against the new official Cronet JAR first')
         }
-        def owner = 'org/chromium/net/impl/CronetLibraryLoader'
-        def destination = adapted.get().asFile
+        String owner = 'org/chromium/net/impl/CronetLibraryLoader'
+        File destination = adaptedJar.get().asFile
         destination.parentFile.mkdirs()
         new ZipFile(original).withCloseable { source ->
             new JarOutputStream(new FileOutputStream(destination)).withCloseable { output ->
@@ -92,4 +112,13 @@ def adaptCronetLoader = tasks.register('adaptCronetLoader') {
         logger.lifecycle('Cronet 152: adapted only Java library loading; official native/JNI initialization unchanged')
     }
 }
-ext.dynamicCronetJar = files(adapted).builtBy(adaptCronetLoader)
+
+// Version-pinned adaptation. Keep the checked-in official JAR byte-for-byte intact.
+// Cronet 152's public setLibraryLoader() is a no-op; reconnect its actual load site instead.
+def adaptCronetLoader = tasks.register('adaptCronetLoader', AdaptCronetLoaderTask) {
+    originalJar.set(layout.projectDirectory.file('cronetlib/cronet_impl_native_java.jar'))
+    scriptFile.set(layout.projectDirectory.file('cronet-loader.gradle'))
+    cronetVersion.set(CronetVersion)
+    adaptedJar.set(layout.buildDirectory.file('cronet-dynamic/cronet_impl_native_java.jar'))
+}
+ext.dynamicCronetJar = files(adaptCronetLoader.flatMap { it.adaptedJar })

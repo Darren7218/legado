@@ -1,0 +1,16 @@
+# Curated baseline profile for LegadoFork cold start, bookshelf, and reader rendering.
+HSPLio/legado/app/App;->onCreate()V
+HSPLio/legado/app/App;->attachBaseContext(Landroid/content/Context;)V
+HSPLio/legado/app/base/AppContextWrapper;->wrap(Landroid/content/Context;)Landroid/content/Context;
+HSPLio/legado/app/help/config/AppConfig;-><clinit>()V
+HSPLio/legado/app/help/config/ThemeConfig;->applyDayNightInit(Landroid/content/Context;)V
+HSPLio/legado/app/lib/theme/ThemeStore;->primaryColor(Landroid/content/Context;)I
+HSPLio/legado/app/lib/theme/ThemeStore;->accentColor(Landroid/content/Context;)I
+HSPLio/legado/app/lib/theme/ThemeStore;->backgroundColor(Landroid/content/Context;)I
+HSPLio/legado/app/ui/welcome/WelcomeActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLio/legado/app/ui/main/MainActivity;->onActivityCreated(Landroid/os/Bundle;)V
+HSPLio/legado/app/ui/widget/image/CoverImageView;->onDraw(Landroid/graphics/Canvas;)V
+HSPLio/legado/app/ui/book/read/ReadBookActivity;->onActivityCreated(Landroid/os/Bundle;)V
+HSPLio/legado/app/ui/book/read/page/ReadView;->onTouchEvent(Landroid/view/MotionEvent;)Z
+HSPLio/legado/app/ui/book/read/page/ContentTextView;->onDraw(Landroid/graphics/Canvas;)V
+HSPLio/legado/app/data/AppDatabase;-><clinit>()V
