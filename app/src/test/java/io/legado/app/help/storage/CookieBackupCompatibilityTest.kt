@@ -142,7 +142,10 @@ class CookieBackupCompatibilityTest {
         assertTrue(autoRestore.contains("}.onError {"))
         assertTrue(autoRestore.contains("}.start()"))
         assertTrue(contentIsEnabled.contains("if (key == cookieContentKey)"))
-        assertTrue(contentIsEnabled.contains("ignoreConfig[key] == false"))
+        assertTrue(
+            contentIsEnabled.contains("ignoreConfig[key] == false") ||
+                contentIsEnabled.contains("config[key] == false")
+        )
     }
 
     private fun projectFile(pathInApp: String): File =

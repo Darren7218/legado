@@ -56,34 +56,30 @@ jobs:
 
       - name: Release Apk Sign
         run: |
-          # not use this output
-          # echo "KeyStore=yes" >> $GITHUB_OUTPUT
-          echo -e "\n" >> gradle.properties
-          echo RELEASE_KEY_ALIAS='${{ secrets.RELEASE_KEY_ALIAS }}' >> gradle.properties
-          echo RELEASE_KEY_PASSWORD='${{ secrets.RELEASE_KEY_PASSWORD }}' >> gradle.properties
-          echo RELEASE_STORE_PASSWORD='${{ secrets.RELEASE_STORE_PASSWORD }}' >> gradle.properties
-          echo RELEASE_STORE_FILE='./key.jks' >> gradle.properties
-          echo ${{ secrets.RELEASE_KEY_STORE }} | base64 --decode > $GITHUB_WORKSPACE/app/key.jks
-
-      - name: Unify Version Name
-        run: |
-          echo "统一版本号"
-          sed "/^def version =/c def version = \"${{ env.VERSION }}\"" $GITHUB_WORKSPACE/app/build.gradle  -i
+          echo "${{ secrets.RELEASE_KEY_STORE }}" | base64 --decode > "$GITHUB_WORKSPACE/app/key.jks"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.0
 
-      - name: Run Unit Tests
+      - name: Run Unit Tests & Lint
+        env:
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all
+          ./gradlew :app:testAppReleaseUnitTest :app:lintAppDebug :app:compileAppDebugAndroidTestKotlin -Plegado.version="${{ env.VERSION }}" --build-cache --parallel --daemon --warning-mode all
 
       - name: Build With Gradle
+        env:
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_STORE_FILE: ./key.jks
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
           echo "开始进行${{ env.product }}构建"
           chmod +x gradlew
           if [[ "${{ env.product }}" == "app" ]]; then
-            ./gradlew assemble${{ env.product }}release -ParmOnly=true --build-cache --parallel --daemon --warning-mode all
+            ./gradlew assemble${{ env.product }}release -Plegado.version="${{ env.VERSION }}" -ParmOnly=true --build-cache --parallel --daemon --warning-mode all
             mkdir -p ${{ github.workspace }}/apk/
             bash $GITHUB_WORKSPACE/.github/scripts/collect-apks.sh \
               $GITHUB_WORKSPACE/app/build/outputs/apk \
@@ -93,7 +89,7 @@ jobs:
               "" \
               arm
           fi
-          ./gradlew assemble${{ env.product }}release --build-cache --parallel --daemon --warning-mode all
+          ./gradlew assemble${{ env.product }}release -Plegado.version="${{ env.VERSION }}" --build-cache --parallel --daemon --warning-mode all
 
       - name: Organize the Files
         run: |

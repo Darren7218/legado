@@ -265,7 +265,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
                 "form-action 'none'"
         private const val MAX_POST_JSON_BYTES = 10L * 1024L * 1024L
         private const val MAX_LOCAL_BOOK_UPLOAD_BYTES = 200L * 1024L * 1024L
-        private val KNOWN_POST_ROUTES = setOf(
+        internal val KNOWN_POST_ROUTES = setOf(
             "/saveBookSource",
             "/startBookSourceCheck",
             "/stopBookSourceCheck",
@@ -286,7 +286,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             "/deleteReplaceRule",
             "/testReplaceRule",
         )
-        private val PROTECTED_SOURCE_WRITE_ROUTES = setOf(
+        internal val PROTECTED_SOURCE_WRITE_ROUTES = setOf(
             "/startBookSourceCheck",
             "/stopBookSourceCheck",
             "/saveBookSource",
@@ -306,7 +306,7 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             "/openLegacyReview",
             "/runLegacyReview",
         )
-        private val PROTECTED_HTTP_LOG_READ_ROUTES = setOf(
+        internal val PROTECTED_HTTP_LOG_READ_ROUTES = setOf(
             "/getBookSource",
             "/getBookSources",
             "/getBookSourceCheckStates",

@@ -67,6 +67,12 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
         private fun myPid(): String {
             return "_" + android.os.Process.myPid()
         }
+
+        internal fun createForTest(
+            cacheDir: File,
+            maxSize: Long = MAX_SIZE.toLong(),
+            maxCount: Int = MAX_COUNT,
+        ): ACache = ACache(cacheDir, maxSize, maxCount)
     }
 
     private var mCache: ACacheManager? = null
@@ -662,7 +668,7 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
                     var size = 0
                     var count = 0
                     val cachedFiles = cacheDir.listFiles()
-                    if (cachedFiles != null) {
+                    if (!cachedFiles.isNullOrEmpty()) {
                         for (cachedFile in cachedFiles) {
                             size += calculateSize(cachedFile).toInt()
                             count += 1

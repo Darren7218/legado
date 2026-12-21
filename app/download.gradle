@@ -1,7 +1,15 @@
 import java.security.MessageDigest
+import javax.inject.Inject
 import groovy.json.JsonOutput
+import org.gradle.api.file.FileSystemOperations
 
 apply plugin: 'de.undercouch.download'
+
+interface DownloadFsOps {
+    @Inject
+    FileSystemOperations getFs()
+}
+def downloadFsOps = project.objects.newInstance(DownloadFsOps).fs
 
 def BASE_PATH = "https://storage.googleapis.com/chromium-cronet/android/" + CronetVersion + "/Release/cronet/"
 def assetsDir = projectDir.toString() + "/src/main/assets"
@@ -46,11 +54,16 @@ tasks.register('downloadJar', Download) {
     overwrite true
     onlyIfModified false
 
+    def expectedJars = CRONET_JARS.toSet()
+    def libDir = new File(libPath)
     doLast {
-        fileTree(libPath) {
-            include "*.jar", "*.aar"
-        }.files.findAll { !CRONET_JARS.contains(it.name) }.each {
-            project.delete(it)
+        def staleFiles = libDir.listFiles()?.findAll { file ->
+            file.isFile() &&
+                (file.name.endsWith('.jar') || file.name.endsWith('.aar')) &&
+                !expectedJars.contains(file.name)
+        } ?: []
+        staleFiles.each { stale ->
+            downloadFsOps.delete { delete(stale) }
         }
     }
 }
@@ -108,6 +121,7 @@ tasks.register('downloadX86', Download) {
 tasks.register('downloadCronet') {
     dependsOn downloadJar, downloadARM64, downloadARMv7, downloadRISCV64, downloadX86_64, downloadX86
 
+    def cronetVersionStr = CronetVersion.toString()
     doLast {
         def hashes = new LinkedHashMap<String, String>()
         CRONET_ABIS.each { abi ->
@@ -118,7 +132,7 @@ tasks.register('downloadCronet') {
             println abi
             hashes[abi] = generateMD5(file)
         }
-        hashes["version"] = CronetVersion.toString()
+        hashes["version"] = cronetVersionStr
         def metadata = JsonOutput.toJson(hashes)
         println metadata
 

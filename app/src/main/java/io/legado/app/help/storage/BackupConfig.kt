@@ -192,16 +192,18 @@ object BackupConfig {
         PreferKey.coverAuthorSmallSize
     )
 
-    fun keyIsNotIgnore(key: String): Boolean {
+    fun keyIsNotIgnore(key: String): Boolean = keyIsNotIgnore(key, ignoreConfig)
+
+    internal fun keyIsNotIgnore(key: String, config: Map<String, Boolean>): Boolean {
         return when {
             ignorePrefKeys.contains(key) -> false
-            ignoreReadConfig && readPrefKeys.contains(key) -> false
-            ignoreThemeConfig && themePrefKeys.contains(key) -> false
-            ignoreCoverConfig && coverPrefKeys.contains(key) -> false
-            PreferKey.themeMode == key && ignoreThemeMode -> false
-            PreferKey.bookshelfLayout == key && ignoreBookshelfLayout -> false
-            PreferKey.showRss == key && ignoreShowRss -> false
-            PreferKey.threadCount == key && ignoreThreadCount -> false
+            config[readConfigKey] == true && readPrefKeys.contains(key) -> false
+            config[themeConfigKey] == true && themePrefKeys.contains(key) -> false
+            config[coverConfigKey] == true && coverPrefKeys.contains(key) -> false
+            PreferKey.themeMode == key && config[PreferKey.themeMode] == true -> false
+            PreferKey.bookshelfLayout == key && config[PreferKey.bookshelfLayout] == true -> false
+            PreferKey.showRss == key && config[PreferKey.showRss] == true -> false
+            PreferKey.threadCount == key && config[PreferKey.threadCount] == true -> false
             else -> true
         }
     }
@@ -228,17 +230,19 @@ object BackupConfig {
     val ignoreSourceVariables: Boolean
         get() = ignoreConfig[runtimeSourceCacheIgnoreKey] == true
 
-    internal fun contentIsEnabled(key: String): Boolean {
+    internal fun contentIsEnabled(key: String): Boolean = contentIsEnabled(key, ignoreConfig)
+
+    internal fun contentIsEnabled(key: String, config: Map<String, Boolean>): Boolean {
         if (key == cookieContentKey) {
-            return ignoreConfig[key] == false
+            return config[key] == false
         }
         if (key == runtimeSourceCacheContentKey) {
-            return ignoreConfig[key] == false
+            return config[key] == false
         }
         if (key == readRecordCoverContentKey) {
-            return ignoreConfig[key] == false
+            return config[key] == false
         }
-        return ignoreConfig[key] != true
+        return config[key] != true
     }
 
     fun saveIgnoreConfig() {

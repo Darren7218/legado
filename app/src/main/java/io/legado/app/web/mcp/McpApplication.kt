@@ -16,6 +16,22 @@ import io.modelcontextprotocol.kotlin.sdk.server.mcpStreamableHttp
 
 private const val MAX_MCP_REQUEST_BODY_BYTES = 2L * 1024L * 1024L
 
+internal fun validateMcpContentLength(
+    rawContentLength: String?,
+    isPost: Boolean,
+): Pair<HttpStatusCode, String>? {
+    if (rawContentLength != null) {
+        val contentLength = rawContentLength.trim().toLongOrNull()
+            ?: return HttpStatusCode.BadRequest to "Invalid Content-Length header"
+        if (contentLength < 0 || contentLength > MAX_MCP_REQUEST_BODY_BYTES) {
+            return HttpStatusCode.PayloadTooLarge to "Request body too large"
+        }
+    } else if (isPost) {
+        return HttpStatusCode.LengthRequired to "Content-Length header is required"
+    }
+    return null
+}
+
 fun Application.configureMcp(
     tokenRequiredProvider: () -> Boolean,
     tokenProvider: () -> String?,
@@ -48,29 +64,14 @@ fun Application.configureMcp(
             finish()
             return@intercept
         }
-        val rawContentLength = context.request.header(HttpHeaders.ContentLength)
-        if (rawContentLength != null) {
-            val contentLength = rawContentLength.trim().toLongOrNull()
-            if (contentLength == null) {
-                context.respondText(
-                    text = "Invalid Content-Length header",
-                    status = HttpStatusCode.BadRequest,
-                )
-                finish()
-                return@intercept
-            }
-            if (contentLength < 0 || contentLength > MAX_MCP_REQUEST_BODY_BYTES) {
-                context.respondText(
-                    text = "Request body too large",
-                    status = HttpStatusCode.PayloadTooLarge,
-                )
-                finish()
-                return@intercept
-            }
-        } else if (context.request.httpMethod == HttpMethod.Post) {
+        val lengthError = validateMcpContentLength(
+            context.request.header(HttpHeaders.ContentLength),
+            context.request.httpMethod == HttpMethod.Post,
+        )
+        if (lengthError != null) {
             context.respondText(
-                text = "Content-Length header is required",
-                status = HttpStatusCode.LengthRequired,
+                text = lengthError.second,
+                status = lengthError.first,
             )
             finish()
             return@intercept

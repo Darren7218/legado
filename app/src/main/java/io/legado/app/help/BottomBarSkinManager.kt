@@ -283,7 +283,7 @@ object BottomBarSkinManager {
             ?.forEach(File::deleteRecursively)
     }
 
-    private fun recoverInterruptedSaves(root: File) {
+    internal fun recoverInterruptedSaves(root: File) {
         root.listFiles { file ->
             file.isDirectory && (
                 file.name.startsWith(SAVE_DIR_PREFIX) ||
