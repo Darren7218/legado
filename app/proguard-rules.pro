@@ -83,9 +83,20 @@ cn.hutool.core.util.**{*;}
 # markwon
 -dontwarn org.commonmark.ext.gfm.**
 
--keep class okhttp3.*{*;}
--keep class okio.*{*;}
--keep class com.jayway.jsonpath.*{*;}
+# OkHttp and Okio ship consumer rules; keep public response/header/buffer APIs exposed to Rhino JS
+-keep class okhttp3.Response { public <methods>; }
+-keep class okhttp3.Headers { public <methods>; }
+-keep class okhttp3.ResponseBody { public <methods>; }
+-keep class okhttp3.Request { public <methods>; }
+-keep class okhttp3.HttpUrl { public <methods>; }
+-keep class okhttp3.Cookie { public <methods>; }
+-keep class okhttp3.MediaType { public <methods>; }
+-keep class okio.ByteString { public <methods>; }
+-keep class okio.Buffer { public <methods>; }
+-keep class com.jayway.jsonpath.* {
+    public <fields>;
+    public <methods>;
+}
 
 # LiveEventBus
 -keepclassmembers class androidx.lifecycle.LiveData {
@@ -120,7 +131,13 @@ cn.hutool.core.util.**{*;}
 -keep,allowobfuscation class * implements org.seimicrawler.xpath.core.Function{*;}
 
 ## JSOUP
--keep class org.jsoup.**{*;}
+-keep class org.jsoup.Jsoup { public <methods>; }
+-keep class org.jsoup.Connection** { public <methods>; }
+-keep class org.jsoup.nodes.** { public <methods>; }
+-keep class org.jsoup.select.** { public <methods>; }
+-keep class org.jsoup.parser.Parser { public <methods>; }
+-keep class org.jsoup.parser.Tag { public <methods>; }
+-keep class org.jsoup.parser.TagSet { public <methods>; }
 -dontwarn org.jspecify.annotations.NullMarked
 
 # Cronet 151 references the API 37 private compute service behind an SDK check.

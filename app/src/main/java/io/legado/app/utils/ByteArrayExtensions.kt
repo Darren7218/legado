@@ -6,12 +6,18 @@ package io.legado.app.utils
  * of the byte array pattern.
  */
 fun ByteArray.indexOf(pattern: ByteArray, start: Int = 0, stop: Int = size): Int {
+    val safeStart = start.coerceIn(0, size)
+    val safeStop = stop.coerceAtMost(size)
+    if (safeStop < safeStart) return -1
+    if (pattern.isEmpty()) return safeStart
+    if (safeStop - safeStart < pattern.size) return -1
+
     val data = this
     val failure: IntArray = computeFailure(pattern)
 
     var j = 0
 
-    for (i in start until stop) {
+    for (i in safeStart until safeStop) {
         while (j > 0 && pattern[j] != data[i]) {
             j = failure[j - 1]
         }
