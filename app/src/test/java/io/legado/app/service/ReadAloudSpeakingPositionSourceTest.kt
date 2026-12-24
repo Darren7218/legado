@@ -43,10 +43,13 @@ class ReadAloudSpeakingPositionSourceTest {
             .replace(Regex("\\s+"), " ")
 
         assertTrue(
+            onStart.contains("val startResult = super.onStartCommand(intent, flags, startId)")
+        )
+        assertTrue(
             onStart.contains("if (intent == null) { stopSelfResult(startId) return START_NOT_STICKY }")
         )
         assertTrue(
-            onStart.contains("super.onStartCommand(intent, flags, startId) return START_NOT_STICKY")
+            onStart.trim().endsWith("return START_NOT_STICKY }")
         )
     }
 

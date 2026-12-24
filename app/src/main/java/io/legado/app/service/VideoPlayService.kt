@@ -72,6 +72,7 @@ import kotlin.math.abs
  */
 class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener {
     companion object {
+        private val videoSessionIdSeq = java.util.concurrent.atomic.AtomicLong(0L)
         @JvmStatic
         var pause = true
             private set
@@ -101,7 +102,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
     private val mediaSessionDelegate = lazy {
         RemoteControlPlayer.buildMediaSession(
             context = this,
-            id = "videoPlayService",
+            id = "videoPlayService:${videoSessionIdSeq.incrementAndGet()}",
             player = remotePlayer,
             customActions = mapOf(
                 APP_ACTION_STOP to ::stop,
@@ -230,6 +231,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
                     coverPath,
                     sourceOrigin,
                 )
+                .override(512, 512)
                 .submit()
             try {
                 val loaded = target.get()
@@ -253,8 +255,8 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         val startResult = super.onStartCommand(intent, flags, startId)
         if (startResult == START_NOT_STICKY) return startResult
         if (!Settings.canDrawOverlays(this)) {
-            checkFloatPermission()
-            stopSelf()
+            io.legado.app.constant.AppLog.put("缺少悬浮窗权限，无法从服务启动视频悬浮窗")
+            stopSelfResult(startId)
             return START_NOT_STICKY
         }
         if (intent == null) {
@@ -278,7 +280,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             mediaNotificationReady = false
             VideoPlay.stopLoading()
             VideoPlay.releaseAllVideos()
-            startForegroundNotification()
+            tryStartForegroundNotification()
             val videoUrl = intent.getStringExtra("videoUrl")
             VideoPlay.videoUrl = videoUrl
             VideoPlay.singleUrl = videoUrl != null

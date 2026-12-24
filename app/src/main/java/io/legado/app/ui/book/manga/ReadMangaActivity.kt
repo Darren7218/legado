@@ -1022,8 +1022,11 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
 
     fun updateWindowBrightness(brightness: Int) {
         val layoutParams = window.attributes
-        val normalizedBrightness = brightness.toFloat() / 255.0f
-        layoutParams.screenBrightness = normalizedBrightness.coerceIn(0f, 1f)
+        layoutParams.screenBrightness = if (brightness <= 0) {
+            android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        } else {
+            (brightness.toFloat() / 255.0f).coerceIn(0.01f, 1f)
+        }
         window.attributes = layoutParams
         // 强制刷新屏幕
         window.decorView.postInvalidate()

@@ -41,6 +41,19 @@ class ExoPlayerManager : BasePlayerManager() {
         optionModelList: List<VideoOptionModel>?,
         cacheManager: ICacheManager
     ) {
+        mediaPlayer?.let { prev ->
+            runCatching { prev.release() }
+        }
+        videoSurface?.let { prev ->
+            runCatching { prev.release() }
+        }
+        videoSurface = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            surfaceControl?.let { prev ->
+                runCatching { prev.release() }
+            }
+            surfaceControl = null
+        }
         val player = Exo2MediaPlayer(context)
         mediaPlayer = player
         player.setAudioStreamType(AudioManager.STREAM_MUSIC)

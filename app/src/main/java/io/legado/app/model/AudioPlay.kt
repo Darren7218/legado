@@ -224,7 +224,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                 book.durChapterIndex = durChapterIndex
                 book.durChapterPos = durChapterPos
             }
-            val changed = AudioPlay.book?.bookUrl != book.bookUrl ||
+            val changed = !preserveProgress || AudioPlay.book?.bookUrl != book.bookUrl ||
                     durChapterIndex != book.durChapterIndex
             if (changed) stopPlay()
             if (!readTimeTracker.isForBook(book)) {

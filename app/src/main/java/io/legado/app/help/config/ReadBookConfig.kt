@@ -208,15 +208,18 @@ object ReadBookConfig {
     var durConfig
         get() = getConfig(styleSelect)
         set(value) {
-            if (configList.isEmpty()) {
-                resetAll()
-            }
-            val safeIndex = styleSelect.coerceIn(0, configList.lastIndex)
-            val changed = getConfig(safeIndex) != value
-            configList[safeIndex] = value
-            underlineConfigInitialized = false
-            if (shareLayout) {
-                shareConfig = value
+            val changed = synchronized(this) {
+                if (configList.isEmpty()) {
+                    resetAll()
+                }
+                val safeIndex = styleSelect.coerceIn(0, configList.lastIndex)
+                val diff = getConfig(safeIndex) != value
+                configList[safeIndex] = value
+                underlineConfigInitialized = false
+                if (shareLayout) {
+                    shareConfig = value
+                }
+                diff
             }
             if (changed) ResourceThemeGeneration.changed()
         }
@@ -241,6 +244,7 @@ object ReadBookConfig {
         return configList.getOrNull(index) ?: configList.firstOrNull() ?: Config()
     }
 
+    @Synchronized
     fun initConfigs() {
         val previous = configList.toList()
         // A restored/imported config can contain the legacy per-style underline value.
@@ -264,6 +268,7 @@ object ReadBookConfig {
         if (previous.isNotEmpty() && previous != configList) ResourceThemeGeneration.changed()
     }
 
+    @Synchronized
     fun initShareConfig(normalizeUnderline: Boolean = true) {
         val previous = if (::shareConfig.isInitialized) shareConfig else null
         underlineConfigInitialized = false
@@ -311,13 +316,31 @@ object ReadBookConfig {
     @Synchronized
     internal fun saveNow() {
         normalizeUnderlineConfig()
-        GSON.toJson(configList).let {
-            FileUtils.delete(configFilePath)
-            FileUtils.createFileIfNotExist(configFilePath).writeText(it)
+        val configsJson = GSON.toJson(configList.toList())
+        val shareJson = GSON.toJson(shareConfig)
+        writeFileAtomically(File(configFilePath), configsJson)
+        writeFileAtomically(File(shareConfigFilePath), shareJson)
+    }
+
+    private fun writeFileAtomically(target: File, content: String) {
+        val parent = target.parentFile
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs()
         }
-        GSON.toJson(shareConfig).let {
-            FileUtils.delete(shareConfigFilePath)
-            FileUtils.createFileIfNotExist(shareConfigFilePath).writeText(it)
+        val tmp = File(parent, "${target.name}.tmp.${System.nanoTime()}")
+        var moved = false
+        try {
+            tmp.writeText(content)
+            if (tmp.renameTo(target)) {
+                moved = true
+            } else {
+                target.writeText(content)
+                moved = true
+            }
+        } finally {
+            if (!moved || tmp.exists()) {
+                tmp.delete()
+            }
         }
     }
 
@@ -337,15 +360,17 @@ object ReadBookConfig {
         return list
     }
 
+    @Synchronized
     fun deleteDur(): Boolean {
         if (configList.size > 5) {
             val removeIndex = styleSelect
+            if (removeIndex !in configList.indices) return false
             configList.removeAt(removeIndex)
             if (removeIndex <= readStyleSelect) {
-                readStyleSelect -= 1
+                readStyleSelect = (readStyleSelect - 1).coerceAtLeast(0)
             }
             if (removeIndex <= comicStyleSelect) {
-                comicStyleSelect -= 1
+                comicStyleSelect = (comicStyleSelect - 1).coerceAtLeast(0)
             }
             return true
         }

@@ -537,6 +537,7 @@ abstract class BaseReadAloudService : BaseService(),
                     book?.getDisplayCover(),
                     book?.getCoverSourceOrigin(),
                 )
+                .override(512, 512)
                 .submit()
             try {
                 val loaded = target.get()
@@ -639,6 +640,8 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startResult = super.onStartCommand(intent, flags, startId)
+        if (startResult == START_NOT_STICKY) return startResult
         if (intent == null) {
             stopSelfResult(startId)
             return START_NOT_STICKY
@@ -681,7 +684,6 @@ abstract class BaseReadAloudService : BaseService(),
             IntentAction.setChapterStop -> setChapterStop(intent.getIntExtra("count", 0))
             IntentAction.stop -> stopSelf()
         }
-        super.onStartCommand(intent, flags, startId)
         return START_NOT_STICKY
     }
 
@@ -1426,18 +1428,8 @@ abstract class BaseReadAloudService : BaseService(),
         try {
             block.invoke()
         } catch (_: SecurityException) {
-            PermissionsCompat.Builder()
-                .addPermissions(Permissions.READ_PHONE_STATE)
-                .rationale(R.string.read_aloud_read_phone_state_permission_rationale)
-                .onGranted {
-                    if (isDestroyed) return@onGranted
-                    try {
-                        block.invoke()
-                    } catch (_: SecurityException) {
-                        LogUtils.d(TAG, "Grant read phone state permission fail.")
-                    }
-                }
-                .request()
+            // Never launch PermissionActivity from a Service (blocked by Android 10+ BAL rules).
+            LogUtils.d(TAG, "READ_PHONE_STATE permission unavailable; skipping call-state listener.")
         }
     }
 

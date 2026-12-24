@@ -35,7 +35,7 @@ class DefaultFloatingVideoEntryContractTest {
         assertTrue(newPlayer.contains("VideoPlay.videoUrl = videoUrl"))
         assertTrue(newPlayer.contains("VideoPlay.singleUrl = videoUrl != null"))
         assertTrue(newPlayer.indexOf("mediaNotificationReady = false") in
-                0 until newPlayer.indexOf("startForegroundNotification()"))
+                0 until newPlayer.indexOf("tryStartForegroundNotification()"))
         val clonedPlayer = onStart.substringAfter("} else {").substringBefore("return startResult")
         assertTrue(clonedPlayer.contains("mediaNotificationReady = true"))
         assertTrue(clonedPlayer.contains("upVideoPlayNotification()"))
@@ -54,7 +54,7 @@ class DefaultFloatingVideoEntryContractTest {
         val baseOnStart = baseService.substringAfter("override fun onStartCommand")
             .substringBefore("override fun onTaskRemoved")
         assertTrue(baseOnStart.contains("tryStartForegroundNotification()"))
-        val foregroundStart = baseService.substringAfter("private fun tryStartForegroundNotification()")
+        val foregroundStart = baseService.substringAfter("protected fun tryStartForegroundNotification()")
             .substringBefore("fun checkFloatPermission()")
         assertTrue(foregroundStart.contains("startForegroundNotification()"))
 

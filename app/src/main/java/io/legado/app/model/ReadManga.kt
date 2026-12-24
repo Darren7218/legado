@@ -73,7 +73,8 @@ object ReadManga : CoroutineScope by MainScope() {
     private val loadingChapters = arrayListOf<Int>()
     var simulatedChapterSize = 0
     var mCallback: Callback? = null
-    var preDownloadTask: Job? = null
+    private val preDownloadTaskRef = java.util.concurrent.atomic.AtomicReference<Job?>(null)
+    val preDownloadTask: Job? get() = preDownloadTaskRef.get()
     val downloadedChapters: MutableSet<Int> = ConcurrentHashMap.newKeySet()
     val downloadFailChapters = ConcurrentHashMap<Int, Int>()
     val downloadScope = CoroutineScope(SupervisorJob() + IO)
@@ -437,8 +438,7 @@ object ReadManga : CoroutineScope by MainScope() {
                 upToc()
                 return@execute
             }
-            preDownloadTask?.cancel()
-            preDownloadTask = launch(IO) {
+            val job = launch(IO) {
                 //预下载
                 launch {
                     val maxChapterIndex =
@@ -458,12 +458,13 @@ object ReadManga : CoroutineScope by MainScope() {
                     }
                 }
             }
+            preDownloadTaskRef.getAndSet(job)?.cancel()
         }
     }
 
     fun cancelPreDownloadTask() {
         if (curMangaChapter != null && nextMangaChapter != null) {
-            preDownloadTask?.cancel()
+            preDownloadTaskRef.getAndSet(null)?.cancel()
         }
     }
 
@@ -639,8 +640,7 @@ object ReadManga : CoroutineScope by MainScope() {
     fun unregister(cb: Callback) {
         if (mCallback !== cb) return
         mCallback = null
-        preDownloadTask?.cancel()
-        preDownloadTask = null
+        preDownloadTaskRef.getAndSet(null)?.cancel()
         downloadScope.coroutineContext.cancelChildren()
         coroutineContext.cancelChildren()
     }

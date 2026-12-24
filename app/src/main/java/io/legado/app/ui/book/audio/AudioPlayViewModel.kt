@@ -138,8 +138,13 @@ class AudioPlayViewModel(application: Application) : BaseViewModel(application) 
         chapters.getOrNull(resolvedIndex)?.title?.takeIf { it.isNotBlank() }?.let {
             book.durChapterTitle = it
         }
+        AudioPlay.stopPlay()
         AudioPlay.durChapterIndex = resolvedIndex
         AudioPlay.durChapterPos = resolvedPos
+        AudioPlay.durPlayUrl = ""
+        AudioPlay.durMediaUrl = ""
+        AudioPlay.durLyric = null
+        AudioPlay.upDurChapter()
         book.update()
     }
 

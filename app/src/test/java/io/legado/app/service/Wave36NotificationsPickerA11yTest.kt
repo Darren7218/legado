@@ -20,7 +20,7 @@ class Wave36NotificationsPickerA11yTest {
         val onCreate = baseService.substringAfter("override fun onCreate()")
             .substringBefore("override fun onStartCommand")
         val checkPermission = baseService.substringAfter("private fun checkPermission()")
-            .substringBefore("private fun tryStartForegroundNotification")
+            .substringBefore("protected fun tryStartForegroundNotification")
         assertFalse(onCreate.contains("checkPermission()"))
         assertFalse(checkPermission.contains("PermissionsCompat.Builder()"))
 

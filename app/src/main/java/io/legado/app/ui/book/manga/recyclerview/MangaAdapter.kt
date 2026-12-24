@@ -70,7 +70,7 @@ class MangaAdapter(private val context: Context) :
             0f, 0f, 0f, (255 - mConfig.a) / 255f, 0f
         )
         return ColorMatrixColorFilter(ColorMatrix(matrix)).also {
-            cachedColorFilterConfig = mConfig
+            cachedColorFilterConfig = mConfig.copy()
             cachedColorFilter = it
         }
     }
@@ -283,7 +283,7 @@ class MangaAdapter(private val context: Context) :
     }
 
     fun setMangaImageColorFilter(config: MangaColorFilterConfig) {
-        mConfig = config
+        mConfig = config.copy()
         notifyItemRangeChanged(0, itemCount, PAYLOAD_COLOR_FILTER)
     }
 

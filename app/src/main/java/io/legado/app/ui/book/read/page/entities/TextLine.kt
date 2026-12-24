@@ -94,10 +94,12 @@ data class TextLine(
     var hasHighlightSpacing: Boolean = false,
 ) {
 
-    val columns: List<BaseColumn> get() = textColumns
+    @Volatile
+    private var columnsSnapshot: List<BaseColumn> = ArrayList(textColumns)
+    val columns: List<BaseColumn> get() = columnsSnapshot
     val charSize: Int get() = text.length
-    val lineStart: Float get() = textColumns.firstOrNull()?.start ?: 0f
-    val lineEnd: Float get() = textColumns.lastOrNull()?.end ?: 0f
+    val lineStart: Float get() = columnsSnapshot.firstOrNull()?.start ?: 0f
+    val lineEnd: Float get() = columnsSnapshot.lastOrNull()?.end ?: 0f
     val chapterIndices: IntRange get() = chapterPosition..chapterPosition + charSize
     val height: Float inline get() = lineBottom - lineTop
     val isReviewTitle get() = isTitle && !isTitleNumber
@@ -120,12 +122,12 @@ data class TextLine(
             else -> ChapterProvider.contentPaintFontMetrics
         }
     val hasOverflowTextStyle: Boolean
-        get() = styledColumnCount > 0 && textColumns.any {
+        get() = styledColumnCount > 0 && columnsSnapshot.any {
             (it as? TextBaseColumn)?.highlightStyle?.let { style ->
                 style.shadow != null || style.resolvedFontPath.isNotEmpty() || style.changesTextMetrics
             } == true
         }
-    val canvasRecorder = CanvasRecorderFactory.create()
+    val canvasRecorder = CanvasRecorderFactory.create(locked = true)
     var searchResultColumnCount = 0
     var fillColumnCount = 0
     var styledColumnCount = 0
@@ -145,41 +147,52 @@ data class TextLine(
     var isLeftLine = true
 
     fun addColumn(column: BaseColumn) {
-        if (column !is TextColumn) {
-            onlyTextColumn = false
+        synchronized(textColumns) {
+            if (column !is TextColumn) {
+                onlyTextColumn = false
+            }
+            column.textLine = this
+            textColumns.add(column)
+            columnsSnapshot = ArrayList(textColumns)
         }
-        column.textLine = this
-        textColumns.add(column)
     }
 
     fun removeColumns(predicate: (BaseColumn) -> Boolean): Boolean {
-        val removed = textColumns.removeAll(predicate)
-        if (removed) {
-            onlyTextColumn = textColumns.all { it is TextColumn }
+        return synchronized(textColumns) {
+            val removed = textColumns.removeAll(predicate)
+            if (removed) {
+                onlyTextColumn = textColumns.all { it is TextColumn }
+                columnsSnapshot = ArrayList(textColumns)
+            }
+            removed
         }
-        return removed
     }
 
     fun addColumns(columns: Collection<BaseColumn>) {
-        onlyTextColumn = false
-        columns.forEach { column ->
-            column.textLine = this
+        synchronized(textColumns) {
+            onlyTextColumn = false
+            columns.forEach { column ->
+                column.textLine = this
+            }
+            textColumns.addAll(columns)
+            columnsSnapshot = ArrayList(textColumns)
         }
-        textColumns.addAll(columns)
     }
 
     fun getColumn(index: Int): BaseColumn {
-        return textColumns.getOrElse(index) {
-            textColumns.last()
+        val snapshot = columnsSnapshot
+        return snapshot.getOrElse(index) {
+            snapshot.last()
         }
     }
 
     fun getColumnReverseAt(index: Int, offset: Int = 0): BaseColumn {
-        return textColumns[textColumns.lastIndex - offset - index]
+        val snapshot = columnsSnapshot
+        return snapshot[snapshot.lastIndex - offset - index]
     }
 
     fun getColumnsCount(): Int {
-        return textColumns.size
+        return columnsSnapshot.size
     }
 
     fun upTopBottom(durY: Float, textHeight: Float, fontMetrics: FontMetrics) {

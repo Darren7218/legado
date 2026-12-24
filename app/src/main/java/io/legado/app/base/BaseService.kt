@@ -103,7 +103,7 @@ abstract class BaseService : LifecycleService() {
         // Intentionally no-op inside Service lifecycle; kept only to avoid unexpected BAL crashes.
     }
 
-    private fun tryStartForegroundNotification(): Boolean {
+    protected fun tryStartForegroundNotification(): Boolean {
         return runCatching {
             startForegroundNotification()
         }.fold(

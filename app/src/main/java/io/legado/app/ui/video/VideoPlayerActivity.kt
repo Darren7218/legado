@@ -206,21 +206,31 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             val bookUrl = intent.getStringExtra("bookUrl")
             val record = intent.getStringExtra("record")
             VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            if (!VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)) {
-                finish()
-                return
+            setupPlayerView()
+            initView()
+            upView()
+            lifecycleScope.launch {
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
+                }
+                if (isFinishing || isDestroyed) return@launch
+                if (!ok) {
+                    super.finish()
+                    return@launch
+                }
+                VideoPlay.startPlay(playerView)
+                VideoPlay.saveRead()
+                upView()
             }
-            VideoPlay.startPlay(playerView)
-            VideoPlay.saveRead()
         } else {
             VideoPlay.clonePlayState(playerView)
             playerView.setSurfaceToPlay()
             playerView.startAfterPrepared()
             binding.titleBar.title = VideoPlay.videoTitle
+            setupPlayerView()
+            initView()
+            upView()
         }
-        setupPlayerView()
-        initView()
-        upView()
         onBackPressedDispatcher.addCallback(this) {
             if (isFullScreen) {
                 toggleFullScreen()
@@ -734,7 +744,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         ContextCompat.startForegroundService(this, intent)
         forwardedToFloatingWindow = true
         playerView.needDestroy = false
-        finish() //如果在播放器复刻前活动被销毁，会导致状态继承异常（这里服务创建很快，没发现异常）
+        super.finish() // 避免未加书架的视频被 finish() 提前删除或弹窗
     }
 
     override fun observeLiveBus() {

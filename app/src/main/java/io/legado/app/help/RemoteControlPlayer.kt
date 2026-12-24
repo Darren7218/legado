@@ -89,13 +89,21 @@ class RemoteControlPlayer(
         }
         if (artwork !== cachedArtworkBitmap) {
             cachedArtworkBitmap = artwork
-            cachedArtworkBytes = artwork?.let { bitmap ->
-                if (bitmap.isRecycled) null else runCatching {
-                    ByteArrayOutputStream().use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                        out.toByteArray()
+            cachedArtworkBytes = null
+            if (artwork != null && !artwork.isRecycled) {
+                io.legado.app.help.coroutine.Coroutine.async {
+                    if (artwork.isRecycled) null else runCatching {
+                        ByteArrayOutputStream().use { out ->
+                            artwork.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                            out.toByteArray()
+                        }
+                    }.getOrNull()
+                }.onSuccess { bytes ->
+                    if (cachedArtworkBitmap === artwork) {
+                        cachedArtworkBytes = bytes
+                        runOnMain { invalidateState() }
                     }
-                }.getOrNull()
+                }
             }
         }
         runOnMain { invalidateState() }

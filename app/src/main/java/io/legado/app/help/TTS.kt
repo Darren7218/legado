@@ -23,8 +23,10 @@ class TTS {
 
     private var text: String? = null
 
+    @Volatile
     private var onInit = false
     private var reinitAttempts = 0
+    private var initGeneration = 0L
 
     private val initListener by lazy {
         InitListener()
@@ -59,6 +61,7 @@ class TTS {
         }
         if (textToSpeech == null) {
             onInit = true
+            initGeneration++
             textToSpeech = TextToSpeech(appCtx, initListener)
         } else {
             addTextToSpeakList()
@@ -73,6 +76,7 @@ class TTS {
     fun clearTts() {
         handler.removeCallbacks(clearTtsRunnable)
         onInit = false
+        initGeneration++
         textToSpeech?.let { tts ->
             tts.stop()
             tts.shutdown()
@@ -116,13 +120,20 @@ class TTS {
     private inner class InitListener : TextToSpeech.OnInitListener {
 
         override fun onInit(status: Int) {
-            if (status == TextToSpeech.SUCCESS) {
-                textToSpeech?.setOnUtteranceProgressListener(utteranceListener)
-                addTextToSpeakList()
-            } else {
-                appCtx.toastOnUi(R.string.tts_init_failed)
+            synchronized(this@TTS) {
+                if (!onInit || textToSpeech == null) {
+                    onInit = false
+                    return
+                }
+                if (status == TextToSpeech.SUCCESS) {
+                    textToSpeech?.setOnUtteranceProgressListener(utteranceListener)
+                    onInit = false
+                    addTextToSpeakList()
+                } else {
+                    clearTts()
+                    appCtx.toastOnUi(R.string.tts_init_failed)
+                }
             }
-            onInit = false
         }
 
     }

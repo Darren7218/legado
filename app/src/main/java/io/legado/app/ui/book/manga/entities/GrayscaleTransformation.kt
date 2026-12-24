@@ -2,9 +2,11 @@ package io.legado.app.ui.book.manga.entities
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.Rect
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import java.nio.charset.StandardCharsets
@@ -22,9 +24,10 @@ class GrayscaleTransformation : BitmapTransformation() {
         outHeight: Int,
     ): Bitmap {
         val resultBitmap = pool.get(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        resultBitmap.eraseColor(Color.WHITE)
 
         val canvas = Canvas(resultBitmap)
-        val paint = Paint()
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
         val matrix = ColorMatrix(
             floatArrayOf(
@@ -36,7 +39,7 @@ class GrayscaleTransformation : BitmapTransformation() {
         )
         val filter = ColorMatrixColorFilter(matrix)
         paint.colorFilter = filter
-        canvas.drawBitmap(toTransform, 0f, 0f, paint)
+        canvas.drawBitmap(toTransform, null, Rect(0, 0, outWidth, outHeight), paint)
         return resultBitmap
     }
 

@@ -331,11 +331,15 @@ class PageView(context: Context) : FrameLayout(context) {
     /**
      * 更新背景
      */
+    private var pageBgDrawable: android.graphics.drawable.Drawable? = null
+
     fun upBg() {
+        val clonedBg = ReadBookConfig.bg?.constantState?.newDrawable()?.mutate() ?: ReadBookConfig.bg
+        pageBgDrawable = clonedBg
         binding.vwRoot.background = LayerDrawable(
             arrayOf(
                 ReadBookConfig.bgMeanColor.toDrawable(),
-                ReadBookConfig.bg
+                clonedBg
             )
         )
         upBgAlpha()
@@ -345,7 +349,8 @@ class PageView(context: Context) : FrameLayout(context) {
      * 更新背景透明度
      */
     fun upBgAlpha() {
-        ReadBookConfig.bg?.alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
+        val alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
+        (pageBgDrawable ?: ReadBookConfig.bg)?.alpha = alpha
         binding.vwRoot.invalidate()
     }
 

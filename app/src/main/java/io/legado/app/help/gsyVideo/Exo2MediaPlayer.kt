@@ -30,6 +30,13 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
         private const val MAX_POSITION_FOR_SEEK_TO_PREVIOUS: Long = 3000
     }
     private val window = Timeline.Window()
+    @Volatile
+    private var released = false
+
+    override fun release() {
+        released = true
+        super.release()
+    }
 
     /**
      * 上一集
@@ -59,6 +66,7 @@ class Exo2MediaPlayer(context: Context) : IjkExo2MediaPlayer(context) {
     override fun prepareAsyncInternal() {
         val looper = Looper.myLooper() ?: Looper.getMainLooper()
         Handler(looper).post {
+            if (released) return@post
             if (mTrackSelector == null) {
                 mTrackSelector = DefaultTrackSelector(mAppContext)
             }

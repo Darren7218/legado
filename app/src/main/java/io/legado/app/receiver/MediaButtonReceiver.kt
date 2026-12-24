@@ -51,7 +51,9 @@ class MediaButtonReceiver : BroadcastReceiver() {
                     LogUtils.d(TAG, "Receive mediaButton event, keycode:$keycode")
                     when (keycode) {
                         KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
-                            if (context.getPrefBoolean("mediaButtonPerNext", false)) {
+                            if (AudioPlayService.isRun) {
+                                AudioPlay.prev()
+                            } else if (context.getPrefBoolean("mediaButtonPerNext", false)) {
                                 if (BaseReadAloudService.isRun) {
                                     ReadAloud.prevChapter(context)
                                 } else {
@@ -63,7 +65,9 @@ class MediaButtonReceiver : BroadcastReceiver() {
                         }
 
                         KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                            if (context.getPrefBoolean("mediaButtonPerNext", false)) {
+                            if (AudioPlayService.isRun) {
+                                AudioPlay.next()
+                            } else if (context.getPrefBoolean("mediaButtonPerNext", false)) {
                                 if (BaseReadAloudService.isRun) {
                                     ReadAloud.nextChapter(context)
                                 } else {

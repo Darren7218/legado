@@ -293,12 +293,14 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var bookmarkBookKey: Pair<String, String>? = null
     private var bookmarks: List<Bookmark> = emptyList()
     private var tts: TTS? = null
-    val textActionMenu: TextActionMenu by lazy {
+    private val textActionMenuLazy = lazy {
         TextActionMenu(this, this)
     }
-    private val popupAction: PopupAction by lazy {
+    val textActionMenu: TextActionMenu by textActionMenuLazy
+    private val popupActionLazy = lazy {
         PopupAction(this)
     }
+    private val popupAction: PopupAction by popupActionLazy
     private var readerOverflowPopup: PopupAction? = null
     override val isInitFinish: Boolean get() = viewModel.isInitFinish
     override val isScroll: Boolean get() = binding.readView.isScroll
@@ -3382,8 +3384,8 @@ class ReadBookActivity : BaseReadBookActivity(),
         super.onDestroy()
         aloudControls.dispose()
         tts?.clearTts()
-        textActionMenu.dismiss()
-        popupAction.dismiss()
+        if (textActionMenuLazy.isInitialized()) textActionMenu.dismiss()
+        if (popupActionLazy.isInitialized()) popupAction.dismiss()
         readerOverflowPopup?.dismiss()
         highlightPopup?.dismiss()
         syncDialog?.dismiss()
@@ -3501,6 +3503,9 @@ class ReadBookActivity : BaseReadBookActivity(),
                     )
                 ) {
                     ReadBook.curTextChapter?.let { textChapter ->
+                        if (ReadAloud.readAloudChapterIndex != textChapter.chapter.index) {
+                            return@let
+                        }
                         ReadBook.durChapterPos = chapterStart
                         val pageIndex = ReadBook.durPageIndex
                         val aloudSpanStart = chapterStart - textChapter.getReadLength(pageIndex)

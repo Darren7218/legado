@@ -118,10 +118,13 @@ class AudioPlayService : BaseService(),
 
         internal fun updateNotification(context: Context) {
             if (isRun) {
-                context.startService(
-                    Intent(context, AudioPlayService::class.java)
-                        .setAction(ACTION_UPDATE_NOTIFICATION)
-                )
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, AudioPlayService::class.java)
+                            .setAction(ACTION_UPDATE_NOTIFICATION),
+                    )
+                }
             }
         }
     }
@@ -235,6 +238,7 @@ class AudioPlayService : BaseService(),
                     book?.getDisplayCover(),
                     book?.getCoverSourceOrigin(),
                 )
+                .override(512, 512)
                 .submit()
             try {
                 val loaded = target.get()
@@ -255,6 +259,8 @@ class AudioPlayService : BaseService(),
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val startResult = super.onStartCommand(intent, flags, startId)
+        if (startResult == START_NOT_STICKY) return startResult
         intent?.action?.let { action ->
             when (action) {
                 IntentAction.play, IntentAction.playNew -> {
@@ -313,7 +319,7 @@ class AudioPlayService : BaseService(),
                 IntentAction.stop -> stopSelf()
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        return startResult
     }
 
     override fun onDestroy() {

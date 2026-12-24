@@ -27,46 +27,58 @@ class CanvasRecorderApi29Impl : BaseCanvasRecorder() {
         }
     }
 
-    private fun flushRenderNode() {
-        val rc = renderNode!!.beginRecording()
-        rc.drawPicture(picture!!)
-        renderNode!!.endRecording()
+    private fun flushRenderNode(node: RenderNode, pic: Picture) {
+        val rc = node.beginRecording()
+        rc.drawPicture(pic)
+        node.endRecording()
     }
 
     override fun beginRecording(width: Int, height: Int): Canvas {
         markRecordingStarted()
         init()
-        renderNode!!.setPosition(0, 0, width, height)
-        return picture!!.beginRecording(width, height)
+        val node = renderNode ?: renderNodePool.obtain().also { renderNode = it }
+        val pic = picture ?: picturePool.obtain().also { picture = it }
+        node.setPosition(0, 0, width, height)
+        return pic.beginRecording(width, height)
     }
 
     override fun endRecording() {
-        picture!!.endRecording()
-        flushRenderNode()
+        val pic = picture
+        val node = renderNode
+        if (pic != null) {
+            pic.endRecording()
+            if (node != null) {
+                flushRenderNode(node, pic)
+            }
+        }
         super.endRecording()
     }
 
     override fun draw(canvas: Canvas) {
-        if (renderNode == null || picture == null) {
-            return
-        }
+        val node = renderNode ?: return
+        val pic = picture ?: return
         if (canvas.isHardwareAccelerated) {
-            if (!renderNode!!.hasDisplayList()) {
-                flushRenderNode()
+            if (!node.hasDisplayList()) {
+                flushRenderNode(node, pic)
             }
-            canvas.drawRenderNode(renderNode!!)
+            canvas.drawRenderNode(node)
         } else {
-            canvas.drawPicture(picture!!)
+            canvas.drawPicture(pic)
         }
     }
 
     override fun recycle() {
         super.recycle()
-        if (renderNode == null || picture == null) return
-        renderNodePool.recycle(renderNode!!)
+        val node = renderNode
+        val pic = picture
         renderNode = null
-        picturePool.recycle(picture!!)
         picture = null
+        if (node != null) {
+            renderNodePool.recycle(node)
+        }
+        if (pic != null) {
+            picturePool.recycle(pic)
+        }
     }
 
     companion object {

@@ -50,7 +50,7 @@ class Wave27MangaAudioMediaP0Test {
 
         val readAloud = readSource("io/legado/app/service/BaseReadAloudService.kt")
         assertTrue(readAloud.contains("if (!requestFocus()) return"))
-        assertTrue(readAloud.contains("if (isDestroyed) return@onGranted"))
+        assertFalse(readAloud.contains("Permissions.READ_PHONE_STATE"))
     }
 
     @Test

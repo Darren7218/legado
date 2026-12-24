@@ -47,8 +47,9 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         halfWidth = MeasureSpec.getSize(widthSpec) / 2
         halfHeight = MeasureSpec.getSize(heightSpec) / 2
-        if (!heightSet) {
-            originalHeight = MeasureSpec.getSize(heightSpec)
+        val measuredHeightSize = MeasureSpec.getSize(heightSpec)
+        if (!heightSet || (currentScale >= 1f && measuredHeightSize > 0)) {
+            originalHeight = measuredHeightSize
             heightSet = true
         }
         super.onMeasure(widthSpec, heightSpec)
@@ -235,12 +236,16 @@ class WebtoonRecyclerView @JvmOverloads constructor(
 
         setScaleRate(currentScale)
 
-        layoutParams.height = if (currentScale < 1) {
+        val baseHeight = (parent as? android.view.View)?.height?.takeIf { it > 0 } ?: originalHeight
+        if (baseHeight > 0) {
+            originalHeight = baseHeight
+        }
+        layoutParams.height = if (currentScale < 1f) {
             (originalHeight / currentScale).toInt()
         } else {
-            originalHeight
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
         }
-        halfHeight = layoutParams.height / 2
+        halfHeight = if (currentScale < 1f) layoutParams.height / 2 else originalHeight / 2
 
         if (currentScale != DEFAULT_RATE) {
             x = getPositionX(x)

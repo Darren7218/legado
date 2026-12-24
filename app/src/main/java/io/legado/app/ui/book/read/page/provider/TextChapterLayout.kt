@@ -833,6 +833,7 @@ class TextChapterLayout(
 
             val columns = mutableListOf<BaseColumn>()
             val inlineImages = arrayListOf<Pair<Int, ImageColumn>>()
+            var emittedBlockImage = false
             var charIndex = lineStart
             var nativeAdvanceShift = 0f
             while (charIndex < lineEnd) {
@@ -913,6 +914,7 @@ class TextChapterLayout(
                                 inlineImages.add(charIndex to imageColumn)
                             }
                             else -> {
+                                emittedBlockImage = true
                                 setTypeImage(
                                     book,
                                     source,
@@ -925,6 +927,7 @@ class TextChapterLayout(
                             }
                         }
                     } else {
+                        emittedBlockImage = true
                         val imgSize = ImageProvider.getImageSize(book, source, ReadBook.bookSource)
                         setTypeImage(
                             book,
@@ -984,6 +987,19 @@ class TextChapterLayout(
                 if (charIndex == lineEnd && lineIndex == staticLayout.lineCount - 1) {
                     textLine.isParagraphEnd = true
                     durY += lineHeight * paragraphSpacing / 10f //段距
+                }
+            }
+            if (emittedBlockImage && columns.isEmpty()) {
+                if (lineText.isNotEmpty()) {
+                    stringBuilder.append(lineText)
+                }
+                continue
+            }
+            if (emittedBlockImage) {
+                prepareNextPageIfNeed(durY + lineHeight)
+                textLine.upTopBottom(durY, lineHeight, textPaint.fontMetrics)
+                if ((lineStart until lineEnd).any { highlightSpacing[chapterStart + it]?.textAscent != null }) {
+                    textLine.lineBase = textLine.lineTop + staticLayout.getLineBaseline(lineIndex) - mLineTop
                 }
             }
             textLine.text = lineText.toString()
