@@ -11,6 +11,7 @@ import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.MenuProvider
 import androidx.core.widget.doAfterTextChanged
@@ -305,10 +306,11 @@ class BackupConfigFragment : PreferenceFragment(),
                             binding.intervalDays.error = getString(R.string.auto_backup_interval_invalid)
                             return@setOnClickListener
                         }
-                        requireContext().defaultSharedPreferences.edit()
-                            .putBoolean(PreferKey.autoBackup, binding.enabled.isChecked)
-                            .putBoolean(PreferKey.autoBackupWebDav, binding.destination.checkedRadioButtonId == R.id.local_webdav)
-                            .putInt(PreferKey.autoBackupIntervalDays, days).apply()
+                        requireContext().defaultSharedPreferences.edit {
+                            putBoolean(PreferKey.autoBackup, binding.enabled.isChecked)
+                            putBoolean(PreferKey.autoBackupWebDav, binding.destination.checkedRadioButtonId == R.id.local_webdav)
+                            putInt(PreferKey.autoBackupIntervalDays, days)
+                        }
                         dismiss()
                     }
                 }

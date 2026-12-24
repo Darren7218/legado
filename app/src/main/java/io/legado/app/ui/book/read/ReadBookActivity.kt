@@ -1002,8 +1002,8 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     @SuppressLint("RestrictedApi")
     private fun Menu.visibleReaderOverflowItems(): List<MenuItem> {
-        return (0 until size()).mapNotNull { index ->
-            getItem(index).takeIf { item ->
+        return (0 until size).mapNotNull { index ->
+            this[index].takeIf { item ->
                 if (!item.isVisible) return@takeIf false
                 val impl = item as? MenuItemImpl ?: return@takeIf false
                 impl.requiresOverflow() || impl.requestsActionButton() && !impl.isActionButton

@@ -68,7 +68,7 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
 
     private fun initView() {
         val mimeSuffix = viewModel.mimeType?.takeIf { it.isNotBlank() }?.let { "\nMIME: $it" }.orEmpty()
-        binding.message.text = "正在请求跳转链接/应用，是否跳转？\n\n${viewModel.uri}$mimeSuffix"
+        binding.message.text = getString(R.string.open_url_confirm_message, viewModel.uri, mimeSuffix)
         binding.btnNegative.setOnClickListener { dismiss() }
         binding.btnPositive.setOnClickListener {
             openUrl()

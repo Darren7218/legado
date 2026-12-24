@@ -21,6 +21,7 @@ import android.util.DisplayMetrics
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.text.layoutDirection
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -733,7 +734,7 @@ class DragSelectTouchHelper(
     }
 
     private val isRtl: Boolean
-        get() = (TextUtils.getLayoutDirectionFromLocale(Locale.getDefault())
+        get() = (Locale.getDefault().layoutDirection
                 == View.LAYOUT_DIRECTION_RTL)
 
     private fun isInSlideArea(e: MotionEvent): Boolean {

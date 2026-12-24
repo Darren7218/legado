@@ -477,7 +477,7 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
         val range = searchMatches.getOrNull(searchIndex)
         binding.btnSearchPrev.isEnabled = range != null
         binding.btnSearchNext.isEnabled = range != null
-        binding.searchCount.text = "${searchIndex + 1}/${searchMatches.size}"
+        binding.searchCount.text = getString(R.string.search_match_count, searchIndex + 1, searchMatches.size)
         if (range == null) return
         val contentView = binding.contentView
         val editable = contentView.text ?: return

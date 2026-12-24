@@ -2,6 +2,7 @@ package io.legado.app.ui.association
 
 import android.app.Application
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.MutableLiveData
 import io.legado.app.R
 import io.legado.app.base.BaseViewModel
@@ -207,7 +208,7 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
                 }
 
                 mText.isUri() -> {
-                    val uri = Uri.parse(mText)
+                    val uri = mText.toUri()
                     uri.inputStream(context).getOrThrow().use { inputS ->
                         importSourceText(inputS.bufferedReader().readText())
                     }

@@ -11,6 +11,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -182,8 +183,10 @@ class ReadAloudControls(
     fun reveal(resetPosition: Boolean = false) {
         hidden = false
         movement = 0f
-        if (resetPosition) prefs.edit().remove(PreferKey.readAloudControlsX)
-            .remove(PreferKey.readAloudControlsY).apply()
+        if (resetPosition) prefs.edit {
+            remove(PreferKey.readAloudControlsX)
+            remove(PreferKey.readAloudControlsY)
+        }
         refresh()
     }
 
@@ -249,8 +252,10 @@ class ReadAloudControls(
                     val (left, top, right, bottom) = safeBounds()
                     val x = (bar.x - left) / (right - left).coerceAtLeast(1f)
                     val y = (bar.y - top) / (bottom - top).coerceAtLeast(1f)
-                    prefs.edit().putFloat(PreferKey.readAloudControlsX, x)
-                        .putFloat(PreferKey.readAloudControlsY, y).apply()
+                    prefs.edit {
+                        putFloat(PreferKey.readAloudControlsX, x)
+                        putFloat(PreferKey.readAloudControlsY, y)
+                    }
                 }
                 dragging = false
                 parent.requestDisallowInterceptTouchEvent(false)

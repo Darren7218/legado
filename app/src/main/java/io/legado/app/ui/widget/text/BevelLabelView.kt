@@ -10,6 +10,7 @@ import android.util.TypedValue
 import android.view.View
 import androidx.annotation.ColorInt
 import androidx.annotation.IntDef
+import androidx.core.content.withStyledAttributes
 import io.legado.app.R
 import io.legado.app.lib.theme.accentColor
 
@@ -50,24 +51,38 @@ class BevelLabelView @JvmOverloads constructor(
     private var mY: Int = 0
 
     init {
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.BevelLabelView)
-        mBgColor = typedArray.getColor(
-            R.styleable.BevelLabelView_label_bg_color,
-            context.accentColor
-        ) //默认红色
-        mText = typedArray.getString(R.styleable.BevelLabelView_label_text) ?: ""
-        mTextSize =
-            typedArray.getDimensionPixelOffset(
-                R.styleable.BevelLabelView_label_text_size,
-                sp2px(11)
-            )
-        mTextColor = typedArray.getColor(R.styleable.BevelLabelView_label_text_color, Color.WHITE)
-        mLength =
-            typedArray.getDimensionPixelOffset(R.styleable.BevelLabelView_label_length, dip2px(40))
-        mCorner = typedArray.getDimensionPixelOffset(R.styleable.BevelLabelView_label_corner, 0)
-        mMode = typedArray.getInt(R.styleable.BevelLabelView_label_mode, 1)
+        var bgColor = 0
+        var labelText = ""
+        var textSize = 0
+        var textColor = Color.WHITE
+        var length = 0
+        var corner = 0
+        var mode = 1
+        context.withStyledAttributes(attrs, R.styleable.BevelLabelView) {
+            bgColor = getColor(
+                R.styleable.BevelLabelView_label_bg_color,
+                context.accentColor
+            ) //默认红色
+            labelText = getString(R.styleable.BevelLabelView_label_text) ?: ""
+            textSize =
+                getDimensionPixelOffset(
+                    R.styleable.BevelLabelView_label_text_size,
+                    sp2px(11)
+                )
+            textColor = getColor(R.styleable.BevelLabelView_label_text_color, Color.WHITE)
+            length =
+                getDimensionPixelOffset(R.styleable.BevelLabelView_label_length, dip2px(40))
+            corner = getDimensionPixelOffset(R.styleable.BevelLabelView_label_corner, 0)
+            mode = getInt(R.styleable.BevelLabelView_label_mode, 1)
+        }
+        mBgColor = bgColor
+        mText = labelText
+        mTextSize = textSize
+        mTextColor = textColor
+        mLength = length
+        mCorner = corner
+        mMode = mode
         mPaint.isAntiAlias = true
-        typedArray.recycle()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

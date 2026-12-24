@@ -328,7 +328,7 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
             searchSpans.add(span)
         }
         setSearchNavigationEnabled(true)
-        binding.searchCount.text = "${searchIndex + 1}/${searchRanges.size}"
+        binding.searchCount.text = getString(R.string.search_match_count, searchIndex + 1, searchRanges.size)
         scrollToCurrentMatch()
     }
 

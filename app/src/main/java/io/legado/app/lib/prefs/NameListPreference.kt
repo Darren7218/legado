@@ -3,6 +3,7 @@ package io.legado.app.lib.prefs
 import android.content.Context
 import android.util.AttributeSet
 import android.widget.TextView
+import androidx.core.content.withStyledAttributes
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceViewHolder
 import io.legado.app.R
@@ -18,9 +19,11 @@ class NameListPreference(context: Context, attrs: AttributeSet) : ListPreference
     init {
         layoutResource = R.layout.view_preference
         widgetLayoutResource = R.layout.item_fillet_text
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.Preference)
-        isBottomBackground = typedArray.getBoolean(R.styleable.Preference_isBottomBackground, false)
-        typedArray.recycle()
+        var bottomBackground = false
+        context.withStyledAttributes(attrs, R.styleable.Preference) {
+            bottomBackground = getBoolean(R.styleable.Preference_isBottomBackground, false)
+        }
+        isBottomBackground = bottomBackground
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {

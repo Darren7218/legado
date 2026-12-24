@@ -194,6 +194,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:includeFontPadding="false"
+        android:paddingStart="0dp"
         android:paddingEnd="6dp"
         android:textColor="@color/tv_text_summary"
         android:textSize="11sp"

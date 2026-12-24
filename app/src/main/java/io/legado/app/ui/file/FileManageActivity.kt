@@ -25,6 +25,7 @@ import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.applyTint
+import io.legado.app.utils.dpToPx
 import io.legado.app.utils.openFileUri
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import java.io.File
@@ -125,13 +126,16 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
     inner class PathAdapter :
         RecyclerAdapter<File, ItemPathPickerBinding>(this@FileManageActivity) {
 
-        private val arrowIcon = ConvertUtils.toDrawable(FilePickerIcon.getArrow())
+        private val arrowIcon = ConvertUtils.toDrawable(FilePickerIcon.getArrow())?.apply {
+            val size = 20.dpToPx()
+            setBounds(0, 0, size, size)
+        }
 
         init {
             addHeaderView {
                 ItemPathPickerBinding.inflate(inflater, it, false).apply {
                     textView.text = "root"
-                    imageView.setImageDrawable(arrowIcon)
+                    textView.setCompoundDrawablesRelative(null, null, arrowIcon, null)
                     root.setOnClickListener {
                         viewModel.subDocs.clear()
                         setItems(viewModel.subDocs)
@@ -144,7 +148,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
 
         override fun getViewBinding(parent: ViewGroup): ItemPathPickerBinding {
             return ItemPathPickerBinding.inflate(inflater, parent, false).apply {
-                imageView.setImageDrawable(arrowIcon)
+                textView.setCompoundDrawablesRelative(null, null, arrowIcon, null)
             }
         }
 

@@ -28,7 +28,7 @@ class Issue1046ReadTitleAdditionTest {
         assertTrue(titleOnlyPreference.contains("android:defaultValue=\"false\""))
         assertTrue(backupConfig.contains("PreferKey.showReadTitleChapterNameOnly"))
         assertTrue(restore.contains("PreferKey.showReadTitleChapterNameOnly !in map"))
-        assertTrue(restore.contains("edit.putBoolean(PreferKey.showReadTitleChapterNameOnly, false)"))
+        assertTrue(restore.contains("putBoolean(PreferKey.showReadTitleChapterNameOnly, false)"))
     }
 
     @Test

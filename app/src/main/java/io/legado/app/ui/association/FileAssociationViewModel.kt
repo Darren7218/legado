@@ -2,6 +2,7 @@ package io.legado.app.ui.association
 
 import android.app.Application
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.SavedStateHandle
 import com.google.gson.JsonArray
@@ -159,8 +160,8 @@ class FileAssociationViewModel(application: Application, private val savedState:
         importingData.value = true
         execute {
             when (type) {
-                "bookshelf" -> importBookshelfJson(Uri.parse(source).readText(context), 0)
-                "backup" -> Restore.restoreOrThrow(context, Uri.parse(source))
+                "bookshelf" -> importBookshelfJson(source.toUri().readText(context), 0)
+                "backup" -> Restore.restoreOrThrow(context, source.toUri())
                 else -> error("Unsupported import")
             }
         }.onSuccess {

@@ -34,6 +34,7 @@ import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.applyTint
+import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatColor
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.toastOnUi
@@ -169,13 +170,16 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
     inner class PathAdapter :
         RecyclerAdapter<File, ItemPathPickerBinding>(requireContext()) {
 
-        private val arrowIcon = ConvertUtils.toDrawable(FilePickerIcon.getArrow())
+        private val arrowIcon = ConvertUtils.toDrawable(FilePickerIcon.getArrow())?.apply {
+            val size = 20.dpToPx()
+            setBounds(0, 0, size, size)
+        }
 
         init {
             addHeaderView {
                 ItemPathPickerBinding.inflate(inflater, it, false).apply {
                     textView.text = "root"
-                    imageView.setImageDrawable(arrowIcon)
+                    textView.setCompoundDrawablesRelative(null, null, arrowIcon, null)
                     root.setOnClickListener {
                         viewModel.subDocs.clear()
                         setItems(viewModel.subDocs)
@@ -187,7 +191,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
 
         override fun getViewBinding(parent: ViewGroup): ItemPathPickerBinding {
             return ItemPathPickerBinding.inflate(inflater, parent, false).apply {
-                imageView.setImageDrawable(arrowIcon)
+                textView.setCompoundDrawablesRelative(null, null, arrowIcon, null)
             }
         }
 

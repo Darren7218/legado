@@ -37,6 +37,7 @@ import io.legado.app.utils.toStringArray
 import android.view.ViewOutlineProvider
 import androidx.collection.LruCache
 import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.lib.theme.backgroundColor
@@ -563,15 +564,14 @@ class CoverImageView @JvmOverloads constructor(
             }
             val titleX = (viewWidth - titleWidth) / 2f
             val titleY = viewHeight * 0.1f
-            canvas.save()
-            canvas.translate(titleX, titleY)
-            titlePaint.color = backgroundColor
-            titlePaint.style = Paint.Style.STROKE
-            titleLayout.draw(canvas)
-            titlePaint.color = accentColor
-            titlePaint.style = Paint.Style.FILL
-            titleLayout.draw(canvas)
-            canvas.restore()
+            canvas.withTranslation(titleX, titleY) {
+                titlePaint.color = backgroundColor
+                titlePaint.style = Paint.Style.STROKE
+                titleLayout.draw(this)
+                titlePaint.color = accentColor
+                titlePaint.style = Paint.Style.FILL
+                titleLayout.draw(this)
+            }
         }
 
         if (!drawAuthor) return

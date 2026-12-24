@@ -3,6 +3,7 @@ package io.legado.app.ui.widget.text
 import android.content.Context
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.withStyledAttributes
 import io.legado.app.R
 import io.legado.app.lib.theme.Selector
 import io.legado.app.lib.theme.ThemeStore
@@ -18,12 +19,12 @@ class AccentTonalBgTextView @JvmOverloads constructor(
     private var radius = 0
 
     init {
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.AccentTonalBgTextView)
-        radius = typedArray.getDimensionPixelOffset(
-            R.styleable.AccentTonalBgTextView_radius,
-            radius
-        )
-        typedArray.recycle()
+        context.withStyledAttributes(attrs, R.styleable.AccentTonalBgTextView) {
+            radius = getDimensionPixelOffset(
+                R.styleable.AccentTonalBgTextView_radius,
+                radius
+            )
+        }
         upBackground()
     }
 

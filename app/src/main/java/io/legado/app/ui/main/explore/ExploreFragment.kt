@@ -7,7 +7,9 @@ import android.view.SubMenu
 import android.view.View
 import android.view.ViewConfiguration
 import androidx.appcompat.widget.SearchView
+import androidx.core.view.get
 import androidx.core.view.isGone
+import androidx.core.view.size
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -262,8 +264,8 @@ class ExploreFragment() : VMBaseFragment<ExploreViewModel>(R.layout.fragment_exp
         val selectedGroup = selectedExploreGroup(query, groups)
         groupsMenu?.transaction { menu ->
             menu.setGroupCheckable(R.id.menu_group_text, true, false)
-            for (index in 0 until menu.size()) {
-                val item = menu.getItem(index)
+            for (index in 0 until menu.size) {
+                val item = menu[index]
                 if (item.groupId != R.id.menu_group_text) continue
                 item.isChecked = if (item.itemId == R.id.menu_group_all) {
                     isExploreAllQuery(query)

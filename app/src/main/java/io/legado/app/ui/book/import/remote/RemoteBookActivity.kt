@@ -8,6 +8,7 @@ import android.view.SubMenu
 import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.core.view.isGone
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import io.legado.app.R
@@ -238,7 +239,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
             val treeUri = AppConfig.defaultBookTreeUri ?: return
             lifecycleScope.launch {
                 val downloadArchiveFileDoc = withContext(IO) {
-                    FileDoc.fromUri(Uri.parse(treeUri), true).find(downloadFileName)
+                    FileDoc.fromUri(treeUri.toUri(), true).find(downloadFileName)
                 }
                 if (isFinishing || isDestroyed) return@launch
                 if (downloadArchiveFileDoc == null) {

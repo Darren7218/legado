@@ -52,7 +52,7 @@ class SourceImmersiveBackgroundTest {
 
         val titleBar = projectFile("src/main/java/io/legado/app/ui/widget/TitleBar.kt")
             .readText()
-        assertTrue(titleBar.contains("automaticForeground = themeMode == 0 && !opaque"))
+        assertTrue(titleBar.contains("autoForeground = themeMode == 0 && !opaqueMode"))
         assertTrue(titleBar.contains("!AppConfig.isEInkMode && background?.alpha == 0"))
         assertTrue(titleBar.contains("context.getToolbarTextColor(true)"))
         assertTrue(titleBar.contains("toolbar.navigationIcon?.colorFilter = colorFilter"))

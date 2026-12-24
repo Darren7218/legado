@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.core.content.IntentCompat
+import androidx.core.net.toUri
 import androidx.core.os.postDelayed
 import androidx.fragment.app.DialogFragment
 import io.legado.app.R
@@ -203,7 +204,7 @@ class FileAssociationActivity :
     private fun chooseBookDirectory() {
         val configured = AppConfig.defaultBookTreeUri
         if (!configured.isNullOrBlank() && viewModel.importAfterDirectorySelection) {
-            viewModel.selectLocalBookDirectory(Uri.parse(configured))
+            viewModel.selectLocalBookDirectory(configured.toUri())
             return
         }
         binding.rotateLoading.gone()

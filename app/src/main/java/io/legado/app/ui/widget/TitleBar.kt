@@ -15,6 +15,7 @@ import androidx.annotation.ColorInt
 import androidx.annotation.StyleRes
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.alpha
 import androidx.core.view.forEach
 import androidx.core.view.WindowInsetsCompat
@@ -75,106 +76,132 @@ class TitleBar @JvmOverloads constructor(
     private val subtitleTextColorFromAttrs: Boolean
 
     init {
-        val a = context.obtainStyledAttributes(
+        var iconTint: ColorStateList? = null
+        var iconTintMode = 9
+        var attach = true
+        var homeUp = true
+        var statusBarFit = true
+        var navBarFit = false
+        var opaqueMode = false
+        var autoForeground = false
+        var navDescription: CharSequence = ""
+        var titleFromAttrs = false
+        var subtitleFromAttrs = false
+        lateinit var inflatedToolbar: Toolbar
+
+        context.withStyledAttributes(
             attrs, R.styleable.TitleBar,
             R.attr.titleBarStyle, 0
-        )
-        navigationIconTint = a.getColorStateList(R.styleable.TitleBar_navigationIconTint)
-        navigationIconTintMode = a.getInt(R.styleable.TitleBar_navigationIconTintMode, 9)
-        attachToActivity = a.getBoolean(R.styleable.TitleBar_attachToActivity, true)
-        displayHomeAsUp = a.getBoolean(R.styleable.TitleBar_displayHomeAsUp, true)
-        fitStatusBar = a.getBoolean(R.styleable.TitleBar_fitStatusBar, true)
-        fitNavigationBar = a.getBoolean(R.styleable.TitleBar_fitNavigationBar, false)
-        opaque = a.getBoolean(R.styleable.TitleBar_opaque, false)
-        val themeMode = a.getInt(R.styleable.TitleBar_themeMode, 0)
-        automaticForeground = themeMode == 0 && !opaque
+        ) {
+            iconTint = getColorStateList(R.styleable.TitleBar_navigationIconTint)
+            iconTintMode = getInt(R.styleable.TitleBar_navigationIconTintMode, 9)
+            attach = getBoolean(R.styleable.TitleBar_attachToActivity, true)
+            homeUp = getBoolean(R.styleable.TitleBar_displayHomeAsUp, true)
+            statusBarFit = getBoolean(R.styleable.TitleBar_fitStatusBar, true)
+            navBarFit = getBoolean(R.styleable.TitleBar_fitNavigationBar, false)
+            opaqueMode = getBoolean(R.styleable.TitleBar_opaque, false)
+            val themeMode = getInt(R.styleable.TitleBar_themeMode, 0)
+            autoForeground = themeMode == 0 && !opaqueMode
 
-        val navigationIcon = a.getDrawable(R.styleable.TitleBar_navigationIcon)
-        navigationDescription =
-            a.getText(R.styleable.TitleBar_navigationContentDescription)
-                ?: context.getText(R.string.back)
-        val titleText = a.getString(R.styleable.TitleBar_title)
-        val subtitleText = a.getString(R.styleable.TitleBar_subtitle)
-        titleTextColorFromAttrs = a.hasValue(R.styleable.TitleBar_titleTextColor)
-        subtitleTextColorFromAttrs = a.hasValue(R.styleable.TitleBar_subtitleTextColor)
+            val navigationIcon = getDrawable(R.styleable.TitleBar_navigationIcon)
+            navDescription =
+                getText(R.styleable.TitleBar_navigationContentDescription)
+                    ?: context.getText(R.string.back)
+            val titleText = getString(R.styleable.TitleBar_title)
+            val subtitleText = getString(R.styleable.TitleBar_subtitle)
+            titleFromAttrs = hasValue(R.styleable.TitleBar_titleTextColor)
+            subtitleFromAttrs = hasValue(R.styleable.TitleBar_subtitleTextColor)
 
-        when (themeMode) {
-            1 -> inflate(context, R.layout.view_title_bar_dark, this)
-            else -> inflate(context, R.layout.view_title_bar, this)
+            when (themeMode) {
+                1 -> inflate(context, R.layout.view_title_bar_dark, this@TitleBar)
+                else -> inflate(context, R.layout.view_title_bar, this@TitleBar)
+            }
+            inflatedToolbar = findViewById(R.id.toolbar)
+
+            inflatedToolbar.apply {
+                navigationIcon?.let {
+                    this.navigationIcon = it
+                    this.navigationContentDescription = navDescription
+                }
+
+                if (hasValue(R.styleable.TitleBar_titleTextAppearance)) {
+                    this.setTitleTextAppearance(
+                        context,
+                        getResourceId(R.styleable.TitleBar_titleTextAppearance, 0)
+                    )
+                }
+
+                if (titleFromAttrs) {
+                    this.setTitleTextColor(getColor(R.styleable.TitleBar_titleTextColor, -0x1))
+                }
+
+                if (hasValue(R.styleable.TitleBar_subtitleTextAppearance)) {
+                    this.setSubtitleTextAppearance(
+                        context,
+                        getResourceId(R.styleable.TitleBar_subtitleTextAppearance, 0)
+                    )
+                }
+
+                if (subtitleFromAttrs) {
+                    this.setSubtitleTextColor(getColor(R.styleable.TitleBar_subtitleTextColor, -0x1))
+                }
+
+
+                if (hasValue(R.styleable.TitleBar_contentInsetLeft)
+                    || hasValue(R.styleable.TitleBar_contentInsetRight)
+                ) {
+                    this.setContentInsetsAbsolute(
+                        getDimensionPixelSize(R.styleable.TitleBar_contentInsetLeft, 0),
+                        getDimensionPixelSize(R.styleable.TitleBar_contentInsetRight, 0)
+                    )
+                }
+
+                if (hasValue(R.styleable.TitleBar_contentInsetStart)
+                    || hasValue(R.styleable.TitleBar_contentInsetEnd)
+                ) {
+                    this.setContentInsetsRelative(
+                        getDimensionPixelSize(R.styleable.TitleBar_contentInsetStart, 0),
+                        getDimensionPixelSize(R.styleable.TitleBar_contentInsetEnd, 0)
+                    )
+                }
+
+                if (hasValue(R.styleable.TitleBar_contentInsetStartWithNavigation)) {
+                    this.contentInsetStartWithNavigation = getDimensionPixelOffset(
+                        R.styleable.TitleBar_contentInsetStartWithNavigation, 0
+                    )
+                }
+
+                if (hasValue(R.styleable.TitleBar_contentInsetEndWithActions)) {
+                    this.contentInsetEndWithActions = getDimensionPixelOffset(
+                        R.styleable.TitleBar_contentInsetEndWithActions, 0
+                    )
+                }
+
+                if (!titleText.isNullOrBlank()) {
+                    this.title = titleText
+                }
+
+                if (!subtitleText.isNullOrBlank()) {
+                    this.subtitle = subtitleText
+                }
+
+                if (hasValue(R.styleable.TitleBar_contentLayout)) {
+                    inflate(context, getResourceId(R.styleable.TitleBar_contentLayout, 0), this)
+                }
+            }
         }
-        toolbar = findViewById(R.id.toolbar)
-
-        toolbar.apply {
-            navigationIcon?.let {
-                this.navigationIcon = it
-                this.navigationContentDescription = navigationDescription
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_titleTextAppearance)) {
-                this.setTitleTextAppearance(
-                    context,
-                    a.getResourceId(R.styleable.TitleBar_titleTextAppearance, 0)
-                )
-            }
-
-            if (titleTextColorFromAttrs) {
-                this.setTitleTextColor(a.getColor(R.styleable.TitleBar_titleTextColor, -0x1))
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_subtitleTextAppearance)) {
-                this.setSubtitleTextAppearance(
-                    context,
-                    a.getResourceId(R.styleable.TitleBar_subtitleTextAppearance, 0)
-                )
-            }
-
-            if (subtitleTextColorFromAttrs) {
-                this.setSubtitleTextColor(a.getColor(R.styleable.TitleBar_subtitleTextColor, -0x1))
-            }
-
-
-            if (a.hasValue(R.styleable.TitleBar_contentInsetLeft)
-                || a.hasValue(R.styleable.TitleBar_contentInsetRight)
-            ) {
-                this.setContentInsetsAbsolute(
-                    a.getDimensionPixelSize(R.styleable.TitleBar_contentInsetLeft, 0),
-                    a.getDimensionPixelSize(R.styleable.TitleBar_contentInsetRight, 0)
-                )
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_contentInsetStart)
-                || a.hasValue(R.styleable.TitleBar_contentInsetEnd)
-            ) {
-                this.setContentInsetsRelative(
-                    a.getDimensionPixelSize(R.styleable.TitleBar_contentInsetStart, 0),
-                    a.getDimensionPixelSize(R.styleable.TitleBar_contentInsetEnd, 0)
-                )
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_contentInsetStartWithNavigation)) {
-                this.contentInsetStartWithNavigation = a.getDimensionPixelOffset(
-                    R.styleable.TitleBar_contentInsetStartWithNavigation, 0
-                )
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_contentInsetEndWithActions)) {
-                this.contentInsetEndWithActions = a.getDimensionPixelOffset(
-                    R.styleable.TitleBar_contentInsetEndWithActions, 0
-                )
-            }
-
-            if (!titleText.isNullOrBlank()) {
-                this.title = titleText
-            }
-
-            if (!subtitleText.isNullOrBlank()) {
-                this.subtitle = subtitleText
-            }
-
-            if (a.hasValue(R.styleable.TitleBar_contentLayout)) {
-                inflate(context, a.getResourceId(R.styleable.TitleBar_contentLayout, 0), this)
-            }
-        }
+        navigationIconTint = iconTint
+        navigationIconTintMode = iconTintMode
+        attachToActivity = attach
+        displayHomeAsUp = homeUp
+        fitStatusBar = statusBarFit
+        fitNavigationBar = navBarFit
+        opaque = opaqueMode
+        automaticForeground = autoForeground
+        navigationDescription = navDescription
+        titleTextColorFromAttrs = titleFromAttrs
+        subtitleTextColorFromAttrs = subtitleFromAttrs
+        toolbar = inflatedToolbar
 
         if (!isInEditMode) {
 //            if (fitStatusBar) {
@@ -209,7 +236,6 @@ class TitleBar @JvmOverloads constructor(
 
             stateListAnimator = null
         }
-        a.recycle()
     }
 
     override fun onAttachedToWindow() {

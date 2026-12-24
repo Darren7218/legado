@@ -6,6 +6,8 @@ import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.widget.LinearLayout
+import androidx.core.content.withStyledAttributes
+import androidx.core.graphics.withSave
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.utils.DebugLog
 
@@ -36,15 +38,15 @@ class DividerNoLast(context: Context, orientation: Int) :
     private val mBounds = Rect()
 
     init {
-        val a = context.obtainStyledAttributes(attrs)
-        mDivider = a.getDrawable(0)
-        if (mDivider == null) {
-            DebugLog.w(
-                javaClass.name,
-                "@android:attr/listDivider was not set in the theme used for this DividerItemDecoration. Please set that attribute all call setDrawable()"
-            )
+        context.withStyledAttributes(attrs = attrs) {
+            mDivider = getDrawable(0)
+            if (mDivider == null) {
+                DebugLog.w(
+                    javaClass.name,
+                    "@android:attr/listDivider was not set in the theme used for this DividerItemDecoration. Please set that attribute all call setDrawable()"
+                )
+            }
         }
-        a.recycle()
         setOrientation(orientation)
     }
 
@@ -91,60 +93,60 @@ class DividerNoLast(context: Context, orientation: Int) :
         canvas: Canvas,
         parent: RecyclerView
     ) {
-        canvas.save()
-        val left: Int
-        val right: Int
-        if (parent.clipToPadding) {
-            left = parent.paddingLeft
-            right = parent.width - parent.paddingRight
-            canvas.clipRect(
-                left, parent.paddingTop, right,
-                parent.height - parent.paddingBottom
-            )
-        } else {
-            left = 0
-            right = parent.width
+        canvas.withSave {
+            val left: Int
+            val right: Int
+            if (parent.clipToPadding) {
+                left = parent.paddingLeft
+                right = parent.width - parent.paddingRight
+                clipRect(
+                    left, parent.paddingTop, right,
+                    parent.height - parent.paddingBottom
+                )
+            } else {
+                left = 0
+                right = parent.width
+            }
+            val divider = mDivider ?: return@withSave
+            val childCount = parent.childCount
+            for (i in 0 until childCount - 1) {
+                val child = parent.getChildAt(i)
+                parent.getDecoratedBoundsWithMargins(child, mBounds)
+                val bottom = mBounds.bottom + child.translationY.roundToInt()
+                val top = bottom - divider.intrinsicHeight
+                divider.setBounds(left, top, right, bottom)
+                divider.draw(this)
+            }
         }
-        val divider = mDivider ?: return
-        val childCount = parent.childCount
-        for (i in 0 until childCount - 1) {
-            val child = parent.getChildAt(i)
-            parent.getDecoratedBoundsWithMargins(child, mBounds)
-            val bottom = mBounds.bottom + child.translationY.roundToInt()
-            val top = bottom - divider.intrinsicHeight
-            divider.setBounds(left, top, right, bottom)
-            divider.draw(canvas)
-        }
-        canvas.restore()
     }
 
     private fun drawHorizontal(canvas: Canvas, parent: RecyclerView) {
         val divider = mDivider ?: return
         val layoutManager = parent.layoutManager ?: return
-        canvas.save()
-        val top: Int
-        val bottom: Int
-        if (parent.clipToPadding) {
-            top = parent.paddingTop
-            bottom = parent.height - parent.paddingBottom
-            canvas.clipRect(
-                parent.paddingLeft, top,
-                parent.width - parent.paddingRight, bottom
-            )
-        } else {
-            top = 0
-            bottom = parent.height
+        canvas.withSave {
+            val top: Int
+            val bottom: Int
+            if (parent.clipToPadding) {
+                top = parent.paddingTop
+                bottom = parent.height - parent.paddingBottom
+                clipRect(
+                    parent.paddingLeft, top,
+                    parent.width - parent.paddingRight, bottom
+                )
+            } else {
+                top = 0
+                bottom = parent.height
+            }
+            val childCount = parent.childCount
+            for (i in 0 until childCount - 1) {
+                val child = parent.getChildAt(i)
+                layoutManager.getDecoratedBoundsWithMargins(child, mBounds)
+                val right = mBounds.right + child.translationX.roundToInt()
+                val left = right - divider.intrinsicWidth
+                divider.setBounds(left, top, right, bottom)
+                divider.draw(this)
+            }
         }
-        val childCount = parent.childCount
-        for (i in 0 until childCount - 1) {
-            val child = parent.getChildAt(i)
-            layoutManager.getDecoratedBoundsWithMargins(child, mBounds)
-            val right = mBounds.right + child.translationX.roundToInt()
-            val left = right - divider.intrinsicWidth
-            divider.setBounds(left, top, right, bottom)
-            divider.draw(canvas)
-        }
-        canvas.restore()
     }
 
     override fun getItemOffsets(

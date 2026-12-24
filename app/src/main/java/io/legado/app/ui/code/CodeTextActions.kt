@@ -8,6 +8,8 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.get
+import androidx.core.view.size
 import io.github.rosemoe.sora.event.EditorFocusChangeEvent
 import io.github.rosemoe.sora.event.EditorKeyEvent
 import io.github.rosemoe.sora.event.HandleStateChangeEvent
@@ -111,8 +113,8 @@ internal class CodeTextActions(private val editor: CodeEditor) : ActionMode.Call
         menu.add(Menu.NONE, android.R.id.shareText, 3, R.string.share)
         menu.add(Menu.NONE, android.R.id.selectAll, 4, android.R.string.selectAll)
         menu.add(Menu.NONE, R.id.menu_search, 5, R.string.search)
-        for (index in 0 until menu.size()) {
-            menu.getItem(index).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+        for (index in 0 until menu.size) {
+            menu[index].setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
         }
         return true
     }

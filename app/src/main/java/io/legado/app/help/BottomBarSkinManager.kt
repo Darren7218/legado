@@ -3,8 +3,10 @@ package io.legado.app.help
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.StateListDrawable
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.scale
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.SvgUtils
@@ -94,12 +96,12 @@ object BottomBarSkinManager {
         val selected = decodeSquared(File(dir, "${slot}_selected.png"), iconSizePx) ?: return null
         val normal = decodeSquared(File(dir, "${slot}_normal.png"), iconSizePx)
         val normalDrawable = if (normal != null) {
-            BitmapDrawable(resources, normal)
+            normal.toDrawable(resources)
         } else {
-            BitmapDrawable(resources, selected).apply { alpha = 102 }
+            selected.toDrawable(resources).apply { alpha = 102 }
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked), BitmapDrawable(resources, selected))
+            addState(intArrayOf(android.R.attr.state_checked), selected.toDrawable(resources))
             addState(intArrayOf(), normalDrawable)
         }
     }
@@ -398,11 +400,9 @@ object BottomBarSkinManager {
         val maxSide = maxOf(bitmap.width, bitmap.height)
         val stored = if (maxSide > STORED_ICON_SIZE) {
             val scale = STORED_ICON_SIZE.toFloat() / maxSide
-            Bitmap.createScaledBitmap(
-                bitmap,
+            bitmap.scale(
                 (bitmap.width * scale).toInt().coerceAtLeast(1),
                 (bitmap.height * scale).toInt().coerceAtLeast(1),
-                true,
             )
         } else {
             bitmap
@@ -486,9 +486,9 @@ object BottomBarSkinManager {
         val scale = sizePx.toFloat() / maxOf(source.width, source.height)
         val width = (source.width * scale).toInt().coerceAtLeast(1)
         val height = (source.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(source, width, height, true)
+        val scaled = source.scale(width, height)
         if (scaled !== source) source.recycle()
-        val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val output = createBitmap(sizePx, sizePx)
         Canvas(output).drawBitmap(scaled, (sizePx - width) / 2f, (sizePx - height) / 2f, null)
         scaled.recycle()
         return output

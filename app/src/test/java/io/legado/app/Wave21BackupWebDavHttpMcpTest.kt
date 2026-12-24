@@ -68,7 +68,7 @@ class Wave21BackupWebDavHttpMcpTest {
         assertTrue(backup.contains("AppWebDav.backUpWebDav(zipFileName, workingZipFile.absolutePath)"))
 
         val restore = readRepoFile("app/src/main/java/io/legado/app/help/storage/Restore.kt")
-        assertTrue(restore.contains("edit.commit()"))
+        assertTrue(restore.contains("edit(commit = true)"))
         assertTrue(restore.contains("val bookUrlCache = hashMapOf<Pair<String, String>, String>()"))
 
         val webDav = readRepoFile("app/src/main/java/io/legado/app/lib/webdav/WebDav.kt")

@@ -25,7 +25,7 @@ class JsSourceWebApiContractTest {
         val tokenStorage = appConfig.substringAfter("var jsSourceApiToken")
             .substringBefore("var tocUiUseReplace")
 
-        assertTrue(tokenStorage.contains(".commit()"))
+        assertTrue(tokenStorage.contains("edit(commit = true)"))
         assertFalse(tokenStorage.contains(".apply()"))
     }
 

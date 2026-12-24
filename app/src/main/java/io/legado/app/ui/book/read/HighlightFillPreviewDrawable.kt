@@ -5,6 +5,7 @@ import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.withTranslation
 import io.legado.app.help.HighlightGeometry
 import io.legado.app.help.HighlightStyle
 import io.legado.app.ui.book.read.page.HighlightDraw
@@ -40,19 +41,18 @@ class HighlightFillPreviewDrawable(
             left = bounds.left + textStart + ink.left - clearance
             right = bounds.left + textStart + ink.right + clearance
         } }
-        canvas.save()
-        canvas.translate(0f, bounds.top.toFloat())
-        HighlightDraw.drawFillRun(
-            canvas,
-            left,
-            right,
-            band.top,
-            band.bottom,
-            style.fill,
-            shape,
-            radius
-        )
-        canvas.restore()
+        canvas.withTranslation(0f, bounds.top.toFloat()) {
+            HighlightDraw.drawFillRun(
+                this,
+                left,
+                right,
+                band.top,
+                band.bottom,
+                style.fill,
+                shape,
+                radius
+            )
+        }
     }
 
     override fun setAlpha(alpha: Int) = Unit

@@ -23,6 +23,7 @@ import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import splitties.init.appCtx
 import splitties.views.onClick
+import java.util.Locale
 
 class DirectLinkUploadConfig : BaseDialogFragment(R.layout.dialog_direct_link_upload_config),
     Toolbar.OnMenuItemClickListener {
@@ -77,7 +78,7 @@ class DirectLinkUploadConfig : BaseDialogFragment(R.layout.dialog_direct_link_up
         binding.editUploadUrl.setText(rule.uploadUrl)
         binding.editDownloadUrlRule.setText(rule.downloadUrlRule)
         binding.editSummary.setText(rule.summary)
-        binding.editExpiryDate.setText(rule.expiryDate.toString())
+        binding.editExpiryDate.setText(String.format(Locale.getDefault(), "%d", rule.expiryDate))
         binding.cbCompress.isChecked = rule.compress
     }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import android.net.Uri
 import android.graphics.Typeface
+import androidx.core.content.edit
 import androidx.documentfile.provider.DocumentFile
 import com.google.gson.JsonElement
 import io.legado.app.BuildConfig
@@ -514,120 +515,120 @@ object Restore {
         }
         //AppWebDav.downBgs()
         restoredPreferences?.let { map ->
-            val edit = appCtx.defaultSharedPreferences.edit()
+            appCtx.defaultSharedPreferences.edit(commit = true) {
 
-            map.forEach { (key, value) ->
-                if (BackupConfig.keyIsNotIgnore(key) &&
-                    (!lanTransfer || key !in lanTransferIgnoredPrefKeys)
-                ) {
-                    when (key) {
-                        "readRecordSort" -> (value as? Int)?.let {
-                            LocalConfig.edit().putInt(key, it.coerceIn(0, 2)).apply()
-                        }
-                        PreferKey.readRecordCover,
-                        PreferKey.readRecordCoverDark -> {
-                            val coverPath = (value as? String)?.let {
-                                remapRestoredCoverPath(it, File(path), appCtx.externalFiles)
+                map.forEach { (key, value) ->
+                    if (BackupConfig.keyIsNotIgnore(key) &&
+                        (!lanTransfer || key !in lanTransferIgnoredPrefKeys)
+                    ) {
+                        when (key) {
+                            "readRecordSort" -> (value as? Int)?.let {
+                                LocalConfig.edit { putInt(key, it.coerceIn(0, 2)) }
                             }
-                            if (coverPath == null) edit.remove(key) else edit.putString(key, coverPath)
-                        }
-                        PreferKey.coverFont -> {
-                            val fontDir = File(appCtx.externalFiles, "font")
-                            val fontBackup = File(path, BookCover.fontBackupFileName)
-                            val fontPath = if (value is String && value.isNotBlank() && fontBackup.isFile) {
-                                fontBackup.inputStream().use { input ->
-                                    installFontFile(input, BookCover.fontBackupFileName, fontDir) {
-                                        runCatching { Typeface.createFromFile(it) }.isSuccess
-                                    }.absolutePath
+                            PreferKey.readRecordCover,
+                            PreferKey.readRecordCoverDark -> {
+                                val coverPath = (value as? String)?.let {
+                                    remapRestoredCoverPath(it, File(path), appCtx.externalFiles)
                                 }
-                            } else {
-                                (value as? String).orEmpty().takeIf { candidate ->
-                                    isSafeCoverFontPath(candidate, fontDir) &&
-                                        runCatching { Typeface.createFromFile(candidate) }.isSuccess
-                                }.orEmpty()
+                                if (coverPath == null) remove(key) else putString(key, coverPath)
                             }
-                            edit.putString(key, fontPath)
-                        }
-                        PreferKey.webDavPassword -> {
-                            kotlin.runCatching {
-                                aes.decryptStr(value.toString())
-                            }.getOrNull()?.let {
-                                edit.putString(key, it)
+                            PreferKey.coverFont -> {
+                                val fontDir = File(appCtx.externalFiles, "font")
+                                val fontBackup = File(path, BookCover.fontBackupFileName)
+                                val fontPath = if (value is String && value.isNotBlank() && fontBackup.isFile) {
+                                    fontBackup.inputStream().use { input ->
+                                        installFontFile(input, BookCover.fontBackupFileName, fontDir) {
+                                            runCatching { Typeface.createFromFile(it) }.isSuccess
+                                        }.absolutePath
+                                    }
+                                } else {
+                                    (value as? String).orEmpty().takeIf { candidate ->
+                                        isSafeCoverFontPath(candidate, fontDir) &&
+                                            runCatching { Typeface.createFromFile(candidate) }.isSuccess
+                                    }.orEmpty()
+                                }
+                                putString(key, fontPath)
                             }
-                        }
+                            PreferKey.webDavPassword -> {
+                                kotlin.runCatching {
+                                    aes.decryptStr(value.toString())
+                                }.getOrNull()?.let {
+                                    putString(key, it)
+                                }
+                            }
 
-                        else -> when (value) {
-                            is Int -> edit.putInt(key, value)
-                            is Boolean -> edit.putBoolean(key, value)
-                            is Long -> edit.putLong(key, value)
-                            is Float -> edit.putFloat(key, value)
-                            is String -> edit.putString(key, value)
-                            is Set<*> -> {
-                                @Suppress("UNCHECKED_CAST")
-                                edit.putStringSet(key, value as Set<String>)
+                            else -> when (value) {
+                                is Int -> putInt(key, value)
+                                is Boolean -> putBoolean(key, value)
+                                is Long -> putLong(key, value)
+                                is Float -> putFloat(key, value)
+                                is String -> putString(key, value)
+                                is Set<*> -> {
+                                    @Suppress("UNCHECKED_CAST")
+                                    putStringSet(key, value as Set<String>)
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (PreferKey.bookshelfReadProgressMode !in map &&
-                PreferKey.showBookshelfReadProgress in map
-            ) {
-                val legacyEnabled = when (val value = map[PreferKey.showBookshelfReadProgress]) {
-                    is Boolean -> value
-                    is String -> value.toBooleanStrictOrNull()
-                    else -> null
+                if (PreferKey.bookshelfReadProgressMode !in map &&
+                    PreferKey.showBookshelfReadProgress in map
+                ) {
+                    val legacyEnabled = when (val value = map[PreferKey.showBookshelfReadProgress]) {
+                        is Boolean -> value
+                        is String -> value.toBooleanStrictOrNull()
+                        else -> null
+                    }
+                    legacyEnabled?.let { enabled ->
+                        putInt(
+                            PreferKey.bookshelfReadProgressMode,
+                            if (enabled) {
+                                BookshelfReadProgressMode.STANDARD
+                            } else {
+                                BookshelfReadProgressMode.HIDDEN
+                            },
+                        )
+                    }
                 }
-                legacyEnabled?.let { enabled ->
-                    edit.putInt(
-                        PreferKey.bookshelfReadProgressMode,
-                        if (enabled) {
-                            BookshelfReadProgressMode.STANDARD
-                        } else {
-                            BookshelfReadProgressMode.HIDDEN
-                        },
-                    )
+                if (!BackupConfig.ignoreReadConfig &&
+                    PreferKey.showReadTitleChapterNameOnly !in map
+                ) {
+                    putBoolean(PreferKey.showReadTitleChapterNameOnly, false)
+                }
+                if (PreferKey.showExploreCategories !in map) {
+                    putBoolean(PreferKey.showExploreCategories, false)
+                }
+                if (BackupConfig.keyIsNotIgnore(PreferKey.coverTitleAdaptive) &&
+                    PreferKey.coverTitleAdaptive !in map
+                ) {
+                    putBoolean(PreferKey.coverTitleAdaptive, true)
+                }
+                if (BackupConfig.keyIsNotIgnore(PreferKey.coverCustomFontSize) &&
+                    PreferKey.coverCustomFontSize !in map
+                ) {
+                    putBoolean(PreferKey.coverCustomFontSize, false)
+                }
+                if (BackupConfig.keyIsNotIgnore(PreferKey.coverFont) && PreferKey.coverFont !in map) {
+                    remove(PreferKey.coverFont)
+                }
+                if (PreferKey.myMoreItems !in map) remove(PreferKey.myMoreItems)
+                if (PreferKey.autoBackup !in map) putBoolean(PreferKey.autoBackup, true)
+                if (PreferKey.autoBackupWebDav !in map) putBoolean(PreferKey.autoBackupWebDav, true)
+                if (PreferKey.autoBackupIntervalDays !in map) putInt(PreferKey.autoBackupIntervalDays, 1)
+                if ("readRecordSimpleLayout" !in map) putBoolean("readRecordSimpleLayout", true)
+                if ("readRecordUseDays" !in map) putBoolean("readRecordUseDays", false)
+                if ("readRecordShowSeconds" !in map) putBoolean("readRecordShowSeconds", true)
+                if ("readRecordFixedCard" !in map) putBoolean("readRecordFixedCard", true)
+                for (key in listOf(PreferKey.readRecordCover, PreferKey.readRecordCoverDark)) {
+                    if (key !in map && BackupConfig.keyIsNotIgnore(key)) remove(key)
+                }
+                if (!BackupConfig.ignoreReadConfig && PreferKey.mangaRightToLeft !in map) {
+                    putBoolean(PreferKey.mangaRightToLeft, false)
                 }
             }
-            if (!BackupConfig.ignoreReadConfig &&
-                PreferKey.showReadTitleChapterNameOnly !in map
-            ) {
-                edit.putBoolean(PreferKey.showReadTitleChapterNameOnly, false)
-            }
-            if (PreferKey.showExploreCategories !in map) {
-                edit.putBoolean(PreferKey.showExploreCategories, false)
-            }
-            if (BackupConfig.keyIsNotIgnore(PreferKey.coverTitleAdaptive) &&
-                PreferKey.coverTitleAdaptive !in map
-            ) {
-                edit.putBoolean(PreferKey.coverTitleAdaptive, true)
-            }
-            if (BackupConfig.keyIsNotIgnore(PreferKey.coverCustomFontSize) &&
-                PreferKey.coverCustomFontSize !in map
-            ) {
-                edit.putBoolean(PreferKey.coverCustomFontSize, false)
-            }
-            if (BackupConfig.keyIsNotIgnore(PreferKey.coverFont) && PreferKey.coverFont !in map) {
-                edit.remove(PreferKey.coverFont)
-            }
-            if (PreferKey.myMoreItems !in map) edit.remove(PreferKey.myMoreItems)
-            if (PreferKey.autoBackup !in map) edit.putBoolean(PreferKey.autoBackup, true)
-            if (PreferKey.autoBackupWebDav !in map) edit.putBoolean(PreferKey.autoBackupWebDav, true)
-            if (PreferKey.autoBackupIntervalDays !in map) edit.putInt(PreferKey.autoBackupIntervalDays, 1)
-            if ("readRecordSimpleLayout" !in map) edit.putBoolean("readRecordSimpleLayout", true)
-            if ("readRecordUseDays" !in map) edit.putBoolean("readRecordUseDays", false)
-            if ("readRecordShowSeconds" !in map) edit.putBoolean("readRecordShowSeconds", true)
-            if ("readRecordFixedCard" !in map) edit.putBoolean("readRecordFixedCard", true)
-            for (key in listOf(PreferKey.readRecordCover, PreferKey.readRecordCoverDark)) {
-                if (key !in map && BackupConfig.keyIsNotIgnore(key)) edit.remove(key)
-            }
-            if (!BackupConfig.ignoreReadConfig && PreferKey.mangaRightToLeft !in map) {
-                edit.putBoolean(PreferKey.mangaRightToLeft, false)
-            }
-            edit.commit()
         }
         restoredVideoPreferences?.let { map ->
-            appCtx.getSharedPreferences(VIDEO_PREF_NAME, Context.MODE_PRIVATE).edit().apply {
+            appCtx.getSharedPreferences(VIDEO_PREF_NAME, Context.MODE_PRIVATE).edit(commit = true) {
                 map.forEach { (key, value) ->
                     when (value) {
                         is Int -> putInt(key, value)
@@ -641,7 +642,6 @@ object Restore {
                         }
                     }
                 }
-                commit()
             }
         }
         ReadBookConfig.apply {

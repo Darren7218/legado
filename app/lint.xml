@@ -9,4 +9,24 @@
     <issue id="DiscouragedApi" severity="error" />
     <issue id="ContentDescription" severity="error" />
     <issue id="KeyboardInaccessibleWidget" severity="error" />
+    <!-- Wave 49 ratchet: zeroed performance, layout, RTL, i18n, and KTX checks -->
+    <issue id="ClickableViewAccessibility" severity="error" />
+    <issue id="InefficientWeight" severity="error" />
+    <issue id="MergeRootFrame" severity="error" />
+    <issue id="NotifyDataSetChanged" severity="error" />
+    <issue id="TooDeepLayout" severity="error" />
+    <issue id="NestedWeights" severity="error" />
+    <issue id="UseCompoundDrawables" severity="error" />
+    <issue id="TextFields" severity="error" />
+    <issue id="Autofill" severity="error" />
+    <issue id="RtlHardcoded" severity="error" />
+    <issue id="RtlSymmetry" severity="error" />
+    <issue id="HardcodedText" severity="error" />
+    <issue id="SetTextI18n" severity="error" />
+    <issue id="TypographyDashes" severity="error" />
+    <issue id="TypographyEllipsis" severity="error" />
+    <issue id="UseKtx" severity="error" />
+    <issue id="IconLocation" severity="error" />
+    <issue id="IconDuplicates" severity="error" />
+    <issue id="AppBundleLocaleChanges" severity="error" />
 </lint>

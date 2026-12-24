@@ -184,6 +184,7 @@
         android:layout_height="30dp"
         android:contentDescription="@string/close"
         android:paddingStart="10dp"
+        android:paddingEnd="0dp"
         android:paddingTop="10dp"
         android:scaleType="centerInside"
         android:src="@drawable/video_small_close"

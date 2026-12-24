@@ -25,7 +25,7 @@ class MenuPopupStyleTest {
         )
 
         assertContains(extension, "fun PopupWindow.applyMd3PopupStyle()")
-        assertContains(extension, "setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))")
+        assertContains(extension, "setBackgroundDrawable(Color.TRANSPARENT.toDrawable())")
         assertContains(extension, "elevation = 8f.dpToPx()")
         assertContains(extension, "contentView?.let { it.background = it.context.popupBackground }")
         assertFalse(extension.contains("contentView?.background == null"))

@@ -4,6 +4,7 @@ import android.os.CountDownTimer
 import android.text.InputType
 import android.view.LayoutInflater
 import android.widget.TextView
+import androidx.core.view.isEmpty
 import androidx.core.view.setPadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputLayout
@@ -107,7 +108,7 @@ class SourceLoginV2Delegate(
                 } else {
                     AppLog.put("登录UI v2 渲染出错", error)
                 }
-                if (binding.flexbox.childCount == 0) {
+                if (binding.flexbox.isEmpty()) {
                     showRenderError()
                 } else {
                     fragment.context?.toastOnUi(R.string.login_ui_v2_render_error)

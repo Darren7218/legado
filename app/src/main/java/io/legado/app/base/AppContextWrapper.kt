@@ -44,7 +44,8 @@ object AppContextWrapper {
         }
     }
 
-    @SuppressLint("ObsoleteSdkInt")
+    // App is distributed directly as an APK rather than a Play App Bundle.
+    @SuppressLint("ObsoleteSdkInt", "AppBundleLocaleChanges")
     fun wrap(context: Context): Context {
         val resources: Resources = context.resources
         val configuration: Configuration = resources.configuration

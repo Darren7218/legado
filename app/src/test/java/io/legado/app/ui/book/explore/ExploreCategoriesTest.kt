@@ -43,7 +43,7 @@ class ExploreCategoriesTest {
         assertTrue(config.contains("getPrefBoolean(PreferKey.showExploreCategories, false)"))
         val restore = source("help/storage/Restore.kt")
         assertTrue(restore.contains("if (PreferKey.showExploreCategories !in map)"))
-        assertTrue(restore.contains("edit.putBoolean(PreferKey.showExploreCategories, false)"))
+        assertTrue(restore.contains("putBoolean(PreferKey.showExploreCategories, false)"))
         assertFalse(source("help/storage/BackupConfig.kt").contains("PreferKey.showExploreCategories"))
     }
 

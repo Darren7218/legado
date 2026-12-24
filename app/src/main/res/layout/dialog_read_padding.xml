@@ -17,21 +17,32 @@
         android:paddingEnd="16dp"
         android:paddingBottom="16dp">
 
-        <LinearLayout
+        <RelativeLayout
             android:id="@+id/header_controls"
             android:layout_width="match_parent"
             android:layout_height="40dp"
-            android:layout_marginBottom="13dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginBottom="13dp">
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/iv_reset"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="4dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/restore_default"
+                android:padding="6dp"
+                android:src="@drawable/ic_restore" />
 
             <LinearLayout
                 android:id="@+id/region_controls"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
                 android:layout_marginStart="8dp"
                 android:layout_marginEnd="8dp"
-                android:layout_weight="1"
+                android:layout_toStartOf="@id/iv_reset"
                 android:orientation="horizontal">
 
                 <androidx.appcompat.widget.AppCompatButton
@@ -100,17 +111,7 @@
 
             </LinearLayout>
 
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/iv_reset"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="4dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/restore_default"
-                android:padding="6dp"
-                android:src="@drawable/ic_restore" />
-
-        </LinearLayout>
+        </RelativeLayout>
 
         <io.legado.app.ui.widget.DetailSeekBar
             android:id="@+id/dsb_top"

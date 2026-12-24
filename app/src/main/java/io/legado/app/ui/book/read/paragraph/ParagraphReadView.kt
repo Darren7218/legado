@@ -26,6 +26,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.isEmpty
+import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -279,7 +281,7 @@ class ParagraphReadView @JvmOverloads constructor(
         if (index < 0 || !isShown || !list.isVisible) return
         val request = scrollState.requestSpeechFollow()
         if (!scrollState.isProgrammatic && !list.isLayoutRequested
-            && !list.hasPendingAdapterUpdates() && list.childCount > 0
+            && !list.hasPendingAdapterUpdates() && list.isNotEmpty()
         ) {
             followSpeechInLaidOutList(index)
         } else {
@@ -297,11 +299,11 @@ class ParagraphReadView @JvmOverloads constructor(
         if (chapter !== shownChapter || !isShown || !list.isVisible
             || !scrollState.isSpeechRequestCurrent(request)
         ) return
-        if (list.isLayoutRequested || list.hasPendingAdapterUpdates() || list.childCount == 0) {
+        if (list.isLayoutRequested || list.hasPendingAdapterUpdates() || list.isEmpty()) {
             list.doOnNextLayout {
                 list.post { followSpeechAfterLayout(shownChapter, itemId, request) }
             }
-            if (list.childCount == 0 && !list.isLayoutRequested) list.requestLayout()
+            if (list.isEmpty() && !list.isLayoutRequested) list.requestLayout()
             return
         }
         val index = items.indexOfFirst { it.id == itemId }

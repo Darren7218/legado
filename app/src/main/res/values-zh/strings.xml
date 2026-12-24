@@ -577,7 +577,7 @@
     <string name="diy_source_group">自定义源分组</string>
     <string name="diy_edit_source_group">输入自定义源分组名称</string>
     <string name="concurrent_rate">并发率（concurrentRate）</string>
-    <string name="http_tts_pause_duration">段落间隔（毫秒，0-10000）</string>
+    <string name="http_tts_pause_duration">段落间隔（毫秒，0–10000）</string>
     <string name="sort_url">分类 URL（sortUrl）</string>
     <string name="login_url">登录 URL(loginUrl)</string>
     <string name="login_ui">登录 UI（loginUi）</string>
@@ -1200,7 +1200,7 @@
     <string name="open">打开</string>
     <string name="del_login_header">删除登录头</string>
     <string name="clear_login_info">清除登录信息</string>
-    <string name="login_ui_v2_render_error">登录界面加载失败，loginUi(state) 必须返回 {rows:[...]}，详情见日志</string>
+    <string name="login_ui_v2_render_error">登录界面加载失败，loginUi(state) 必须返回 {rows:[…]}，详情见日志</string>
     <string name="login_ui_v2_action_error">登录操作失败：%1$s</string>
     <string name="login_ui_v2_invalid_action">loginAction 返回了无效的命令对象</string>
     <string name="login_ui_v2_save_error">登录信息保存失败</string>
@@ -1612,7 +1612,7 @@
     <string name="review_detail_url_missing">未配置段评详情 URL</string>
     <string name="review_detail_rule_missing">未配置段评详情规则</string>
     <string name="review_icon_svg_title">SVG 图标</string>
-    <string name="review_icon_svg_hint">&lt;svg ...&gt; 使用 {{count}} 作为数量占位符</string>
+    <string name="review_icon_svg_hint">&lt;svg …&gt; 使用 {{count}} 作为数量占位符</string>
     <string name="review_icon_svg_invalid">SVG 无效，请检查语法和尺寸定义</string>
     <string name="review_icon_templates_title">SVG 模板</string>
     <string name="review_icon_svg_edit">编辑当前 SVG</string>
@@ -1626,8 +1626,8 @@
     <string name="review_icon_template_deleted">模板已删除</string>
     <string name="review_icon_template_unnamed">未命名模板</string>
     <string name="review_icon_size_title">图标大小</string>
-    <string name="review_icon_size_hint">输入 50-200，100 为默认大小</string>
-    <string name="review_icon_size_invalid">请输入 50-200 之间的整数</string>
+    <string name="review_icon_size_hint">输入 50–200，100 为默认大小</string>
+    <string name="review_icon_size_invalid">请输入 50–200 之间的整数</string>
     <string name="review_icon_color_title">段评图标颜色</string>
     <string name="review_icon_color_reset">段评图标颜色已恢复跟随主题</string>
     <string name="review_resize_handle">调整段评窗口高度</string>
@@ -1775,4 +1775,11 @@
     <string name="verification_back_retry_hint">验证未通过：请完成验证后再试，或再次返回退出</string>
     <string name="verification_done_action">完成</string>
     <string name="verification_code_empty">请输入验证码</string>
+    <string name="search_prev_result">上个结果</string>
+    <string name="search_next_result">下个结果</string>
+    <string name="search_results_label">结果</string>
+    <string name="reload">重新加载</string>
+    <string name="import_from_clipboard">剪贴板导入</string>
+    <string name="select_date">选择日期</string>
+    <string name="open_url_confirm_message">正在请求跳转链接/应用，是否跳转？\n\n%1$s%2$s</string>
 </resources>

@@ -11,6 +11,8 @@ import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.appcompat.widget.ActionMenuView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.children
+import androidx.core.view.get
+import androidx.core.view.size
 import io.legado.app.R
 import io.legado.app.ui.widget.PopupAction
 
@@ -104,8 +106,8 @@ private fun List<MenuItem>.hasUnsupportedItems(): Boolean {
 @SuppressLint("RestrictedApi")
 private fun Menu.visibleOverflowItems(): List<MenuItem> {
     val result = arrayListOf<MenuItem>()
-    for (index in 0 until size()) {
-        val item = getItem(index)
+    for (index in 0 until size) {
+        val item = this[index]
         if (!item.isVisible) continue
         val impl = item as? MenuItemImpl ?: continue
         if (impl.requiresOverflow() || impl.requestsActionButton() && !impl.isActionButton) {

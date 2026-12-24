@@ -5,6 +5,7 @@ import android.content.DialogInterface
 import android.net.Uri
 import android.os.Bundle
 import androidx.appcompat.app.AlertDialog
+import androidx.core.net.toUri
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.activityViewModels
 import io.legado.app.R
@@ -23,7 +24,7 @@ class ImportDataDialog() : DialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val backup = requireArguments().getString("type") == "backup"
-        val uri = Uri.parse(requireArguments().getString("source"))
+        val uri = requireArguments().getString("source")!!.toUri()
         val name = FileDoc.fromUri(uri, false).name
         return AlertDialog.Builder(requireContext())
             .setTitle(if (backup) R.string.restore_confirmation else R.string.import_bookshelf)

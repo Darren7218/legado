@@ -203,7 +203,7 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
                         .takeIf { it?.isNotBlank() == true }
                         ?: getString(R.string.read_not_started)
                     currentHeader.tvContinuePercent.text =
-                        "${((book.readProgress() ?: 0f) * 100).roundToInt().coerceIn(0, 100)}%"
+                        getString(R.string.percent_int, ((book.readProgress() ?: 0f) * 100).roundToInt().coerceIn(0, 100))
                 }
         }
     }

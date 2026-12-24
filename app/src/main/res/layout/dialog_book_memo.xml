@@ -62,6 +62,7 @@
         android:layout_weight="1"
         android:gravity="top|start"
         android:hint="@string/book_memo_hint"
+        android:importantForAutofill="no"
         android:imeOptions="flagNoExtractUi"
         android:inputType="textCapSentences|textMultiLine"
         android:padding="8dp"

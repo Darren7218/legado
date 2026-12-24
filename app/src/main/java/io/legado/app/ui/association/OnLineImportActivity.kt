@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.viewModels
+import androidx.core.net.toUri
 import androidx.fragment.app.DialogFragment
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
@@ -58,7 +59,7 @@ class OnLineImportActivity :
                 )
                 "bookshelf" -> {
                     startActivity(Intent(this, FileAssociationActivity::class.java)
-                        .setAction(Intent.ACTION_VIEW).setData(Uri.parse(it.second)))
+                        .setAction(Intent.ACTION_VIEW).setData(it.second.toUri()))
                     finish()
                 }
                 "readConfig" -> finallyDialog(getString(R.string.success), it.second)

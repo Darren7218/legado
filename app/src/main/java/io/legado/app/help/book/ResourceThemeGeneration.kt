@@ -1,6 +1,7 @@
 package io.legado.app.help.book
 
 import android.content.Context
+import androidx.core.content.edit
 import splitties.init.appCtx
 
 /** Resource provenance is local cache state, so it must not be restored with reading preferences. */
@@ -12,7 +13,7 @@ internal object ResourceThemeGeneration {
 
     @Synchronized
     fun changed() {
-        prefs.edit().putLong("generation", current() + 1L).apply()
+        prefs.edit { putLong("generation", current() + 1L) }
     }
 
     @Synchronized
@@ -20,7 +21,7 @@ internal object ResourceThemeGeneration {
         if (prefs.contains("systemNight") && prefs.getBoolean("systemNight", night) != night && followsSystem) {
             changed()
         }
-        prefs.edit().putBoolean("systemNight", night).apply()
+        prefs.edit { putBoolean("systemNight", night) }
     }
 
     @Synchronized

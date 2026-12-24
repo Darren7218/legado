@@ -14,6 +14,8 @@ import androidx.annotation.StringRes
 import androidx.appcompat.view.SupportMenuInflater
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.PopupMenu
+import androidx.core.view.get
+import androidx.core.view.size
 import io.legado.app.R
 import io.legado.app.databinding.ViewSelectActionBarBinding
 import io.legado.app.lib.dialogs.SelectItem
@@ -137,8 +139,8 @@ class SelectActionBar @JvmOverloads constructor(
 
     private fun Menu.visibleItems(): List<MenuItem> {
         val result = arrayListOf<MenuItem>()
-        for (index in 0 until size()) {
-            val item = getItem(index)
+        for (index in 0 until size) {
+            val item = this[index]
             if (item.isVisible) {
                 result.add(item)
             }

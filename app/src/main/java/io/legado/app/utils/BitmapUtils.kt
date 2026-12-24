@@ -13,6 +13,7 @@ import android.os.Build
 import android.util.LruCache
 import android.util.Size
 import androidx.annotation.RequiresApi
+import androidx.core.graphics.get
 import com.google.android.renderscript.Toolkit
 import java.io.*
 import java.nio.ByteBuffer
@@ -524,7 +525,7 @@ fun Bitmap.getMeanColor(): Int {
         val x = (i * width / 100f).roundToInt().coerceIn(0, width - 1)
         for (j in 70..99) {
             val y = (j * height / 100f).roundToInt().coerceIn(0, height - 1)
-            pixel = this.getPixel(x, y)
+            pixel = this[x, y]
             pixelSumRed += Color.red(pixel)
             pixelSumGreen += Color.green(pixel)
             pixelSumBlue += Color.blue(pixel)

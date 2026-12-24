@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.withStyledAttributes
+import androidx.core.graphics.toColorInt
 import io.legado.app.R
 
 /**
@@ -29,14 +31,17 @@ class ArcView @JvmOverloads constructor(
     private val path = Path()
 
     init {
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.ArcView)
-        mArcHeight = typedArray.getDimensionPixelSize(R.styleable.ArcView_arcHeight, 0)
-        mBgColor = typedArray.getColor(
-            R.styleable.ArcView_bgColor,
-            Color.parseColor("#303F9F")
-        )
-        mDirectionTop = typedArray.getBoolean(R.styleable.ArcView_arcDirectionTop, false)
-        typedArray.recycle()
+        var arcHeight = 0
+        var bgColor = "#303F9F".toColorInt()
+        var directionTop = false
+        context.withStyledAttributes(attrs, R.styleable.ArcView) {
+            arcHeight = getDimensionPixelSize(R.styleable.ArcView_arcHeight, 0)
+            bgColor = getColor(R.styleable.ArcView_bgColor, bgColor)
+            directionTop = getBoolean(R.styleable.ArcView_arcDirectionTop, false)
+        }
+        mArcHeight = arcHeight
+        mBgColor = bgColor
+        mDirectionTop = directionTop
         mPaint.style = Paint.Style.FILL
         mPaint.color = mBgColor
     }

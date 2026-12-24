@@ -3,6 +3,7 @@ package io.legado.app.ui.widget.text
 import android.content.Context
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.content.withStyledAttributes
 import io.legado.app.R
 import io.legado.app.lib.theme.*
 import io.legado.app.utils.ColorUtils
@@ -17,11 +18,13 @@ open class StrokeTextView(context: Context, attrs: AttributeSet?) :
     private val isBottomBackground: Boolean
 
     init {
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.StrokeTextView)
-        radius = typedArray.getDimensionPixelOffset(R.styleable.StrokeTextView_radius, radius)
-        isBottomBackground =
-            typedArray.getBoolean(R.styleable.StrokeTextView_isBottomBackground, false)
-        typedArray.recycle()
+        var bottomBackground = false
+        context.withStyledAttributes(attrs, R.styleable.StrokeTextView) {
+            radius = getDimensionPixelOffset(R.styleable.StrokeTextView_radius, radius)
+            bottomBackground =
+                getBoolean(R.styleable.StrokeTextView_isBottomBackground, false)
+        }
+        isBottomBackground = bottomBackground
         upBackground()
     }
 

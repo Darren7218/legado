@@ -3,6 +3,7 @@ package io.legado.app.help.config
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.core.content.edit
 import io.legado.app.BuildConfig
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.PreferKey
@@ -583,15 +584,13 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
         set(value) {
             val normalizedValue = normalizeJsSourceApiToken(value)
             appCtx.getSharedPreferences(JS_SOURCE_API_PREFS, MODE_PRIVATE)
-                .edit()
-                .apply {
+                .edit(commit = true) {
                     if (normalizedValue == null) {
                         remove(JS_SOURCE_API_TOKEN)
                     } else {
                         putString(JS_SOURCE_API_TOKEN, normalizedValue)
                     }
                 }
-                .commit()
         }
 
     var tocUiUseReplace: Boolean

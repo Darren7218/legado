@@ -8,6 +8,7 @@ import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.graphics.withSave
 import io.legado.app.R
 import io.legado.app.data.entities.BookHighlight
 import io.legado.app.data.entities.Bookmark
@@ -156,10 +157,10 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         val zoom = pdfZoom?.takeIf { it.isEnabled() && !longScreenshot }
         if (zoom != null) {
             zoom.setBounds(visibleRect)
-            val saved = canvas.save()
-            zoom.transform(canvas)
-            drawPage(canvas)
-            canvas.restoreToCount(saved)
+            canvas.withSave {
+                zoom.transform(this)
+                drawPage(this)
+            }
             if (isMainView && zoom.scale > 1f) {
                 if (!zoom.isInteracting) {
                     pdfZoomPagesScratch.clear()

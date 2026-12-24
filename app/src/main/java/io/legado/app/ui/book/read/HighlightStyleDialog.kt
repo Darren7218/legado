@@ -348,14 +348,23 @@ class HighlightStyleDialog : BottomSheetDialogFragment(),
             }
         }
         val fontPath = style.resolvedFontPath
-        binding.tvHighlightHorizontalPadding.text = getString(R.string.highlight_horizontal_padding) + " · " +
-            (style.resolvedHorizontalPadding?.let { "${it.roundToInt()} dp" } ?: getString(R.string.btn_default_s))
+        binding.tvHighlightHorizontalPadding.text = getString(
+            R.string.label_with_value,
+            getString(R.string.highlight_horizontal_padding),
+            style.resolvedHorizontalPadding?.let { "${it.roundToInt()} dp" } ?: getString(R.string.btn_default_s)
+        )
         binding.cbHighlightReserveTextSpace.isChecked = style.reserveTextSpace
         binding.cbHighlightReserveTextSpace.isEnabled = style.resolvedHorizontalPadding != null
-        binding.tvHighlightFontSize.text = getString(R.string.text_size) + " · " +
-            (style.resolvedFontSize?.roundToInt()?.toString() ?: getString(R.string.btn_default_s))
-        binding.tvHighlightLetterSpacing.text = getString(R.string.text_letter_spacing) + " · " +
-            (style.resolvedLetterSpacing?.let { "${(it * 100).roundToInt()}%" } ?: getString(R.string.btn_default_s))
+        binding.tvHighlightFontSize.text = getString(
+            R.string.label_with_value,
+            getString(R.string.text_size),
+            style.resolvedFontSize?.roundToInt()?.toString() ?: getString(R.string.btn_default_s)
+        )
+        binding.tvHighlightLetterSpacing.text = getString(
+            R.string.label_with_value,
+            getString(R.string.text_letter_spacing),
+            style.resolvedLetterSpacing?.let { "${(it * 100).roundToInt()}%" } ?: getString(R.string.btn_default_s)
+        )
         binding.tvHighlightFontValue.text = if (fontPath.isEmpty()) {
             getString(R.string.default_font)
         } else {

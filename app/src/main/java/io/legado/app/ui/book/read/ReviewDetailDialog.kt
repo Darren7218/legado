@@ -66,6 +66,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import splitties.systemservices.windowManager
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -1017,17 +1018,13 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
             val likeCount = item.likeCount
             val showLikeArea = !item.isReply || (likeCount != null && likeCount > 0)
             if (showLikeArea) {
-                binding.ivLike.visible()
                 binding.llLikeArea.visible()
-                if (likeCount != null && likeCount > 0) {
-                    binding.tvLikeCount.text = likeCount.toString()
-                    binding.tvLikeCount.visible()
+                binding.llLikeArea.text = if (likeCount != null && likeCount > 0) {
+                    String.format(Locale.getDefault(), "%d", likeCount)
                 } else {
-                    binding.tvLikeCount.gone()
+                    ""
                 }
             } else {
-                binding.ivLike.gone()
-                binding.tvLikeCount.gone()
                 binding.llLikeArea.gone()
             }
 

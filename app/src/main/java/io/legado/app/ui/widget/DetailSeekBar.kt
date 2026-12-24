@@ -13,6 +13,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import androidx.appcompat.widget.TooltipCompat
+import androidx.core.content.withStyledAttributes
 import io.legado.app.R
 import io.legado.app.databinding.ViewDetailSeekBarBinding
 import io.legado.app.lib.theme.bottomBackground
@@ -20,6 +21,7 @@ import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.progressAdd
+import java.util.Locale
 
 
 class DetailSeekBar @JvmOverloads constructor(
@@ -57,24 +59,28 @@ class DetailSeekBar @JvmOverloads constructor(
         }
 
     init {
-        val typedArray = context.obtainStyledAttributes(attrs, R.styleable.DetailSeekBar)
-        isBottomBackground =
-            typedArray.getBoolean(R.styleable.DetailSeekBar_isBottomBackground, false)
-        repeatOnLongPress =
-            typedArray.getBoolean(R.styleable.DetailSeekBar_repeatOnLongPress, false)
-        val buttonSize = typedArray.getDimensionPixelSize(R.styleable.DetailSeekBar_adjustButtonSize, 0)
-        if (buttonSize > 0) {
-            setAdjustButtonSize(buttonSize, typedArray.getDimensionPixelSize(
-                R.styleable.DetailSeekBar_adjustButtonIconSize, buttonSize
-            ))
+        var bottomBg = false
+        var repeatLongPress = false
+        context.withStyledAttributes(attrs, R.styleable.DetailSeekBar) {
+            bottomBg =
+                getBoolean(R.styleable.DetailSeekBar_isBottomBackground, false)
+            repeatLongPress =
+                getBoolean(R.styleable.DetailSeekBar_repeatOnLongPress, false)
+            val buttonSize = getDimensionPixelSize(R.styleable.DetailSeekBar_adjustButtonSize, 0)
+            if (buttonSize > 0) {
+                setAdjustButtonSize(buttonSize, getDimensionPixelSize(
+                    R.styleable.DetailSeekBar_adjustButtonIconSize, buttonSize
+                ))
+            }
+            val title = getText(R.styleable.DetailSeekBar_title)
+            binding.tvSeekTitle.apply {
+                text = title
+                TooltipCompat.setTooltipText(this, title)
+            }
+            binding.seekBar.max = getInteger(R.styleable.DetailSeekBar_max, 0)
         }
-        val title = typedArray.getText(R.styleable.DetailSeekBar_title)
-        binding.tvSeekTitle.apply {
-            text = title
-            TooltipCompat.setTooltipText(this, title)
-        }
-        binding.seekBar.max = typedArray.getInteger(R.styleable.DetailSeekBar_max, 0)
-        typedArray.recycle()
+        isBottomBackground = bottomBg
+        repeatOnLongPress = repeatLongPress
         if (isBottomBackground && !isInEditMode) {
             val isLight = ColorUtils.isColorLight(context.bottomBackground)
             val textColor = context.getPrimaryTextColor(isLight)
@@ -182,7 +188,7 @@ class DetailSeekBar @JvmOverloads constructor(
         valueFormat?.let {
             binding.tvSeekValue.text = it.invoke(progress)
         } ?: let {
-            binding.tvSeekValue.text = progress.toString()
+            binding.tvSeekValue.text = String.format(Locale.getDefault(), "%d", progress)
         }
     }
 

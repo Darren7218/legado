@@ -15,6 +15,7 @@ import android.widget.PopupWindow
 import androidx.appcompat.view.SupportMenuInflater
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import io.legado.app.R
 import io.legado.app.base.adapter.ItemViewHolder
@@ -199,7 +200,7 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
                 kotlin.runCatching {
                     val intent = if (callBack.selectedText.isAbsUrl()) {
                         Intent(Intent.ACTION_VIEW).apply {
-                            data = Uri.parse(callBack.selectedText)
+                            data = callBack.selectedText.toUri()
                         }
                     } else {
                         Intent(Intent.ACTION_WEB_SEARCH).apply {

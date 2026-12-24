@@ -6,10 +6,13 @@ import android.util.AttributeSet
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.content.withStyledAttributes
 import androidx.preference.Preference
+import androidx.core.content.withStyledAttributes
 import androidx.preference.PreferenceViewHolder
 import io.legado.app.R
 import io.legado.app.utils.progressAdd
+import java.util.Locale
 
 class SeekBarPreference(context: Context, attrs: AttributeSet) : Preference(context, attrs) {
     private var mMinValue = 0
@@ -26,15 +29,15 @@ class SeekBarPreference(context: Context, attrs: AttributeSet) : Preference(cont
             field = value.coerceIn(mMinValue, mMaxValue)
             persistInt(field)
             mSeekBar?.progress = field
-            mValueText?.text = field.toString()
+            mValueText?.text = String.format(Locale.getDefault(), "%d", field)
         }
 
     init {
         layoutResource = R.layout.view_preference_seekbar
-        val a = context.obtainStyledAttributes(attrs, R.styleable.NumberPickerPreference)
-        mMinValue = a.getInt(R.styleable.NumberPickerPreference_MinValue, mMinValue)
-        mMaxValue = a.getInt(R.styleable.NumberPickerPreference_MaxValue, mMaxValue)
-        a.recycle()
+        context.withStyledAttributes(attrs, R.styleable.NumberPickerPreference) {
+            mMinValue = getInt(R.styleable.NumberPickerPreference_MinValue, mMinValue)
+            mMaxValue = getInt(R.styleable.NumberPickerPreference_MaxValue, mMaxValue)
+        }
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
@@ -52,7 +55,7 @@ class SeekBarPreference(context: Context, attrs: AttributeSet) : Preference(cont
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                     val newValue = progress + mMinValue
-                    mValueText?.text = newValue.toString()
+                    mValueText?.text = String.format(Locale.getDefault(), "%d", newValue)
                     if (fromUser) {
                         value = newValue
                     }
@@ -68,7 +71,7 @@ class SeekBarPreference(context: Context, attrs: AttributeSet) : Preference(cont
                 }
             })
         }
-        mValueText?.text = value.toString()
+        mValueText?.text = String.format(Locale.getDefault(), "%d", value)
         seekPlus?.setOnClickListener {
             mSeekBar?.progressAdd(1)
             value++

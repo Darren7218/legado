@@ -19,6 +19,7 @@ import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
 import androidx.viewbinding.ViewBinding
 import io.legado.app.R
@@ -234,7 +235,7 @@ abstract class BaseActivity<VB : ViewBinding>(
         if (shouldShowWindowBackground()) {
             window.decorView.applyBackgroundTint(backgroundColor)
         } else {
-            window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         }
     }
 
