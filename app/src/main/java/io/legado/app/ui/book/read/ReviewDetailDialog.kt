@@ -443,8 +443,9 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
             hasReplyUrl = false
         }
         if (!hasMore) return
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
         isLoading = true
-        Coroutine.async(lifecycleScope, IO, start = CoroutineStart.LAZY) {
+        Coroutine.async(scope, IO, start = CoroutineStart.LAZY) {
             val source = ReadBook.bookSource ?: return@async null
             if (source.getKey() != sourceKey) return@async null
             val book = ReadBook.book ?: return@async null
@@ -574,9 +575,14 @@ class ReviewDetailDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
             replyLoadingParentKeys.remove(parentKey)
             return
         }
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope
+        if (scope == null) {
+            replyLoadingParentKeys.remove(parentKey)
+            return
+        }
         val page = (replyPageByParentKey[parentKey] ?: 0) + 1
         renderUiItems()
-        Coroutine.async(lifecycleScope, IO, start = CoroutineStart.LAZY) {
+        Coroutine.async(scope, IO, start = CoroutineStart.LAZY) {
             val source = ReadBook.bookSource ?: return@async null
             if (source.getKey() != sourceKey) return@async null
             val book = ReadBook.book ?: return@async null

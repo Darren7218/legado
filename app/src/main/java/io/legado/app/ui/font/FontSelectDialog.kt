@@ -171,7 +171,8 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     }.getOrDefault(false)
 
     private fun openFolder() {
-        lifecycleScope.launch {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        scope.launch {
             val defaultPath = "SD${File.separator}Fonts"
             selectFontDir.launch {
                 otherActions = arrayListOf(SelectItem(defaultPath, -1))

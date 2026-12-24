@@ -76,7 +76,7 @@ class AnalyzeByJSoup(doc: Any) {
 
         if (sourceRule.elementsRule.isEmpty()) {
 
-            textS.add(element.data() ?: "")
+            textS.add(element.data())
 
         } else {
 
@@ -92,7 +92,7 @@ class AnalyzeByJSoup(doc: Any) {
                         if (lastIndex < 0) {
                             element.select(ruleStrX).mapNotNull { el ->
                                 el.text().takeIf { it.isNotEmpty() }
-                            }.let(::ArrayList)
+                            }.let { ArrayList(it) }
                         } else {
                             getResultLast(
                                 element.select(ruleStrX.take(lastIndex)),

@@ -121,7 +121,7 @@ abstract class BaseDialogFragment(
     }
 
     fun <T> execute(
-        scope: CoroutineScope = lifecycleScope,
+        scope: CoroutineScope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: lifecycleScope,
         context: CoroutineContext = Dispatchers.IO,
         block: suspend CoroutineScope.() -> T
     ) = Coroutine.async(scope, context) { block() }

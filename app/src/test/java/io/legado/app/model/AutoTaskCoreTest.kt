@@ -58,17 +58,17 @@ class AutoTaskCoreTest {
         assertEquals("Update Test", task.name)
         assertEquals(AutoTask.DEFAULT_CRON, task.cron)
 
-        val action = AutoTaskProtocol.parseActions(RhinoScriptEngine.eval(task.script))?.single()
-        assertEquals("refreshToc", action?.get("type"))
-        assertEquals(bookUrl, action?.get("bookUrl"))
-        assertEquals(book.name, action?.get("bookName"))
-        assertEquals(book.author, action?.get("bookAuthor"))
-        assertEquals(AutoTask.BOOK_UPDATE_GENERATOR, action?.get("generatedBy"))
-        assertEquals(true, action?.get("respectCanUpdate"))
-        val notify = action?.get("notify") as Map<*, *>
+        val action = requireNotNull(AutoTaskProtocol.parseActions(RhinoScriptEngine.eval(task.script))?.single())
+        assertEquals("refreshToc", action["type"])
+        assertEquals(bookUrl, action["bookUrl"])
+        assertEquals(book.name, action["bookName"])
+        assertEquals(book.author, action["bookAuthor"])
+        assertEquals(AutoTask.BOOK_UPDATE_GENERATOR, action["generatedBy"])
+        assertEquals(true, action["respectCanUpdate"])
+        val notify = action["notify"] as Map<*, *>
         assertEquals(true, notify["enable"])
         assertEquals(1, (notify["minCount"] as Number).toInt())
-        val cache = action?.get("cache") as Map<*, *>
+        val cache = action["cache"] as Map<*, *>
         assertEquals(false, cache["enable"])
     }
 

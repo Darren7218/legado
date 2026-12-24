@@ -76,7 +76,7 @@ class CrashLogsDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     private fun showLogFile(fileDoc: FileDoc) {
         viewModel.readFile(fileDoc) {
-            if (lifecycleScope.isActive) {
+            if (isAdded && !isStateSaved && viewLifecycleOwnerLiveData.value?.lifecycleScope?.isActive == true) {
                 showDialogFragment(TextDialog(fileDoc.name, it))
             }
         }

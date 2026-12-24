@@ -114,9 +114,9 @@ class CoverImageView @JvmOverloads constructor(
         private val needNameBitmap by lazy { LruCache<String, Boolean>(99) }
 
         fun trimMemory(level: Int) {
-            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
                 nameBitmapCache.evictAll()
-            } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
                 nameBitmapCache.trimToSize(nameBitmapCache.size() / 2)
             }
         }

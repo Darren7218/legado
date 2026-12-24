@@ -83,10 +83,11 @@ object ReadRecordCoverCache {
         }.getOrDefault(path)
     }
 
-    fun prune() = appDb.runInTransaction {
-        val referenced = appDb.readRecordDao.all.mapNotNull { ownedFile(it.coverUrl)?.name }.toSet()
-        root.listFiles()?.filter { it.isFile && it.name !in referenced }?.forEach(File::delete)
-        Unit
+    fun prune() {
+        appDb.runInTransaction {
+            val referenced = appDb.readRecordDao.all.mapNotNull { ownedFile(it.coverUrl)?.name }.toSet()
+            root.listFiles()?.filter { it.isFile && it.name !in referenced }?.forEach { it.delete() }
+        }
     }
 
     private fun ownedFile(path: String?): File? {

@@ -19,41 +19,44 @@ class CanvasRecorderImpl : BaseCanvasRecorder() {
         if (width <= 0 || height <= 0) {
             return
         }
-        if (bitmap == null) {
-            bitmap = bitmapPool.get(width, height, Bitmap.Config.ARGB_8888)
+        var current = bitmap
+        if (current == null) {
+            current = bitmapPool.get(width, height, Bitmap.Config.ARGB_8888)
+            bitmap = current
         }
-        if (bitmap!!.width != width || bitmap!!.height != height) {
-            if (bitmap!!.isMutable && canReconfigure(width, height)) {
-                bitmap!!.reconfigure(width, height, Bitmap.Config.ARGB_8888)
+        if (current.width != width || current.height != height) {
+            if (current.isMutable && canReconfigure(current, width, height)) {
+                current.reconfigure(width, height, Bitmap.Config.ARGB_8888)
             } else {
-                bitmapPool.put(bitmap!!)
+                bitmapPool.put(current)
                 bitmap = bitmapPool.get(width, height, Bitmap.Config.ARGB_8888)
             }
         }
     }
 
-    private fun canReconfigure(width: Int, height: Int): Boolean {
-        return bitmap!!.allocationByteCount >= width * height * 4
+    private fun canReconfigure(target: Bitmap, width: Int, height: Int): Boolean {
+        return target.allocationByteCount >= width * height * 4
     }
 
     override fun beginRecording(width: Int, height: Int): Canvas {
         markRecordingStarted()
         init(width, height)
         bitmap?.eraseColor(Color.TRANSPARENT)
-        canvas = canvasPool.obtain().apply { setBitmap(bitmap) }
-        return canvas!!
+        val obtained = canvasPool.obtain().apply { setBitmap(bitmap) }
+        canvas = obtained
+        return obtained
     }
 
     override fun endRecording() {
         bitmap?.prepareToDraw()
         super.endRecording()
-        canvasPool.recycle(canvas!!)
+        canvas?.let { canvasPool.recycle(it) }
         canvas = null
     }
 
     override fun draw(canvas: Canvas) {
-        if (bitmap == null) return
-        canvas.drawBitmap(bitmap!!, 0f, 0f, null)
+        val current = bitmap ?: return
+        canvas.drawBitmap(current, 0f, 0f, null)
     }
 
     override fun recycle() {

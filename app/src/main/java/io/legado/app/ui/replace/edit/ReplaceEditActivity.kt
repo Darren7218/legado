@@ -105,7 +105,7 @@ class ReplaceEditActivity :
                 }
             val cursorPosition = result.data?.takeIf { it.hasExtra("cursorPosition") }
                 ?.getIntExtra("cursorPosition", -1)
-            if (view != null && fieldId != null && text != null) {
+            if (fieldId != null && view != null && text != null) {
                 rawFields[fieldId] = text
                 renderField(view, fieldId, text)
                 cursorPosition?.takeIf { it in 0 ..< view.text.length }?.let {

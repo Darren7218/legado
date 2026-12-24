@@ -535,7 +535,8 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
                 } else {
                     AppConfig.searchGroup = item.title.toString()
                 }
-                lifecycleScope.launch(IO) {
+                val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return false
+                scope.launch(IO) {
                     viewModel.stopSearch()
                     if (viewModel.refresh()) {
                         viewModel.startSearch()

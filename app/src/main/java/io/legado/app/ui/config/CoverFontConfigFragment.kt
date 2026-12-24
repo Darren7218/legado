@@ -80,7 +80,8 @@ class CoverFontConfigFragment : PreferenceFragment(), SharedPreferences.OnShared
             return
         }
         val directory = File(requireContext().externalFiles, "font")
-        fontJob = lifecycleScope.launch {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        fontJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val source = FileDoc.fromFile(path)
@@ -91,8 +92,9 @@ class CoverFontConfigFragment : PreferenceFragment(), SharedPreferences.OnShared
                     }
                 }
             }
+            if (!isAdded) return@launch
             result.onSuccess { putPrefString(PreferKey.coverFont, it) }
-                .onFailure { requireContext().toastOnUi(it.localizedMessage) }
+                .onFailure { context?.toastOnUi(it.localizedMessage) }
         }
     }
 

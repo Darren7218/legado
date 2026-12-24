@@ -87,7 +87,8 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
 
     private fun initData(searchKey: String? = null) {
         sourceFlowJob?.cancel()
-        sourceFlowJob = lifecycleScope.launch {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        sourceFlowJob = scope.launch {
             when {
                 searchKey.isNullOrEmpty() -> appDb.bookSourceDao.flowEnabled()
                 else -> appDb.bookSourceDao.flowSearchEnabled(searchKey)

@@ -536,10 +536,12 @@ class BackupConfigFragment : PreferenceFragment(),
             backup(null, uploadWebDav)
         } else {
             if (backupPath.isContentScheme()) {
-                lifecycleScope.launch {
+                val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+                scope.launch {
                     val canWrite = withContext(IO) {
                         FileDoc.fromDir(backupPath).checkWrite()
                     }
+                    if (!isAdded) return@launch
                     if (canWrite) {
                         backup(backupPath, uploadWebDav)
                     } else {
@@ -557,9 +559,10 @@ class BackupConfigFragment : PreferenceFragment(),
         waitDialog.setOnCancelListener {
             backupJob?.cancel()
         }
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
         waitDialog.show()
         backupJob?.cancel()
-        backupJob = lifecycleScope.launch {
+        backupJob = scope.launch {
             try {
                 Backup.backupLocked(requireContext(), backupPath, uploadWebDav)
                 appCtx.toastOnUi(R.string.backup_success)
@@ -573,7 +576,6 @@ class BackupConfigFragment : PreferenceFragment(),
                     )
                 )
             } finally {
-                ensureActive()
                 waitDialog.dismiss()
             }
         }

@@ -95,7 +95,7 @@ class KeyboardAssistsConfig : BaseDialogFragment(R.layout.dialog_recycler_view),
     }
 
     private fun initData() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.keyboardAssistsDao.flowAll.catch {
                 AppLog.put("辅助按键配置获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).collect {
@@ -124,7 +124,7 @@ class KeyboardAssistsConfig : BaseDialogFragment(R.layout.dialog_recycler_view),
             setCustomView(alertBinding.root)
             cancelButton()
             okButton {
-                lifecycleScope.launch(IO) {
+                (viewLifecycleOwnerLiveData.value?.lifecycleScope ?: lifecycleScope).launch(IO) {
                     val newKeyboardAssist = KeyboardAssist(
                         key = alertBinding.edit1.text.toString(),
                         value = alertBinding.edit2.text.toString()
@@ -173,7 +173,7 @@ class KeyboardAssistsConfig : BaseDialogFragment(R.layout.dialog_recycler_view),
             }
             binding.ivDelete.setOnClickListener {
                 getItemByLayoutPosition(holder.layoutPosition)?.let { keyboardAssist ->
-                    lifecycleScope.launch(IO) {
+                    (viewLifecycleOwnerLiveData.value?.lifecycleScope ?: lifecycleScope).launch(IO) {
                         appDb.keyboardAssistsDao.delete(keyboardAssist)
                     }
                 }
@@ -191,7 +191,7 @@ class KeyboardAssistsConfig : BaseDialogFragment(R.layout.dialog_recycler_view),
                 for ((index, item) in getItems().withIndex()) {
                     item.serialNo = index + 1
                 }
-                lifecycleScope.launch(IO) {
+                (viewLifecycleOwnerLiveData.value?.lifecycleScope ?: lifecycleScope).launch(IO) {
                     appDb.keyboardAssistsDao.update(*getItems().toTypedArray())
                 }
             }

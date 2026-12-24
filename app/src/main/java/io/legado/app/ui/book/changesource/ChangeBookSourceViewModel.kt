@@ -125,8 +125,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     private val _changeSourceProgress = MutableStateFlow(0 to "")
     val changeSourceProgress = _changeSourceProgress.asStateFlow()
     private val tocMapChapterCount = java.util.concurrent.atomic.AtomicInteger(0)
-    private val contentProcessor by lazy {
-        ContentProcessor.get(oldBook!!)
+    private fun getContentProcessor(book: Book): ContentProcessor {
+        return ContentProcessor.get(book)
     }
     private var searchCallback: SourceCallback? = null
     private var changeSourceTask: Coroutine<Triple<Book, List<BookChapter>, BookSource>>? = null
@@ -340,7 +340,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
 
     private fun search(operation: Long) {
-        task = viewModelScope.launch(searchPool!! + SuppressSourceNavigation) {
+        val pool = searchPool ?: return
+        task = viewModelScope.launch(pool + SuppressSourceNavigation) {
             flow {
                 for (bs in bookSourceParts) {
                     bs.getBookSource()?.let {
@@ -435,8 +436,9 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         book: Book,
         chapters: List<BookChapter>
     ) = coroutineScope {
-        val chapterIndex = if (fromReadBookActivity) {
-            BookHelp.getDurChapter(oldBook!!, chapters)
+        val currentOldBook = oldBook
+        val chapterIndex = if (fromReadBookActivity && currentOldBook != null) {
+            BookHelp.getDurChapter(currentOldBook, chapters)
         } else {
             chapters.lastIndex
         }
@@ -449,7 +451,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val pair = try {
             val nextChapterUrl = chapters.getOrNull(chapterIndex + 1)?.url
             var content = WebBook.getContentAwait(source, book, bookChapter, nextChapterUrl, false)
-            content = contentProcessor.getContent(oldBook!!, bookChapter, content, false).toString()
+            val processorBook = currentOldBook ?: book
+            content = getContentProcessor(processorBook).getContent(processorBook, bookChapter, content, false).toString()
             val len = content.length
             len to "[${chapterIndex + 1}] ${title}\n字数：${len}"
         } catch (t: Throwable) {
@@ -493,7 +496,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, chapterIndex) ?: return null
         val content = BookHelp.getContent(book, chapter) ?: return null
         return kotlin.runCatching {
-            contentProcessor.getContent(book, chapter, content, false).toString().length
+            getContentProcessor(book).getContent(book, chapter, content, false).toString().length
         }.getOrNull()?.takeIf { it > 0 }
     }
 
@@ -594,7 +597,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
 
     private fun refreshList(books: List<SearchBook>, operation: Long) {
-        task = viewModelScope.launch(searchPool!! + SuppressSourceNavigation) {
+        val pool = searchPool ?: return
+        task = viewModelScope.launch(pool + SuppressSourceNavigation) {
             flow {
                 for (searchBook in books) {
                     emit(searchBook)
@@ -602,7 +606,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             }.onStart {
                 searchStateData.postValue(true)
             }.mapParallelSafe(threadCount) {
-                val source = appDb.bookSourceDao.getBookSource(it.origin)!!
+                val source = appDb.bookSourceDao.getBookSource(it.origin) ?: return@mapParallelSafe
                 withTimeout(60000L) {
                     loadBookInfo(source, it.toBook())
                 }
@@ -683,7 +687,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             val toc = tocMap[book.primaryStr()]
             if (toc != null) {
                 val source = appDb.bookSourceDao.getBookSource(book.origin)
-                return@execute Pair(toc, source!!)
+                    ?: throw NoStackTraceException("未找到书源")
+                return@execute Pair(toc, source)
             }
             val result = getToc(book).getOrThrow()
             tocMap[book.primaryStr()] = result.first

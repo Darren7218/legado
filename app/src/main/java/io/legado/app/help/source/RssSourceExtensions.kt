@@ -12,10 +12,12 @@ import kotlinx.coroutines.withContext
 private val aCache by lazy { ACache.get("rssSortUrl") }
 
 internal fun RssSource.requireSourceUrl() {
-    if (sourceUrl.isNullOrBlank()) {
+    if (isBlankRuntimeValue(sourceUrl)) {
         throw NoStackTraceException("不是订阅源")
     }
 }
+
+private fun isBlankRuntimeValue(value: Any?): Boolean = (value as? CharSequence)?.isBlank() != false
 
 private fun RssSource.getSortUrlsKey(): String {
     return MD5Utils.md5Encode(sourceUrl + sortUrl)

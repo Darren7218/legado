@@ -162,7 +162,7 @@ class Wave13BugSweepTest {
     @Test
     fun `Group C UI async, collection safety, and bounds contracts hold`() {
         val variableDlg = readRepoFile("app/src/main/java/io/legado/app/ui/widget/dialog/VariableDialog.kt")
-        assertTrue(variableDlg.contains("if (!isAdded || view == null) return@init"))
+        assertTrue(variableDlg.contains("if (!isAdded || getView() == null) return@init"))
 
         val reviewDlg = readRepoFile("app/src/main/java/io/legado/app/ui/book/read/ReviewDetailDialog.kt")
         assertTrue(reviewDlg.contains("if (!isAdded || view == null) return@onSuccess"))

@@ -373,14 +373,17 @@ class ReadRecordActivity : BaseActivity<ActivityReadRecordBinding>() {
         override fun registerListener(holder: ItemViewHolder, binding: ItemReadRecordDisplayBinding) {
             binding.apply {
                 root.setOnLongClickListener {
-                    val item = getItemByLayoutPosition(holder.layoutPosition) ?: return@setOnLongClickListener false
+                    val item = getItemByLayoutPosition(holder.bindingAdapterPosition) ?: return@setOnLongClickListener false
                     showDialogFragment(ReadRecordEditDialog().apply {
-                        arguments = bundleOf("bookName" to item.bookName, "author" to item.author)
+                        arguments = Bundle().apply {
+                            putString("bookName", item.bookName)
+                            putString("author", item.author)
+                        }
                     })
                     true
                 }
                 root.setOnClickListener {
-                    val item = getItemByLayoutPosition(holder.layoutPosition) ?: return@setOnClickListener
+                    val item = getItemByLayoutPosition(holder.bindingAdapterPosition) ?: return@setOnClickListener
                     lifecycleScope.launch {
                         val launchTarget = withContext(IO) {
                             val physicalRecords =

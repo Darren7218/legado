@@ -143,8 +143,9 @@ class HighlightRuleEditDialog : BaseDialogFragment(R.layout.dialog_highlight_rul
             )
             return
         }
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
         isSaving = true
-        lifecycleScope.launch {
+        scope.launch {
             try {
                 withContext(IO) {
                     if (savedRule.order == Int.MIN_VALUE) {
@@ -153,7 +154,7 @@ class HighlightRuleEditDialog : BaseDialogFragment(R.layout.dialog_highlight_rul
                     appDb.highlightRuleDao.insert(savedRule)
                 }
                 ReadBook.upHighlightRules()
-                dismiss()
+                if (isAdded) dismissAllowingStateLoss()
             } finally {
                 isSaving = false
             }

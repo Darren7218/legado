@@ -400,7 +400,8 @@ class ThemeConfigFragment : PreferenceFragment(),
 
     private fun setBgFromUri(uri: Uri, preferenceKey: String, success: () -> Unit) {
         if (uri.scheme?.lowercase() in listOf("http", "https")) {
-            lifecycleScope.launch {
+            val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+            scope.launch {
                 kotlin.runCatching {
                     appCtx.toastOnUi("下载背景图片中...")
                     val savedPath = withContext(IO) {

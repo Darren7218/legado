@@ -38,10 +38,10 @@ private val memoryLruCache = object : LruCache<String, Any>(memoryCacheBudgetByt
 object AppCacheManager {
 
     fun trimMemory(level: Int) {
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             memoryLruCache.evictAll()
             queryTTFMap.evictAll()
-        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+        } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             memoryLruCache.trimToSize(memoryLruCache.size() / 2)
         }
     }

@@ -456,7 +456,7 @@ object Restore {
             }
         }
         if (restoredReplaceRules != null && replaceRuleInsertedIds != null) {
-            ReplacePreviewConfig.saveImportedSamples(restoredReplaceRules, replaceRuleInsertedIds!!, clearMissing = true)
+            ReplacePreviewConfig.saveImportedSamples(restoredReplaceRules, replaceRuleInsertedIds, clearMissing = true)
         }
         if (!restoredRuntimeSourceCaches.isNullOrEmpty()) {
             AppCacheManager.clearSourceVariables()

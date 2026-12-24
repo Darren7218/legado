@@ -988,7 +988,8 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
 
     private fun saveImage(webPic: String?, uri: Uri) {
         webPic ?: return
-        Coroutine.async(lifecycleScope) {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        Coroutine.async(scope) {
             val fileName = "${AppConst.fileNameFormat.format(Date(System.currentTimeMillis()))}.jpg"
             val byteArray = webData2bitmap(webPic) ?: throw NoStackTraceException("NULL")
             uri.writeBytes(requireContext(), fileName, byteArray)
@@ -1054,7 +1055,8 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         @JavascriptInterface
         fun lockOrientation(orientation: String) {
             val fra = dialogRef.get() ?: return
-            fra.lifecycleScope.launch(Dispatchers.Main) {
+            val owner = fra.viewLifecycleOwnerLiveData.value ?: return
+            owner.lifecycleScope.launch(Dispatchers.Main) {
                 if (!fra.isAdded || !fra.isFullScreen || fra.dialog?.isShowing != true) {
                     return@launch
                 }
@@ -1073,7 +1075,8 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         @JavascriptInterface
         fun onCloseRequested() {
             val fra = dialogRef.get() ?: return
-            fra.lifecycleScope.launch(Dispatchers.Main) {
+            val owner = fra.viewLifecycleOwnerLiveData.value ?: return
+            owner.lifecycleScope.launch(Dispatchers.Main) {
                 if (fra.isAdded && fra.dialog?.isShowing == true) {
                     fra.dismissAllowingStateLoss()
                 }

@@ -115,11 +115,12 @@ fun Fragment.startActivityForBook(
 
 fun Fragment.showHelp(fileName: String) {
     val appContext = context?.applicationContext ?: return
-    lifecycleScope.launch {
+    val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: lifecycleScope
+    scope.launch {
         val mdText = withContext(Dispatchers.IO) {
             appContext.assets.open("web/help/md/${fileName}.md").use { String(it.readBytes()) }
         }
-        if (!isAdded) return@launch
+        if (!isAdded || isStateSaved) return@launch
         showDialogFragment(
             TextDialog(getString(R.string.help), mdText, TextDialog.Mode.MD, showToc = true)
         )

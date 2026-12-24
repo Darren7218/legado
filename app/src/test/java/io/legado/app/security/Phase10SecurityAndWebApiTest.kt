@@ -42,7 +42,7 @@ class Phase10SecurityAndWebApiTest {
                 "../../databases/legado.db",
             )
             assertTrue(traversal.canonicalFile.toPath().startsWith(cacheDir.canonicalFile.toPath()))
-            assertEquals(cacheDir.canonicalFile, traversal.parentFile.canonicalFile)
+            assertEquals(cacheDir.canonicalFile, traversal.parentFile?.canonicalFile)
             assertTrue(traversal.name.endsWith(".ext"))
 
             val oversized = resolveDownloadCacheFile(

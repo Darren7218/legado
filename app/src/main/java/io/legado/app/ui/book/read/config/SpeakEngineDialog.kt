@@ -190,7 +190,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
     }
 
     private fun initData() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.httpTTSDao.flowAll().catch {
                 AppLog.put("朗读引擎界面获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect {

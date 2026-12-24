@@ -797,9 +797,10 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
     }
 
     private fun handleButtonClick(source: BaseSource, action: String?, name: String, isLongClick: Boolean) {
-        lifecycleScope.launch(IO) {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        scope.launch(IO) {
             if (action.isAbsUrl()) {
-                context?.openUrl(action!!)
+                action?.let { context?.openUrl(it) }
             } else if (action != null) {
                 // JavaScript
                 val buttonFunctionJS = action
@@ -839,7 +840,8 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true),
 
     private fun login(source: BaseSource) {
         val loginData = getLoginData(rowUis)
-        lifecycleScope.launch(IO) {
+        val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+        scope.launch(IO) {
             if (loginData.isEmpty()) {
                 source.removeLoginInfo()
                 withContext(Main) {

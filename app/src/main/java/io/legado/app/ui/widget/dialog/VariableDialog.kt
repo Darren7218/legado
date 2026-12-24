@@ -41,7 +41,7 @@ class VariableDialog() : BaseDialogFragment(R.layout.dialog_variable, true),
         arguments?.let {
             binding.toolBar.title = it.getString("title")
             viewModel.init(it) {
-                if (!isAdded || view == null) return@init
+                if (!isAdded || getView() == null) return@init
                 binding.tvComment.text = viewModel.comment
                 binding.tvVariable.setText(viewModel.variable)
             }

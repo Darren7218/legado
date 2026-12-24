@@ -46,7 +46,7 @@ class HighlightGroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_v
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
         binding.recyclerView.adapter = adapter
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.highlightRuleDao.flowGroups().conflate().collect { adapter.setItems(it) }
         }
     }

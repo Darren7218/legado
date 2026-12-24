@@ -121,7 +121,7 @@ private fun normalizeProxyHost(value: String): String {
     if (bracketed && !(value.startsWith('[') && value.endsWith(']'))) invalidProxy()
     val host = value.removeSurrounding("[", "]")
     if (
-        host.isNullOrBlank() ||
+        host.isBlank() ||
         host.any { it.isWhitespace() || it.isISOControl() || it in "/@?#[]" } ||
         '%' in host
     ) {

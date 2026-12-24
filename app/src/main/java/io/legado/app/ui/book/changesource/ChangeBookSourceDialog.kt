@@ -413,7 +413,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                     AppConfig.searchGroup = item.title.toString()
                 }
                 upGroupMenuName()
-                lifecycleScope.launch(IO) {
+                val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return false
+                scope.launch(IO) {
                     viewModel.stopSearch()
                     if (viewModel.refresh()) {
                         viewModel.startSearch()

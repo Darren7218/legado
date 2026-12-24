@@ -100,14 +100,8 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
      * @param value 保存的String数据
      */
     fun put(key: String, value: String) {
-        mCache?.let { mCache ->
-            try {
-                val file = mCache.newFile(key)
-                file.writeText(value)
-                mCache.put(file)
-            } catch (e: Exception) {
-                e.printOnDebug()
-            }
+        mCache?.putEntry(key) { file ->
+            file.writeText(value)
         }
     }
 
@@ -243,10 +237,8 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
      * @param value 保存的数据
      */
     fun put(key: String, value: ByteArray) {
-        mCache?.let { mCache ->
-            val file = mCache.newFile(key)
+        mCache?.putEntry(key) { file ->
             file.writeBytes(value)
-            mCache.put(file)
         }
     }
 
@@ -649,8 +641,11 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
         private val sizeLimit: Long,
         private val countLimit: Int
     ) {
+        private val cacheLock = Any()
+        private var initialized = false
         private val cacheSize: AtomicLong = AtomicLong()
         private val cacheCount: AtomicInteger = AtomicInteger()
+        private val fileSizes = HashMap<File, Long>()
         private val lastUsageDates = Collections
             .synchronizedMap(HashMap<File, Long>())
 
@@ -658,69 +653,110 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
             calculateCacheSizeAndCacheCount()
         }
 
+        private fun ensureInitializedLocked() {
+            if (initialized) return
+            initialized = true
+            var size = 0L
+            var count = 0
+            val cachedFiles = cacheDir.listFiles()
+            if (!cachedFiles.isNullOrEmpty()) {
+                for (cachedFile in cachedFiles) {
+                    val fileSize = calculateSize(cachedFile)
+                    size += fileSize
+                    count += 1
+                    fileSizes[cachedFile] = fileSize
+                    lastUsageDates[cachedFile] = cachedFile.lastModified()
+                }
+                cacheSize.set(size)
+                cacheCount.set(count)
+            }
+        }
+
         /**
          * 计算 cacheSize和cacheCount
          */
         private fun calculateCacheSizeAndCacheCount() {
             Thread {
-
                 try {
-                    var size = 0
-                    var count = 0
-                    val cachedFiles = cacheDir.listFiles()
-                    if (!cachedFiles.isNullOrEmpty()) {
-                        for (cachedFile in cachedFiles) {
-                            size += calculateSize(cachedFile).toInt()
-                            count += 1
-                            lastUsageDates[cachedFile] = cachedFile.lastModified()
-                        }
-                        cacheSize.set(size.toLong())
-                        cacheCount.set(count)
+                    synchronized(cacheLock) {
+                        ensureInitializedLocked()
                     }
                 } catch (e: Exception) {
                     e.printOnDebug()
                 }
-
-
             }.start()
         }
 
+        fun putEntry(key: String, write: (File) -> Unit) {
+            synchronized(cacheLock) {
+                try {
+                    ensureInitializedLocked()
+                    val file = newFile(key)
+                    if (lastUsageDates.remove(file) != null) {
+                        val oldSize = fileSizes.remove(file) ?: 0L
+                        cacheSize.addAndGet(-oldSize)
+                        cacheCount.addAndGet(-1)
+                    }
+                    write(file)
+                    trackPutLocked(file)
+                } catch (e: Exception) {
+                    e.printOnDebug()
+                }
+            }
+        }
+
         fun put(file: File) {
-
-            try {
-                var curCacheCount = cacheCount.get()
-                while (curCacheCount + 1 > countLimit) {
-                    val freedSize = removeNext()
-                    cacheSize.addAndGet(-freedSize)
-
-                    curCacheCount = cacheCount.addAndGet(-1)
+            synchronized(cacheLock) {
+                try {
+                    ensureInitializedLocked()
+                    if (lastUsageDates.remove(file) != null) {
+                        val oldSize = fileSizes.remove(file) ?: 0L
+                        cacheSize.addAndGet(-oldSize)
+                        cacheCount.addAndGet(-1)
+                    }
+                    trackPutLocked(file)
+                } catch (e: Exception) {
+                    e.printOnDebug()
                 }
-                cacheCount.addAndGet(1)
+            }
+        }
 
-                val valueSize = calculateSize(file)
-                var curCacheSize = cacheSize.get()
-                while (curCacheSize + valueSize > sizeLimit) {
-                    val freedSize = removeNext()
-                    curCacheSize = cacheSize.addAndGet(-freedSize)
-                }
-                cacheSize.addAndGet(valueSize)
-
-                val currentTime = System.currentTimeMillis()
-                file.setLastModified(currentTime)
-                lastUsageDates[file] = currentTime
-            } catch (e: Exception) {
-                e.printOnDebug()
+        private fun trackPutLocked(file: File) {
+            while (lastUsageDates.isNotEmpty() && cacheCount.get() + 1 > countLimit) {
+                val freedSize = removeNextLocked()
+                if (freedSize < 0L) break
+                cacheSize.addAndGet(-freedSize)
+                cacheCount.addAndGet(-1)
             }
 
+            val valueSize = calculateSize(file)
+            while (lastUsageDates.isNotEmpty() && cacheSize.get() + valueSize > sizeLimit) {
+                val freedSize = removeNextLocked()
+                if (freedSize < 0L) break
+                cacheSize.addAndGet(-freedSize)
+                cacheCount.addAndGet(-1)
+            }
+            cacheCount.addAndGet(1)
+            cacheSize.addAndGet(valueSize)
+
+            val currentTime = System.currentTimeMillis()
+            file.setLastModified(currentTime)
+            fileSizes[file] = valueSize
+            lastUsageDates[file] = currentTime
         }
 
         operator fun get(key: String): File {
-            val file = newFile(key)
-            val currentTime = System.currentTimeMillis()
-            file.setLastModified(currentTime)
-            lastUsageDates[file] = currentTime
-
-            return file
+            synchronized(cacheLock) {
+                ensureInitializedLocked()
+                val file = newFile(key)
+                if (file.exists()) {
+                    val currentTime = System.currentTimeMillis()
+                    file.setLastModified(currentTime)
+                    lastUsageDates[file] = currentTime
+                    fileSizes.putIfAbsent(file, calculateSize(file))
+                }
+                return file
+            }
         }
 
         fun newFile(key: String): File {
@@ -728,65 +764,69 @@ class ACache private constructor(cacheDir: File, max_size: Long, max_count: Int)
         }
 
         fun remove(key: String): Boolean {
-            val image = get(key)
-            return image.delete()
+            synchronized(cacheLock) {
+                ensureInitializedLocked()
+                val image = newFile(key)
+                if (lastUsageDates.remove(image) != null) {
+                    val oldSize = fileSizes.remove(image) ?: calculateSize(image)
+                    cacheSize.addAndGet(-oldSize)
+                    cacheCount.addAndGet(-1)
+                }
+                return image.delete()
+            }
         }
 
         fun clear() {
-            try {
-                lastUsageDates.clear()
-                cacheSize.set(0)
-                val files = cacheDir.listFiles()
-                if (files != null) {
-                    for (f in files) {
-                        f.delete()
+            synchronized(cacheLock) {
+                try {
+                    initialized = true
+                    lastUsageDates.clear()
+                    fileSizes.clear()
+                    cacheSize.set(0)
+                    cacheCount.set(0)
+                    val files = cacheDir.listFiles()
+                    if (files != null) {
+                        for (f in files) {
+                            f.delete()
+                        }
                     }
+                } catch (e: Exception) {
+                    e.printOnDebug()
                 }
-            } catch (e: Exception) {
-                e.printOnDebug()
             }
-
         }
 
         /**
          * 移除旧的文件
          */
-        private fun removeNext(): Long {
+        private fun removeNextLocked(): Long {
             try {
                 if (lastUsageDates.isEmpty()) {
-                    return 0
+                    return -1L
                 }
 
-                var oldestUsage: Long? = null
+                var oldestUsage = Long.MAX_VALUE
                 var mostLongUsedFile: File? = null
-                val entries = lastUsageDates.entries
-                synchronized(lastUsageDates) {
-                    for ((key, lastValueUsage) in entries) {
-                        if (mostLongUsedFile == null) {
-                            mostLongUsedFile = key
-                            oldestUsage = lastValueUsage
-                        } else {
-                            if (lastValueUsage < oldestUsage!!) {
-                                oldestUsage = lastValueUsage
-                                mostLongUsedFile = key
-                            }
-                        }
+                for ((key, lastValueUsage) in lastUsageDates.entries) {
+                    if (mostLongUsedFile == null || lastValueUsage < oldestUsage) {
+                        oldestUsage = lastValueUsage
+                        mostLongUsedFile = key
                     }
                 }
 
-                var fileSize: Long = 0
-                if (mostLongUsedFile != null) {
-                    fileSize = calculateSize(mostLongUsedFile)
-                    if (mostLongUsedFile.delete()) {
-                        lastUsageDates.remove(mostLongUsedFile)
-                    }
+                val target = mostLongUsedFile ?: return -1L
+                val trackedSize = fileSizes[target] ?: calculateSize(target)
+                return if (target.delete() || !target.exists()) {
+                    lastUsageDates.remove(target)
+                    fileSizes.remove(target)
+                    trackedSize
+                } else {
+                    -1L
                 }
-                return fileSize
             } catch (e: Exception) {
                 e.printOnDebug()
-                return 0
+                return -1L
             }
-
         }
 
         private fun calculateSize(file: File): Long {

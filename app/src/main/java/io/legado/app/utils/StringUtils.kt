@@ -165,7 +165,8 @@ object StringUtils {
         // "一零二五" 形式
         if (cn.size > 1 && chNum.matches(singleDigitChineseRegex)) {
             for (i in cn.indices) {
-                cn[i] = (48 + ChnMap[cn[i]]!!).toChar()
+                val digit = ChnMap[cn[i]] ?: return -1
+                cn[i] = (48 + digit).toChar()
             }
             return Integer.parseInt(String(cn))
         }
@@ -173,7 +174,7 @@ object StringUtils {
         // "一千零二十五", "一千二" 形式
         return kotlin.runCatching {
             for (i in cn.indices) {
-                val tmpNum = ChnMap[cn[i]]!!
+                val tmpNum = ChnMap[cn[i]] ?: return@runCatching -1
                 when {
                     tmpNum == 100000000 -> {
                         result += tmp
@@ -197,8 +198,9 @@ object StringUtils {
                     }
 
                     else -> {
-                        tmp = if (i >= 2 && i == cn.size - 1 && ChnMap[cn[i - 1]]!! > 10)
-                            tmpNum * ChnMap[cn[i - 1]]!! / 10
+                        val prevUnit = if (i >= 2 && i == cn.size - 1) ChnMap[cn[i - 1]] else null
+                        tmp = if (prevUnit != null && prevUnit > 10)
+                            tmpNum * prevUnit / 10
                         else
                             tmp * 10 + tmpNum
                     }
@@ -274,7 +276,7 @@ object StringUtils {
      * 移除字符串首尾空字符的高效方法(利用ASCII值判断,包括全角空格)
      */
     fun trim(s: String): String {
-        if (s.isNullOrEmpty()) return ""
+        if (s.isEmpty()) return ""
         var start = 0
         val len = s.length
         var end = len - 1
@@ -307,7 +309,8 @@ object StringUtils {
         val m = unicodeEscapePattern.matcher(data)
         val buf = StringBuffer(data.length)
         while (m.find()) {
-            val ch = Integer.parseInt(m.group(1)!!, 16).toChar().toString()
+            val hex = m.group(1) ?: continue
+            val ch = Integer.parseInt(hex, 16).toChar().toString()
             m.appendReplacement(buf, Matcher.quoteReplacement(ch))
         }
         m.appendTail(buf)

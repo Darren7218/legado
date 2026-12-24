@@ -29,7 +29,7 @@ class KF8Book(
     private var fdstTableEnds: IntArray? = null
     private lateinit var skelTable: List<Skeleton>
     private lateinit var fragTable: List<Fragment>
-    private var kf8 = headers.kf8!!
+    private var kf8 = requireNotNull(headers.kf8) { "Missing KF8 header" }
     lateinit var sections: List<KF8Section>
     lateinit var sectionIdMap: LinkedHashMap<Int, ArrayList<TOC>>
 
@@ -47,9 +47,7 @@ class KF8Book(
      */
     private fun processSectionsMap() {
         sectionIdMap = linkedMapOf()
-        if (toc == null) {
-            return
-        }
+        val currentToc = toc ?: return
         fun fmap(item: TOC) {
             val index = getIndexByHref(item.href)
             if (index == -1) return
@@ -57,7 +55,7 @@ class KF8Book(
             array.add(item)
             item.subitems?.forEach(::fmap)
         }
-        toc!!.forEach(::fmap)
+        currentToc.forEach(::fmap)
     }
 
     fun parsePosURI(href: String): KF8Pos? {
@@ -188,12 +186,12 @@ class KF8Book(
 
     private fun processNCX() {
         val ncx = getNCX() ?: return
-        fun fmap(item: NCX): TOC {
-            val (fid, off) = item.pos!!
+        fun fmap(item: NCX): TOC? {
+            val (fid, off) = item.pos ?: return null
             val href = makePosURI(fid, off)
-            return TOC(item.label, href, item.children?.map(::fmap))
+            return TOC(item.label, href, item.children?.mapNotNull(::fmap))
         }
-        toc = ncx.map(::fmap)
+        toc = ncx.mapNotNull(::fmap)
     }
 
     private fun makePosURI(fid: Int, off: Int): String {

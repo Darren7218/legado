@@ -204,7 +204,8 @@ class WelcomeConfigFragment : PreferenceFragment(),
 
     private fun setCoverFromUri(preferenceKey: String, uri: Uri) {
         if (uri.scheme?.lowercase() in listOf("http", "https")) {
-            lifecycleScope.launch {
+            val scope = viewLifecycleOwnerLiveData.value?.lifecycleScope ?: return
+            scope.launch {
                 kotlin.runCatching {
                     appCtx.toastOnUi("下载图片中...")
                     val savedPath = withContext(IO) {
