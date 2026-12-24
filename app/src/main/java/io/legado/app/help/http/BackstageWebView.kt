@@ -36,6 +36,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -151,10 +152,16 @@ class BackstageWebView(
                     webView.loadDataWithBaseURL(url, html, "text/html", getEncoding(), url)
                 }
 
-                else -> if (requestConfig.additionalHeaders.isEmpty()) {
-                    webView.loadUrl(url!!)
-                } else {
-                    webView.loadUrl(url!!, requestConfig.additionalHeaders)
+                else -> {
+                    val targetUrl = url?.trim()
+                    if (targetUrl.isNullOrEmpty() || !isAllowedBackstageUrl(targetUrl)) {
+                        throw IllegalArgumentException("Unsupported WebView URL scheme")
+                    }
+                    if (requestConfig.additionalHeaders.isEmpty()) {
+                        webView.loadUrl(targetUrl)
+                    } else {
+                        webView.loadUrl(targetUrl, requestConfig.additionalHeaders)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -396,15 +403,20 @@ class BackstageWebView(
                     return StrResponse(url, content)
                 }
                 val originUrl = this@BackstageWebView.url ?: url
+                val parsedOrigin = originUrl.toHttpUrlOrNull()
+                val parsedTarget = url.toHttpUrlOrNull()
+                if (parsedOrigin == null || parsedTarget == null) {
+                    return StrResponse(url, content)
+                }
                 val originResponse = Response.Builder()
                     .code(302)
-                    .request(Request.Builder().url(originUrl).build())
+                    .request(Request.Builder().url(parsedOrigin).build())
                     .protocol(Protocol.HTTP_1_1)
                     .message("Found")
                     .build()
                 val response = Response.Builder()
                     .code(200)
-                    .request(Request.Builder().url(url).build())
+                    .request(Request.Builder().url(parsedTarget).build())
                     .protocol(Protocol.HTTP_1_1)
                     .message("OK")
                     .priorResponse(originResponse)
@@ -540,6 +552,11 @@ class BackstageWebView(
         private fun randomBridgeName(): String {
             val token = UUID.randomUUID().toString().replace("-", "")
             return "b$token"
+        }
+
+        internal fun isAllowedBackstageUrl(rawUrl: String): Boolean {
+            val parsed = rawUrl.trim().toHttpUrlOrNull() ?: return false
+            return parsed.scheme == "http" || parsed.scheme == "https"
         }
     }
 

@@ -110,12 +110,13 @@ object BookChapterList {
             }
 
             else -> {
+                val uniqueUrls = chapterData.second.distinct().take(500)
                 Debug.log(
                     bookSource.bookSourceUrl,
-                    "◇并发解析目录,总页数:${chapterData.second.size}"
+                    "◇并发解析目录,总页数:${uniqueUrls.size}"
                 )
                 flow {
-                    for (urlStr in chapterData.second) {
+                    for (urlStr in uniqueUrls) {
                         emit(urlStr)
                     }
                 }.mapAsync(AppConfig.threadCount) { urlStr ->

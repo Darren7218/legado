@@ -132,9 +132,10 @@ object Rss {
             }
             Debug.log(rssSource.sourceUrl, "◇正文总页数:${contentList.size}")
         } else if (contentData.second.size > 1) {
-            Debug.log(rssSource.sourceUrl, "◇并发解析正文,总页数:${contentData.second.size}")
+            val uniqueUrls = contentData.second.distinct().take(100)
+            Debug.log(rssSource.sourceUrl, "◇并发解析正文,总页数:${uniqueUrls.size}")
             flow {
-                contentData.second.forEach { emit(it) }
+                uniqueUrls.forEach { emit(it) }
             }.mapAsync(concurrency) { nextUrl ->
                 val response = getResponse(nextUrl, false)
                 analyzeContentPage(

@@ -106,18 +106,16 @@ jobs:
         run: |
           echo "设置签名文件"
           echo "给apk增加签名"
-          cp $GITHUB_WORKSPACE/.github/workflows/legado.jks $GITHUB_WORKSPACE/app/legado.jks
-          sed '$a\RELEASE_STORE_FILE=./legado.jks'          $GITHUB_WORKSPACE/gradle.properties -i
-          sed '$a\RELEASE_KEY_ALIAS=legado'                 $GITHUB_WORKSPACE/gradle.properties -i
-          sed '$a\RELEASE_STORE_PASSWORD=gedoor_legado'     $GITHUB_WORKSPACE/gradle.properties -i
-          sed '$a\RELEASE_KEY_PASSWORD=gedoor_legado'       $GITHUB_WORKSPACE/gradle.properties -i
+          cp "$GITHUB_WORKSPACE/.github/workflows/legado.jks" "$GITHUB_WORKSPACE/app/legado.jks"
 
       - name: Run Unit Tests
         if: ${{ matrix.type == 'release' }}
+        env:
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew :app:testAppReleaseUnitTest :app:compileAppDebugAndroidTestKotlin :app:lintAppDebug --build-cache --parallel --daemon --warning-mode all \
+          ./gradlew :app:testAppReleaseUnitTest :app:compileAppDebugAndroidTestKotlin :app:lintAppDebug -Plegado.version="$VERSION" --build-cache --parallel --daemon --warning-mode all \
             2>&1 | tee "$RUNNER_TEMP/gradle-unit-test.log"
 
       - name: Upload Unit Test XML
@@ -129,18 +127,23 @@ jobs:
           path: app/build/test-results/testAppReleaseUnitTest/*.xml
 
       - name: Build With Gradle
+        env:
+          RELEASE_STORE_FILE: ./legado.jks
+          RELEASE_KEY_ALIAS: legado
+          RELEASE_STORE_PASSWORD: gedoor_legado
+          RELEASE_KEY_PASSWORD: gedoor_legado
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
           set -o pipefail
           build_log="$RUNNER_TEMP/gradle-build.log"
           echo "当前版本号: $VERSION"
-          sed -i "s/^def version = .*/def version = \"$VERSION\"/" "$GITHUB_WORKSPACE/app/build.gradle"
+          extra_args=("-Plegado.version=$VERSION")
 
           if [ "$type" == "release" ]; then
             typeName="新包名"
           else
             typeName="新共存"
-            # 替换 releaseA 相关包名（防止冲突）
-            sed -i "s/'.release'/'.releaseA'/" "$GITHUB_WORKSPACE/app/build.gradle"
+            extra_args+=("-Plegado.releaseAppIdSuffix=.releaseA")
             if [ -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
               sed -i 's/.release/.releaseA/' "$GITHUB_WORKSPACE/app/google-services.json"
             fi
@@ -148,7 +151,7 @@ jobs:
 
           chmod +x gradlew
           echo "开始构建 ARM APK: $product - $typeName"
-          ./gradlew :$product:assembleRelease -ParmOnly=true --build-cache --parallel --daemon --warning-mode all \
+          ./gradlew :$product:assembleRelease "${extra_args[@]}" -ParmOnly=true --build-cache --parallel --daemon --warning-mode all \
             2>&1 | tee "$build_log"
           mkdir -p ${{ github.workspace }}/apk/
           bash $GITHUB_WORKSPACE/.github/scripts/collect-apks.sh \
@@ -160,7 +163,7 @@ jobs:
             arm
 
           echo "开始构建通用 APK: $product - $typeName"
-          ./gradlew :$product:assembleRelease --build-cache --parallel --daemon --warning-mode all \
+          ./gradlew :$product:assembleRelease "${extra_args[@]}" --build-cache --parallel --daemon --warning-mode all \
             2>&1 | tee -a "$build_log"
           bash $GITHUB_WORKSPACE/.github/scripts/collect-apks.sh \
             $GITHUB_WORKSPACE/app/build/outputs/apk \

@@ -361,8 +361,11 @@ class VideoPlayer: StandardGSYVideoPlayer {
         val loader = DanmakuLoaderFactory.create(DanmakuLoaderFactory.TAG_BILI)
         try {
             if (danmakuFile != null) {
-                FileInputStream(danmakuFile).use { input ->
-                    loader.load(input)
+                if (danmakuFile.length() <= 16L * 1024L * 1024L) {
+                    val bytes = FileInputStream(danmakuFile).use { it.readBytes() }
+                    loader.load(bytes.inputStream())
+                } else {
+                    AppLog.put("弹幕文件过大，已跳过加载: ${danmakuFile.name}")
                 }
             } else if (danmakuStr != null) {
                 if (danmakuStr.startsWith("http", true)) {

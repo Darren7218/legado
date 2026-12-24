@@ -9,14 +9,17 @@ import android.content.UriMatcher
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Binder
 import android.os.Process
+import android.util.Base64
 import com.google.gson.Gson
 import io.legado.app.api.controller.BookController
 import io.legado.app.api.controller.BookSourceController
 import io.legado.app.api.controller.RssSourceController
 import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayOutputStream
 
 /**
  * Export book data to other app.
@@ -138,10 +141,18 @@ class ReaderProvider : ContentProvider() {
      */
     private class SimpleCursor(data: ReturnData?) : MatrixCursor(arrayOf("result"), 1) {
 
-        private val mData: String = Gson().toJson(data)
+        private val mData: String = Gson().toJson(sanitizeForJson(data))
 
         init {
             addRow(arrayOf(mData))
+        }
+
+        private fun sanitizeForJson(returnData: ReturnData?): ReturnData? {
+            val bitmap = returnData?.data as? Bitmap ?: return returnData
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            return ReturnData().setData(encoded)
         }
 
     }

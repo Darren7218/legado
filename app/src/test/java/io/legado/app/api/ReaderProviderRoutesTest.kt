@@ -28,6 +28,7 @@ class ReaderProviderRoutesTest {
             "book/chapter/query" to ReaderProviderRequestCode.GetChapterList,
             "book/content/query" to ReaderProviderRequestCode.GetBookContent,
             "book/cover/query" to ReaderProviderRequestCode.GetBookCover,
+            "book/progress/insert" to ReaderProviderRequestCode.SaveBookProgress,
         )
 
         assertEquals(expected, ReaderProviderRoutes.all.associate { it.path to it.requestCode })

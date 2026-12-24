@@ -110,10 +110,11 @@ object BookContent {
             }
             Debug.log(bookSource.bookSourceUrl, "◇本章总页数:${visitedUrls.size}")
         } else if (contentData.second.size > 1) {
-            Debug.log(bookSource.bookSourceUrl, "◇并发解析正文,总页数:${contentData.second.size}")
+            val uniqueUrls = contentData.second.distinct().take(100)
+            Debug.log(bookSource.bookSourceUrl, "◇并发解析正文,总页数:${uniqueUrls.size}")
             val webJs = contentRule.webJs
             flow {
-                for (urlStr in contentData.second) {
+                for (urlStr in uniqueUrls) {
                     emit(urlStr)
                 }
             }.mapAsync(AppConfig.threadCount) { urlStr ->

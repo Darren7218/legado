@@ -43,6 +43,8 @@ class BiliDanmukuParser : BaseDanmakuParser() {
                 e.printStackTrace()
             } catch (e: IOException) {
                 e.printStackTrace()
+            } finally {
+                runCatching { source.release() }
             }
         }
 

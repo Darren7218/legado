@@ -200,8 +200,12 @@ internal fun isReservedCacheKey(key: String): Boolean {
         key.startsWith("userInfo_") ||
         key.startsWith("sourceVariable_") ||
         key.startsWith("webview_result_") ||
+        key.startsWith("v_") ||
+        key.startsWith("infoMap_") ||
+        key.startsWith("cacheFile_") ||
         key.endsWith("_cookie") ||
-        key.endsWith("_session_cookie")
+        key.endsWith("_session_cookie") ||
+        key.endsWith("_cookieJar")
 }
 
 @Keep

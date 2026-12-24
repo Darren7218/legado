@@ -315,7 +315,17 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
             "/getRssSources",
             "/getHttpLogs",
             "/getHttpLog",
+            "/getBookshelf",
+            "/getChapterList",
+            "/refreshToc",
+            "/getBookContent",
+            "/getReviewSummary",
+            "/getReviewDetail",
+            "/getReviewReplies",
+            "/cover",
             "/image",
+            "/getReadConfig",
+            "/getReplaceRules",
         )
 
         internal fun validatePostBodySize(uri: String, headers: Map<String, String>): ReturnData? {

@@ -951,14 +951,16 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
         currentWebView.addJavascriptInterface(JSInterface(this), nameBasic)
         currentWebView.webViewClient = CustomWebViewClient()
         currentWebView.settings.userAgentString = headerMap.get(AppConst.UA_NAME, true)
-        source?.let { source ->
-            (activity as? AppCompatActivity)?.let { currentActivity ->
-                val webJsExtensions =
-                    WebJsExtensions(source, currentActivity, currentWebView, bookType, callback = this)
-                currentWebView.addJavascriptInterface(webJsExtensions, nameJava)
+        if (!preloadJs.isNullOrEmpty()) {
+            source?.let { source ->
+                (activity as? AppCompatActivity)?.let { currentActivity ->
+                    val webJsExtensions =
+                        WebJsExtensions(source, currentActivity, currentWebView, bookType, callback = this)
+                    currentWebView.addJavascriptInterface(webJsExtensions, nameJava)
+                }
+                currentWebView.addJavascriptInterface(source, nameSource)
+                currentWebView.addJavascriptInterface(WebCacheManager, nameCache)
             }
-            currentWebView.addJavascriptInterface(source, nameSource)
-            currentWebView.addJavascriptInterface(WebCacheManager, nameCache)
         }
         currentWebView.loadDataWithBaseURL(url, html, "text/html", "utf-8", url)
     }

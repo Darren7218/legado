@@ -13,11 +13,15 @@ import io.legado.app.help.AppWebDav
 import io.legado.app.help.CacheManager
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.isEpub
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isMobi
+import io.legado.app.help.book.isPdf
 import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.lib.cronet.CronetInterceptor
 import io.legado.app.model.BookCover
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
@@ -164,7 +168,7 @@ object BookController {
         if (bookUrl.isNullOrBlank()) {
             return returnData.setErrorMsg("bookUrl为空")
         }
-        val src = parameters["path"]?.firstOrNull()
+        val src = parameters["path"]?.firstOrNull()?.trim()
             ?: return returnData.setErrorMsg("图片链接为空")
         if (!isSafeWebImageSrc(src)) {
             return returnData.setErrorMsg("不支持的图片地址")
@@ -180,11 +184,16 @@ object BookController {
                     cachedImageContext = it
                 }
             } ?: return returnData.setErrorMsg("bookUrl不对")
+        val isHttpImage = src.startsWith("http://", ignoreCase = true) ||
+            src.startsWith("https://", ignoreCase = true)
+        val isArchiveLocalBook = imageContext.book.isLocal &&
+            (imageContext.book.isEpub || imageContext.book.isPdf || imageContext.book.isMobi)
+        if (!isHttpImage && !isArchiveLocalBook) {
+            return returnData.setErrorMsg("不支持的图片地址")
+        }
         val bitmap = runBlocking {
             withTimeout(WEB_REQUEST_TIMEOUT_MS) {
-                val isHttpImage = src.startsWith("http://", ignoreCase = true) ||
-                    src.startsWith("https://", ignoreCase = true)
-                if (isHttpImage && !imageContext.book.isLocal) {
+                if (isHttpImage) {
                     if (!BookHelp.isImageExist(imageContext.book, src)) {
                         val bytes = fetchSafeWebImageBytes(src)
                         BookHelp.writeImage(imageContext.book, src, bytes)
@@ -482,6 +491,9 @@ private fun fetchSafeWebImageBytes(rawUrl: String): ByteArray {
             }
         }
         val client = okHttpClient.newBuilder()
+            .apply {
+                interceptors().removeAll { it is CronetInterceptor }
+            }
             .followRedirects(false)
             .followSslRedirects(false)
             .dns(pinnedDns)
@@ -499,7 +511,7 @@ private fun fetchSafeWebImageBytes(rawUrl: String): ByteArray {
             if (!response.isSuccessful) {
                 throw IOException("HTTP ${response.code}: ${response.message}")
             }
-            val body = response.body ?: throw IOException("Empty image body")
+            val body = response.body
             if (body.contentLength() > MAX_WEB_IMAGE_BYTES) {
                 throw IOException("Image exceeds maximum size")
             }

@@ -44,6 +44,7 @@ internal object ReaderProviderRoutes {
         ReaderProviderRoute("book/chapter/query", ReaderProviderRequestCode.GetChapterList),
         ReaderProviderRoute("book/content/query", ReaderProviderRequestCode.GetBookContent),
         ReaderProviderRoute("book/cover/query", ReaderProviderRequestCode.GetBookCover),
+        ReaderProviderRoute("book/progress/insert", ReaderProviderRequestCode.SaveBookProgress),
     )
 
     private val requestByPath = all.associate { it.path to it.requestCode }

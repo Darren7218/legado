@@ -31,7 +31,16 @@ import io.legado.app.utils.has
 import io.legado.app.utils.isMainThread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import java.security.MessageDigest
 import org.intellij.lang.annotations.Language
+
+internal fun deriveLoginInfoKey(rawAndroidId: String): ByteArray {
+    val utf8 = rawAndroidId.toByteArray(Charsets.UTF_8)
+    if (utf8.size >= 16) {
+        return utf8.copyOf(16)
+    }
+    return MessageDigest.getInstance("SHA-256").digest(utf8).copyOf(16)
+}
 
 internal object LoginInfoMapInitialization {
     private val initializingSourceKeys = ThreadLocal<MutableSet<String>>()
@@ -259,7 +268,7 @@ interface BaseSource : JsExtensions {
     @JavascriptInterface
     fun getLoginInfo(): String? {
         try {
-            val key = AppConst.androidId.encodeToByteArray(0, 16)
+            val key = deriveLoginInfoKey(AppConst.androidId)
             val cache = CacheManager.get("userInfo_${getKey()}") ?: return null
             return AES(key).decryptStr(cache)
         } catch (e: Exception) {
@@ -310,7 +319,7 @@ interface BaseSource : JsExtensions {
     @JavascriptInterface
     fun putLoginInfo(info: String): Boolean {
         return try {
-            val key = (AppConst.androidId).encodeToByteArray(0, 16)
+            val key = deriveLoginInfoKey(AppConst.androidId)
             val encodeStr = SymmetricCryptoAndroid("AES", key).encryptBase64(info)
             CacheManager.put("userInfo_${getKey()}", encodeStr)
             true

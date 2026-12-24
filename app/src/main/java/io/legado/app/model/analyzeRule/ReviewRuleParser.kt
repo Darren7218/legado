@@ -295,8 +295,10 @@ internal object ReviewRuleParser {
     private fun normalizeList(value: Any?): List<Any> {
         return when (value) {
             is NativeArray -> buildList {
-                for (index in 0 until value.length.toInt()) {
-                    val item = value.get(index, value)
+                val indices = value.indexIds.sorted()
+                val limit = minOf(indices.size, 100_000)
+                for (i in 0 until limit) {
+                    val item = value.get(indices[i], value)
                     if (item != null && item !== Scriptable.NOT_FOUND) add(item)
                 }
             }

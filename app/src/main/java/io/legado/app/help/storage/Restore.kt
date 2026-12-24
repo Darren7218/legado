@@ -532,15 +532,20 @@ object Restore {
                             if (coverPath == null) edit.remove(key) else edit.putString(key, coverPath)
                         }
                         PreferKey.coverFont -> {
+                            val fontDir = File(appCtx.externalFiles, "font")
                             val fontBackup = File(path, BookCover.fontBackupFileName)
                             val fontPath = if (value is String && value.isNotBlank() && fontBackup.isFile) {
                                 fontBackup.inputStream().use { input ->
-                                    installFontFile(input, BookCover.fontBackupFileName,
-                                        File(appCtx.externalFiles, "font")) {
+                                    installFontFile(input, BookCover.fontBackupFileName, fontDir) {
                                         runCatching { Typeface.createFromFile(it) }.isSuccess
                                     }.absolutePath
                                 }
-                            } else (value as? String).orEmpty().takeIf { File(it).isFile }.orEmpty()
+                            } else {
+                                (value as? String).orEmpty().takeIf { candidate ->
+                                    isSafeCoverFontPath(candidate, fontDir) &&
+                                        runCatching { Typeface.createFromFile(candidate) }.isSuccess
+                                }.orEmpty()
+                            }
                             edit.putString(key, fontPath)
                         }
                         PreferKey.webDavPassword -> {

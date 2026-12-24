@@ -744,16 +744,18 @@ class AnalyzeUrl(
      * 上传文件
      */
     suspend fun upload(fileName: String, file: Any, contentType: String): StrResponse {
+        setCookie()
         return getClient().newCallStrResponse(retry) {
+            addHeaders(headerMap)
             url(urlNoQuery)
             val bodyMap = GSON.fromJsonObject<HashMap<String, Any>>(body).getOrNull()
                 ?: throw NoStackTraceException("上传请求体不是有效的JSON格式")
             bodyMap.forEach { entry ->
                 if (entry.value.toString() == "fileRequest") {
-                    bodyMap[entry.key] = mapOf(
-                        Pair("fileName", fileName),
-                        Pair("file", file),
-                        Pair("contentType", contentType)
+                    bodyMap[entry.key] = io.legado.app.help.http.MultipartFilePart(
+                        fileName = fileName,
+                        file = file,
+                        contentType = contentType,
                     )
                 }
             }

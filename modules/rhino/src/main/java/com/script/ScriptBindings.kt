@@ -69,15 +69,21 @@ class ScriptBindings : TopLevel(newIsolateGlobal()) {
 
     companion object {
 
+        private const val MAX_SHARED_GLOBALS = 256
+        private const val MAX_SHARED_GLOBAL_GENERATIONS = 512
         private val sharedGlobalLock = Any()
-        private val sharedGlobals = HashMap<String, SharedGlobalObject>()
-        private val sharedGlobalGenerations = HashMap<String, Long>()
+        private val sharedGlobals = object : LinkedHashMap<String, SharedGlobalObject>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SharedGlobalObject>?): Boolean {
+                return size > MAX_SHARED_GLOBALS
+            }
+        }
+        private val sharedGlobalGenerations = LinkedHashMap<String, Long>(32, 0.75f, true)
 
         private val root: TopLevel by lazy {
             RhinoScriptEngine.initialize()
             val cx = Context.enter()
             try {
-                cx.initStandardObjects()
+                cx.initStandardObjects(null, true)
             } finally {
                 Context.exit()
             }
@@ -136,6 +142,15 @@ class ScriptBindings : TopLevel(newIsolateGlobal()) {
                             (sharedGlobalGenerations[key] ?: 0L) + 1L
                         sharedGlobals.remove(key)
                     }
+                if (sharedGlobalGenerations.size > MAX_SHARED_GLOBAL_GENERATIONS) {
+                    val iter = sharedGlobalGenerations.entries.iterator()
+                    while (iter.hasNext() && sharedGlobalGenerations.size > MAX_SHARED_GLOBAL_GENERATIONS) {
+                        val entry = iter.next()
+                        if (!sharedGlobals.containsKey(entry.key)) {
+                            iter.remove()
+                        }
+                    }
+                }
             }
         }
 

@@ -32,9 +32,14 @@ import org.htmlunit.corejs.javascript.VarScope
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.lang.reflect.Member
+import java.net.DatagramSocket
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLConnection
 import java.nio.file.FileSystem
 import java.nio.file.Path
 import java.util.Collections
+import java.util.concurrent.Executor
 
 /**
  * This class prevents script access to certain sensitive classes.
@@ -114,8 +119,16 @@ object RhinoClassShutter : ClassShutter {
             "io.legado.app.data.AppDatabaseKt",
             "io.legado.app.utils.ContextExtensionsKt",
             "io.legado.app.utils.FileUtils",
-            "io.legado.app.help.config.AppConfig",
+            "io.legado.app.utils.ArchiveUtils",
+            "io.legado.app.utils.ACache",
+            "io.legado.app.utils.compress",
+            "io.legado.app.help.CacheManager",
+            "io.legado.app.help.DirectLinkUpload",
+            "io.legado.app.help.config",
+            "io.legado.app.help.source",
+            "io.legado.app.help.http.HttpLogStore",
             "io.legado.app.help.AppWebDav",
+            "io.legado.app.lib.webdav",
             "androidx.core.content.FileProvider",
             "splitties.init.AppCtxKt",
             "okio.JvmSystemFileSystem",
@@ -133,6 +146,16 @@ object RhinoClassShutter : ClassShutter {
             "cn.hutool.core.lang.reflect",
             "dalvik.system",
             "java.net.URLConnection",
+            "javax.net",
+            "java.util.concurrent.Executor",
+            "java.util.concurrent.ExecutorService",
+            "java.util.concurrent.ThreadPoolExecutor",
+            "java.util.concurrent.ScheduledThreadPoolExecutor",
+            "java.util.concurrent.ForkJoinPool",
+            "java.util.concurrent.ForkJoinTask",
+            "java.util.concurrent.CompletableFuture",
+            "java.util.concurrent.ThreadFactory",
+            "java.util.Timer",
             "java.nio.channels",
             "java.nio.file",
             "java.lang.reflect",
@@ -185,6 +208,13 @@ object RhinoClassShutter : ClassShutter {
             Context::class.java,
             ObjectInputStream::class.java,
             ObjectOutputStream::class.java,
+            Socket::class.java,
+            ServerSocket::class.java,
+            DatagramSocket::class.java,
+            URLConnection::class.java,
+            Process::class.java,
+            Thread::class.java,
+            Executor::class.java,
             okio.FileSystem::class.java,
             okio.FileHandle::class.java,
             okio.Path::class.java,
@@ -204,6 +234,13 @@ object RhinoClassShutter : ClassShutter {
             is Context,
             is ObjectInputStream,
             is ObjectOutputStream,
+            is Socket,
+            is ServerSocket,
+            is DatagramSocket,
+            is URLConnection,
+            is Process,
+            is Thread,
+            is Executor,
             is okio.FileSystem,
             is okio.FileHandle,
             is okio.Path,

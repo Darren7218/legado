@@ -538,7 +538,8 @@ interface JsExtensions : JsEncodeUtils {
      */
     @JavascriptInterface
     fun cacheFile(urlStr: String, saveTime: Int): String {
-        val key = md5Encode16(urlStr)
+        val sourceScope = getSource()?.getKey()?.let { md5Encode16(it) } ?: "global"
+        val key = "cacheFile_${sourceScope}_${md5Encode16(urlStr)}"
         val cachePath = CacheManager.get(key)
         return if (
             cachePath.isNullOrBlank() ||

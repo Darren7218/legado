@@ -27,6 +27,7 @@ import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getFile
 import io.legado.app.utils.isContentScheme
+import io.legado.app.utils.isSameOrDescendantOf
 import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.openOutputStream
 import io.legado.app.utils.outputStream
@@ -400,10 +401,11 @@ object Backup {
         if (BackupConfig.settingContentKey in enabledContentKeys &&
             BackupConfig.keyIsNotIgnore(PreferKey.coverFont)
         ) {
+            val fontDir = File(appCtx.externalFiles, "font")
             (preferenceSnapshot[PreferKey.coverFont] as? String)?.takeIf { it.isNotBlank() }?.let { fontPath ->
+                check(isSafeCoverFontPath(fontPath, fontDir)) { "Invalid cover font: $fontPath" }
                 val fontBackup = File(backupPath, BookCover.fontBackupFileName)
                 val fontFile = File(fontPath)
-                check(fontFile.isFile) { "Invalid cover font: $fontPath" }
                 fontFile.copyTo(fontBackup, overwrite = true)
                 paths.add(BookCover.fontBackupFileName)
             }
@@ -599,4 +601,13 @@ internal fun copyFileAtomically(source: File, targetDir: File, fileName: String)
             tempFile.delete()
         }
     }
+}
+
+internal fun isSafeCoverFontPath(fontPath: String, fontDir: File): Boolean {
+    if (fontPath.isBlank()) return false
+    val candidate = File(fontPath)
+    if (!candidate.isFile) return false
+    return runCatching {
+        candidate.canonicalFile.isSameOrDescendantOf(fontDir.canonicalFile)
+    }.getOrDefault(false)
 }

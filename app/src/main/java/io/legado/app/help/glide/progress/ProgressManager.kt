@@ -13,11 +13,14 @@ object ProgressManager {
     val LISTENER = object : ProgressResponseBody.InternalProgressListener {
         override fun onProgress(url: String, bytesRead: Long, totalBytes: Long) {
             getProgressListener(url)?.let {
-                var percentage = (bytesRead * 1f / totalBytes * 100f).toInt()
-                var isComplete = percentage >= 100
-                if (percentage <= -100) {
+                val percentage: Int
+                val isComplete: Boolean
+                if (totalBytes <= 0L) {
                     percentage = 0
-                    isComplete = true
+                    isComplete = bytesRead < 0L
+                } else {
+                    percentage = ((bytesRead * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                    isComplete = bytesRead >= totalBytes || percentage >= 100
                 }
                 it.invoke(isComplete, percentage, bytesRead, totalBytes)
                 if (isComplete) {
@@ -29,16 +32,16 @@ object ProgressManager {
 
     fun addListener(url: String, listener: OnProgressListener) {
         if (url.isNotEmpty()) {
-            val url = getUrlNoOption(url)
-            listenersMap[url] = listener
+            val normalizedUrl = getUrlNoOption(url)
+            listenersMap[normalizedUrl] = listener
             listener.invoke(false, 1, 0, 0)
         }
     }
 
     fun removeListener(url: String) {
         if (url.isNotEmpty()) {
-            val url = getUrlNoOption(url)
-            listenersMap.remove(url)
+            val normalizedUrl = getUrlNoOption(url)
+            listenersMap.remove(normalizedUrl)
         }
     }
 

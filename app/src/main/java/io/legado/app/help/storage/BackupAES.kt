@@ -44,7 +44,7 @@ class BackupAES(password: String?) {
             return legacyAes.decryptStr(data)
         }
         val envelope = Base64.decode(data.removePrefix(V2_PREFIX))
-        require(envelope.size > SALT_BYTES + IV_BYTES + GCM_TAG_BYTES) {
+        require(envelope.size >= SALT_BYTES + IV_BYTES + GCM_TAG_BYTES) {
             "Invalid v2 encrypted backup payload"
         }
         val salt = envelope.copyOfRange(0, SALT_BYTES)

@@ -50,6 +50,9 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import java.util.regex.Pattern
 import java.util.zip.ZipFile
 import kotlin.math.abs
@@ -81,26 +84,26 @@ internal data class PendingResourceChapter(
 
 internal class ContentSaveFence {
     private val states = ConcurrentHashMap<ContentSaveKey, ContentSaveState>()
+    private val globalLock = ReentrantReadWriteLock()
     private val stripes = Array(64) { Any() }
 
     private fun lockFor(bookUrl: String): Any =
         stripes[(bookUrl.hashCode() and Int.MAX_VALUE) % stripes.size]
 
-    @Synchronized
-    fun state(key: ContentSaveKey): ContentSaveState = states[key] ?: ContentSaveState()
+    fun state(key: ContentSaveKey): ContentSaveState =
+        exclusiveForBook(key.bookUrl) { states[key] ?: ContentSaveState() }
 
-    fun <T> exclusive(block: () -> T): T = synchronized(this, block)
+    fun <T> exclusive(block: () -> T): T = globalLock.write(block)
 
     fun <T> exclusiveForBook(bookUrl: String, block: () -> T): T =
-        synchronized(lockFor(bookUrl), block)
+        globalLock.read { synchronized(lockFor(bookUrl), block) }
 
-    @Synchronized
     fun writeIfCurrent(
         key: ContentSaveKey,
         expectedVersion: Long,
         fileName: String,
         write: () -> Unit,
-    ): Boolean {
+    ): Boolean = exclusiveForBook(key.bookUrl) {
         var written = false
         states.compute(key) { _, current ->
             if ((current?.version ?: 0L) == expectedVersion) {
@@ -111,33 +114,36 @@ internal class ContentSaveFence {
                 current
             }
         }
-        return written
+        written
     }
 
-    @Synchronized
     fun replace(key: ContentSaveKey, fileName: String, write: () -> Unit) {
-        var failure: Throwable? = null
-        states.compute(key) { _, current ->
-            val nextVersion = (current?.version ?: 0L) + 1L
-            try {
-                write()
-                ContentSaveState(nextVersion, fileName)
-            } catch (error: Throwable) {
-                failure = error
-                ContentSaveState(nextVersion, current?.fileName)
+        exclusiveForBook(key.bookUrl) {
+            var failure: Throwable? = null
+            states.compute(key) { _, current ->
+                val nextVersion = (current?.version ?: 0L) + 1L
+                try {
+                    write()
+                    ContentSaveState(nextVersion, fileName)
+                } catch (error: Throwable) {
+                    failure = error
+                    ContentSaveState(nextVersion, current?.fileName)
+                }
             }
+            failure?.let { throw it }
         }
-        failure?.let { throw it }
     }
 
-    @Synchronized
     fun clear() {
-        states.clear()
+        globalLock.write {
+            states.clear()
+        }
     }
 
-    @Synchronized
     fun clearBook(bookUrl: String) {
-        states.keys.removeAll { it.bookUrl == bookUrl }
+        exclusiveForBook(bookUrl) {
+            states.keys.removeAll { it.bookUrl == bookUrl }
+        }
     }
 }
 

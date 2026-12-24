@@ -134,35 +134,33 @@ jobs:
       - name: Release APK Sign
         env:
           RELEASE_KEY_STORE: ${{ secrets.RELEASE_KEY_STORE }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
         run: |
           printf '%s' "$RELEASE_KEY_STORE" | base64 --decode \
             > "$GITHUB_WORKSPACE/app/legado.jks"
-          {
-            printf '%s\n' "RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
-            printf '%s\n' "RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
-            echo "RELEASE_STORE_FILE=./legado.jks"
-            echo "RELEASE_KEY_ALIAS=legado"
-          } >> "$GITHUB_WORKSPACE/gradle.properties"
 
-      - name: Run Unit Tests
+      - name: Run Unit Tests & Lint
         if: ${{ matrix.type == 'release' }}
+        env:
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
           chmod +x gradlew
-          ./gradlew :$product:testAppReleaseUnitTest --build-cache --parallel --daemon --warning-mode all
+          ./gradlew :$product:testAppReleaseUnitTest :app:lintAppDebug :app:compileAppDebugAndroidTestKotlin -Plegado.version="$VERSION" --build-cache --parallel --daemon --warning-mode all
 
       - name: Build With Gradle
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_STORE_FILE: ./legado.jks
+          RELEASE_KEY_ALIAS: legado
+          LEGADO_VERSION: ${{ env.VERSION }}
         run: |
-          sed -i "s/^def version = .*/def version = \"$VERSION\"/" \
-            "$GITHUB_WORKSPACE/app/build.gradle"
+          extra_args=("-Plegado.version=$VERSION")
 
           if [ "$type" = "release" ]; then
             typeName="新包名"
           else
             typeName="新共存"
-            sed -i "s/'.release'/'.releaseA'/" \
-              "$GITHUB_WORKSPACE/app/build.gradle"
+            extra_args+=("-Plegado.releaseAppIdSuffix=.releaseA")
             if [ -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
               sed -i 's/.release/.releaseA/' \
                 "$GITHUB_WORKSPACE/app/google-services.json"
@@ -170,7 +168,7 @@ jobs:
           fi
 
           chmod +x gradlew
-          ./gradlew :$product:assembleRelease -ParmOnly=true \
+          ./gradlew :$product:assembleRelease "${extra_args[@]}" -ParmOnly=true \
             --build-cache --parallel --daemon --warning-mode all
           mkdir -p "$GITHUB_WORKSPACE/apk"
           bash "$GITHUB_WORKSPACE/.github/scripts/collect-apks.sh" \
@@ -178,7 +176,7 @@ jobs:
             "$GITHUB_WORKSPACE/apk" \
             "$product" "$VERSION" "$typeName" arm
 
-          ./gradlew :$product:assembleRelease \
+          ./gradlew :$product:assembleRelease "${extra_args[@]}" \
             --build-cache --parallel --daemon --warning-mode all
           bash "$GITHUB_WORKSPACE/.github/scripts/collect-apks.sh" \
             "$GITHUB_WORKSPACE/app/build/outputs/apk" \

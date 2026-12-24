@@ -101,8 +101,12 @@ suspend fun OkHttpClient.newCallStrResponse(
     retry: Int = 0,
     builder: Request.Builder.() -> Unit
 ): StrResponse {
-    return newCallResponse(retry, builder).let {
-        StrResponse(it, it.body.text())
+    val response = newCallResponse(retry, builder)
+    return try {
+        StrResponse(response, response.body.text())
+    } catch (e: Throwable) {
+        response.close()
+        throw e
     }
 }
 
@@ -125,23 +129,25 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
 }
 
 internal fun readBoundedBytes(body: ResponseBody, maxBytes: Long): ByteArray {
-    if (body.contentLength() > maxBytes) {
-        throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
-    }
-    return body.byteStream().use { input ->
-        val out = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        var total = 0L
-        while (true) {
-            val read = input.read(buffer)
-            if (read <= 0) break
-            total += read
-            if (total > maxBytes) {
-                throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
-            }
-            out.write(buffer, 0, read)
+    return body.use { responseBody ->
+        if (responseBody.contentLength() > maxBytes) {
+            throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
         }
-        out.toByteArray()
+        responseBody.byteStream().use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw java.io.IOException("Response body exceeds limit of $maxBytes bytes")
+                }
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
     }
 }
 
@@ -228,6 +234,12 @@ fun Request.Builder.postForm(form: Map<String, String>, encoded: Boolean = false
     post(formBody.build())
 }
 
+internal data class MultipartFilePart(
+    val fileName: String,
+    val file: Any?,
+    val contentType: String?,
+)
+
 fun Request.Builder.postMultipart(type: String?, form: Map<String, Any>) {
     val multipartBody = MultipartBody.Builder()
     type?.let {
@@ -235,28 +247,32 @@ fun Request.Builder.postMultipart(type: String?, form: Map<String, Any>) {
     }
     form.forEach {
         when (val value = it.value) {
-            is Map<*, *> -> {
-                val fileName = value["fileName"] as String
-                val file = value["file"]
-                val mediaType = (value["contentType"] as? String)?.toMediaType()
-                val requestBody = when (file) {
-                    is File -> {
-                        file.asRequestBody(mediaType)
-                    }
-
-                    is ByteArray -> {
-                        file.toRequestBody(mediaType)
-                    }
-
-                    is String -> {
-                        file.toRequestBody(mediaType)
-                    }
-
-                    else -> {
-                        GSON.toJson(file).toRequestBody(mediaType)
-                    }
+            is MultipartFilePart -> {
+                val mediaType = value.contentType?.toMediaType()
+                val requestBody = when (val file = value.file) {
+                    is File -> file.asRequestBody(mediaType)
+                    is ByteArray -> file.toRequestBody(mediaType)
+                    is String -> file.toRequestBody(mediaType)
+                    else -> GSON.toJson(file).toRequestBody(mediaType)
                 }
-                multipartBody.addFormDataPart(it.key, fileName, requestBody)
+                multipartBody.addFormDataPart(it.key, value.fileName, requestBody)
+            }
+
+            is Map<*, *> -> {
+                val fileName = value["fileName"] as? String
+                if (fileName != null && value.containsKey("file")) {
+                    val file = value["file"]
+                    val mediaType = (value["contentType"] as? String)?.toMediaType()
+                    val requestBody = when (file) {
+                        is File -> file.asRequestBody(mediaType)
+                        is ByteArray -> file.toRequestBody(mediaType)
+                        is String -> file.toRequestBody(mediaType)
+                        else -> GSON.toJson(file).toRequestBody(mediaType)
+                    }
+                    multipartBody.addFormDataPart(it.key, fileName, requestBody)
+                } else {
+                    multipartBody.addFormDataPart(it.key, GSON.toJson(value))
+                }
             }
 
             else -> multipartBody.addFormDataPart(it.key, it.value.toString())

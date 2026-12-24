@@ -557,7 +557,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         createSilentSound(fileName)
                     } else if (!hasSpeakFile(fileName)) {
                         runCatching {
-                            val inputStream = getSpeakStream(httpTts, speakText, sessionId, prefetch = true)
+                            val inputStream = getSpeakStream(httpTts, speakText, sessionId, prefetch = false)
                             if (inputStream != null) {
                                 createSpeakFile(fileName, inputStream)
                             } else {
