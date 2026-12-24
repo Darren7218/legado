@@ -298,7 +298,6 @@ object CacheBook {
         }
 
         /** Start one explicit cache operation. All four download entry points share downloads. */
-        @Synchronized
         fun download(scope: CoroutineScope, context: CoroutineContext) {
             val requestBook = book
             val source = bookSource

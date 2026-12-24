@@ -75,7 +75,7 @@ class RemoteBookWebDavUploadTest {
         assertTrue(activity.contains("overwrite = true"))
         assertTrue(remoteBook.contains("findExactRemoteBook(getRemoteBookList(rootBookUrl), fileName)"))
         assertTrue(remoteBook.contains("webDav.upload(localBookUri, overwrite = overwrite)"))
-        assertTrue(remoteBook.contains("webDav.upload(localBookUri.path!!, overwrite = overwrite)"))
+        assertTrue(remoteBook.contains("webDav.upload(localPath, overwrite = overwrite)"))
         val conditionalHeader = "if (!overwrite) addHeader(\"If-None-Match\", \"*\")"
         assertEquals(2, webDav.split(conditionalHeader).size - 1)
         val importedBook = activity.substringAfter("private fun onWebBookImported")

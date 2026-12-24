@@ -254,14 +254,14 @@ class ImportBookPathMigrationTest {
         assertTrue(inputStream.contains("restoreArchiveBookFile(book, localArchiveUri)"))
         assertTrue(inputStream.contains("isMissingLocalBookFile("))
         assertTrue(inputStream.contains("throw readError"))
-        assertTrue(inputStream.contains("if (downloadRemoteBook(book))"))
+        assertTrue(inputStream.contains("downloadRemoteBook(book)"))
         assertTrue(
             inputStream.indexOf("inputStreamResult.getOrNull()?.let { return it }") <
-                    inputStream.indexOf("if (downloadRemoteBook(book))")
+                    inputStream.indexOf("downloadRemoteBook(book)")
         )
         assertTrue(
             inputStream.indexOf("throw readError") <
-                    inputStream.indexOf("if (downloadRemoteBook(book))")
+                    inputStream.indexOf("downloadRemoteBook(book)")
         )
         assertFalse(inputStream.contains("importArchiveFile("))
         assertTrue(lastModified.contains("book.getLocalUri()"))

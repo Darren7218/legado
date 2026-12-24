@@ -143,18 +143,35 @@ object LocalBook {
         }
         book.removeLocalUriCache()
         if (allowRecover) {
-            val localArchiveUri = book.getArchiveUri()
-            if (localArchiveUri != null) {
-                restoreArchiveBookFile(book, localArchiveUri)
-                return getBookInputStream(book, allowRecover = false)
-            }
-            if (downloadRemoteBook(book)) {
+            if (tryRecoverLocalBookFile(book, uri, readError)) {
                 return getBookInputStream(book, allowRecover = false)
             }
         }
         throw FileNotFoundException("${uri.path} 文件不存在").apply {
             addSuppressed(readError)
         }
+    }
+
+    internal fun tryRecoverLocalBookFile(
+        book: Book,
+        uri: Uri,
+        readError: Throwable,
+    ): Boolean {
+        if (!isMissingLocalBookFile(
+                isContentUri = uri.isContentScheme(),
+                localFileExists = uri.path?.let(::File)?.exists() == true,
+                error = readError,
+            )
+        ) {
+            return false
+        }
+        book.removeLocalUriCache()
+        val localArchiveUri = book.getArchiveUri()
+        if (localArchiveUri != null) {
+            restoreArchiveBookFile(book, localArchiveUri)
+            return true
+        }
+        return downloadRemoteBook(book)
     }
 
     fun getLastModified(book: Book): Result<Long> {
@@ -317,8 +334,11 @@ object LocalBook {
                 upBookInfo(book)
                 // 触发 isLocalModified
                 book.latestChapterTime = 0
-                //已有书籍说明是更新,删除原有目录
-                appDb.bookChapterDao.delByBook(bookUrl)
+                //已有书籍说明是更新,删除原有目录并持久化更新后的书籍元数据
+                appDb.runInTransaction {
+                    appDb.bookDao.update(book)
+                    appDb.bookChapterDao.delByBook(bookUrl)
+                }
             }
         }
         return book
@@ -637,7 +657,10 @@ object LocalBook {
         val archiveFileDoc = FileDoc.fromUri(archiveUri, false)
         val extractedFile = ArchiveUtils.deCompress(
             archiveFileDoc,
-            filter = { it.contains(book.originName) }
+            filter = { entry ->
+                val baseName = entry.substringAfterLast('/').substringAfterLast('\\')
+                baseName == book.originName
+            }
         ).firstOrNull()
             ?: throw NoStackTraceException(appCtx.getString(R.string.unsupport_archivefile_entry))
         val fileUri = saveBookFile(FileInputStream(extractedFile), book.originName)

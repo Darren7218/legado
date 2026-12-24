@@ -233,12 +233,26 @@ interface BookDao {
         where books.name = :name and books.author = :author and books.bookUrl != :newBookUrl""")
     fun getReplacedMemoBookUrl(name: String, author: String, newBookUrl: String): String?
 
+    @Query("""select bookUrl from books
+        where name = :name and author = :author and bookUrl != :newBookUrl limit 1""")
+    fun getReplacedBookUrl(name: String, author: String, newBookUrl: String): String?
+
+    @Query("update highlights set bookUrl = :newBookUrl, chapterUrl = '' where bookUrl = :oldBookUrl")
+    fun migrateHighlightsBookUrl(oldBookUrl: String, newBookUrl: String)
+
+    @Query("update books set origin = :origin where bookUrl = :bookUrl")
+    fun updateOrigin(bookUrl: String, origin: String)
+
     @Transaction
     fun insert(vararg book: Book) {
         book.forEach { item ->
             // The existing name/author unique index can replace a different URL on import.
+            val previousBookUrl = getReplacedBookUrl(item.name, item.author, item.bookUrl)
             val previousMemoOwner = getReplacedMemoBookUrl(item.name, item.author, item.bookUrl)
             insertRows(item)
+            if (previousBookUrl != null) {
+                migrateHighlightsBookUrl(previousBookUrl, item.bookUrl)
+            }
             if (previousMemoOwner != null) {
                 copyNewerMemo(previousMemoOwner, item.bookUrl)
                 deleteMemo(previousMemoOwner)
@@ -441,6 +455,7 @@ interface BookDao {
             )
         )
         if (oldBook.bookUrl != newBook.bookUrl) {
+            migrateHighlightsBookUrl(oldBook.bookUrl, newBook.bookUrl)
             copyNewerMemo(oldBook.bookUrl, newBook.bookUrl)
             deleteMemo(oldBook.bookUrl)
         }

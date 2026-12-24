@@ -175,10 +175,6 @@ class TextFile(private var book: Book) {
             return analyze()
         }
         val jsStr = rr.getOrNull(1)
-        val byteLenCharset = when (charset) {
-            Charsets.UTF_16 -> Charsets.UTF_16BE
-            else -> charset
-        }
         lastVolumeTitle.value = ""
         val toc = arrayListOf<BookChapter>()
         var bookWordCount = 0
@@ -192,6 +188,15 @@ class TextFile(private var book: Book) {
             val buffer = ByteArray(bufferSize)
             val head = readUpTo(bis, 3)
             head.copyInto(buffer)
+            val resolvedCharset = resolveEffectiveCharset(charset, head)
+            if (resolvedCharset != charset) {
+                charset = resolvedCharset
+                book.charset = resolvedCharset.name()
+            }
+            val effectiveByteLenCharset = when (charset) {
+                Charsets.UTF_16 -> Charsets.UTF_16BE
+                else -> charset
+            }
             val bomBytes = stripTextBom(head, charset)
             var bufferStart = head.size - bomBytes
             if (bomBytes > 0) {
@@ -224,8 +229,8 @@ class TextFile(private var book: Book) {
                     //获取章节内容
                     val chapterContent = blockContent.substring(seekPos, chapterStart)
                     val chapterContentLength = chapterContent.length
-                    val chapterLength = chapterContent.toByteArray(byteLenCharset).size.toLong()
-                    val titleLength = matcher.group().toByteArray(byteLenCharset).size.toLong()
+                    val chapterLength = chapterContent.toByteArray(effectiveByteLenCharset).size.toLong()
+                    val titleLength = matcher.group().toByteArray(effectiveByteLenCharset).size.toLong()
                     val chapterEndOffset = blockByteOffset + chapterLength
                     val lastStart = toc.lastOrNull()?.start ?: curOffset
                     val lastChapter = toc.lastOrNull()
@@ -448,6 +453,11 @@ class TextFile(private var book: Book) {
             if (fileStart == 0L) {
                 val head = readUpTo(bis, 3)
                 head.copyInto(buffer)
+                val resolvedCharset = resolveEffectiveCharset(charset, head)
+                if (resolvedCharset != charset) {
+                    charset = resolvedCharset
+                    book.charset = resolvedCharset.name()
+                }
                 val bomBytes = stripTextBom(head, charset)
                 bufferStart = head.size - bomBytes
                 if (bomBytes > 0) {
@@ -725,6 +735,16 @@ internal fun readFully(input: InputStream, target: ByteArray): Int {
         offset += readCount
     }
     return offset
+}
+
+internal fun resolveEffectiveCharset(charset: Charset, head: ByteArray): Charset {
+    if (charset == Charsets.UTF_16 && head.size >= 2) {
+        val b0 = head[0].toInt() and 0xFF
+        val b1 = head[1].toInt() and 0xFF
+        if (b0 == 0xFF && b1 == 0xFE) return Charsets.UTF_16LE
+        if (b0 == 0xFE && b1 == 0xFF) return Charsets.UTF_16BE
+    }
+    return charset
 }
 
 internal fun stripTextBom(head: ByteArray, charset: Charset): Int {

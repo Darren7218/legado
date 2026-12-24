@@ -326,14 +326,20 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                 .onSuccess(IO) {
                     if (inBookshelf) {
                         book.removeType(BookType.updateError)
-                        appDb.bookDao.replace(oldBook, book)
+                        appDb.runInTransaction {
+                            if (oldBook.bookUrl == book.bookUrl) {
+                                book.update()
+                            } else {
+                                appDb.bookDao.replace(oldBook, book)
+                            }
+                            appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
+                        }
                         /**
                          * runPreUpdateJs 有可能会修改 book 的 bookUrl
                          */
                         if (oldBook.bookUrl != book.bookUrl) {
                             BookHelp.updateCacheFolder(oldBook, book)
                         }
-                        appDb.bookChapterDao.replaceByBook(book.bookUrl, it)
                         ReadBook.onChapterListUpdated(book)
                     } else {
                         restoreProgressFromReadRecordIfNeeded(book, it)

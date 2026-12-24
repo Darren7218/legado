@@ -289,13 +289,17 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
                 val oldBook = book.copy()
                 WebBook.getChapterListAwait(it, book, true)
                     .onSuccess { cList ->
-                        if (oldBook.bookUrl == book.bookUrl) {
-                            book.update()
-                        } else {
-                            appDb.bookDao.replace(oldBook, book)
+                        appDb.runInTransaction {
+                            if (oldBook.bookUrl == book.bookUrl) {
+                                book.update()
+                            } else {
+                                appDb.bookDao.replace(oldBook, book)
+                            }
+                            appDb.bookChapterDao.replaceByBook(book.bookUrl, cList)
+                        }
+                        if (oldBook.bookUrl != book.bookUrl) {
                             BookHelp.updateCacheFolder(oldBook, book)
                         }
-                        appDb.bookChapterDao.replaceByBook(book.bookUrl, cList)
                         ReadBook.onChapterListUpdated(book)
                         return true
                     }.onFailure {

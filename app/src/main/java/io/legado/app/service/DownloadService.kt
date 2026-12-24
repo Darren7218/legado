@@ -51,6 +51,15 @@ internal fun shouldCancelMissingDownload(consecutiveMissingPolls: Int): Boolean 
  */
 class DownloadService : BaseService() {
     companion object {
+        internal fun scaleDownloadProgress(downloaded: Long, total: Long): Pair<Int, Int> {
+            var cur = downloaded.coerceAtLeast(0L)
+            var max = total.coerceAtLeast(0L)
+            while (max > Int.MAX_VALUE || cur > Int.MAX_VALUE) {
+                cur = cur ushr 1
+                max = max ushr 1
+            }
+            return cur.toInt() to max.toInt()
+        }
         private const val TERMINAL_NOTIFICATION_DURATION = 4_500L
         private const val RESULT_NOTIFICATION_DELAY = 100L
         private const val EXTRA_DOWNLOAD_ID = "io.legado.app.download.id"
@@ -111,6 +120,8 @@ class DownloadService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
+        if (result == START_NOT_STICKY) return result
         when (intent?.action) {
             IntentAction.start -> startDownload(
                 intent.getStringExtra("url"),
@@ -143,7 +154,6 @@ class DownloadService : BaseService() {
                 }
             }
         }
-        val result = super.onStartCommand(intent, flags, startId)
         if (downloads.isEmpty()) {
             stopSelfResult(startId)
         }
@@ -330,12 +340,10 @@ class DownloadService : BaseService() {
                 do {
                     val id = cursor.getLong(idIndex)
                     seenIds.add(id)
-                    val progress = cursor.getLong(progressIndex)
-                        .coerceIn(0L, Int.MAX_VALUE.toLong())
-                        .toInt()
-                    val max = cursor.getLong(fileSizeIndex)
-                        .coerceIn(0L, Int.MAX_VALUE.toLong())
-                        .toInt()
+                    val (progress, max) = scaleDownloadProgress(
+                        cursor.getLong(progressIndex),
+                        cursor.getLong(fileSizeIndex),
+                    )
                     val statusCode = cursor.getInt(statusIndex)
                     rows.add(PollRow(id, progress, max, statusCode))
                 } while (cursor.moveToNext())

@@ -45,7 +45,8 @@ class Wave28FormatsExportRenderTest {
 
         val epubFile = readSource("io/legado/app/model/localBook/EpubFile.kt")
         assertTrue(epubFile.contains("COVER_PAGE_REGEX"))
-        assertTrue(epubFile.contains("resolveResourceCharset(res, mCharset)"))
+        assertTrue(epubFile.contains("readResourceText(res, mCharset)"))
+        assertTrue(epubFile.contains("detectResourceCharset("))
         assertFalse(epubFile.contains("""res.href.contains("cover")"""))
 
         val mobiFile = readSource("io/legado/app/model/localBook/MobiFile.kt")

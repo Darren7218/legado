@@ -99,7 +99,7 @@ class PdfExportTest {
         }
 
         assertEquals(
-            listOf("backup:target", "activate", "restore:backup", "delete:backup"),
+            listOf("backup:target", "activate", "restore:backup"),
             operations
         )
     }

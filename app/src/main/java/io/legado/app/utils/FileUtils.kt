@@ -303,26 +303,24 @@ object FileUtils {
      */
     @JvmOverloads
     fun delete(file: File, deleteRootDir: Boolean = false): Boolean {
-        var result = false
+        if (!file.exists()) return true
         if (file.isFile) {
-            //是文件
-            result = deleteResolveEBUSY(file)
-        } else {
-            //是目录
-            val files = file.listFiles() ?: return false
-            if (files.isEmpty()) {
-                result = deleteRootDir && deleteResolveEBUSY(file)
-            } else {
-                for (f in files) {
-                    delete(f, deleteRootDir)
-                    result = deleteResolveEBUSY(f)
-                }
-            }
-            if (deleteRootDir) {
-                result = deleteResolveEBUSY(file)
-            }
+            return deleteResolveEBUSY(file)
         }
-        return result
+        val files = file.listFiles() ?: return false
+        var allDeleted = true
+        for (f in files) {
+            val childDeleted = if (f.isDirectory) {
+                delete(f, true)
+            } else {
+                deleteResolveEBUSY(f)
+            }
+            allDeleted = allDeleted && childDeleted
+        }
+        if (deleteRootDir) {
+            allDeleted = allDeleted && deleteResolveEBUSY(file)
+        }
+        return allDeleted
     }
 
     /**

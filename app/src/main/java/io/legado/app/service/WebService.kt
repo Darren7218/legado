@@ -36,6 +36,7 @@ import io.legado.app.web.WebSocketServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
@@ -217,10 +218,13 @@ class WebService : BaseService() {
         }
         kotlin.runCatching { networkChangedListener.unRegister() }
         isRun = false
-        val http = httpServer
-        val ws = webSocketServer
-        httpServer = null
-        webSocketServer = null
+        val (http, ws) = synchronized(serverStateLock) {
+            stopping = true
+            val pair = httpServer to webSocketServer
+            httpServer = null
+            webSocketServer = null
+            pair
+        }
         Thread {
             kotlin.runCatching { if (http?.isAlive == true) http.stop() }
             kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
@@ -230,15 +234,19 @@ class WebService : BaseService() {
         upTile(false)
     }
 
+    private val serverStateLock = Any()
+
     private fun stopServiceWithNotification() {
-        if (stopping) return
-        stopping = true
+        val (http, ws) = synchronized(serverStateLock) {
+            if (stopping) return
+            stopping = true
+            val pair = httpServer to webSocketServer
+            httpServer = null
+            webSocketServer = null
+            pair
+        }
         serverJob?.cancel()
         serverJob = null
-        val http = httpServer
-        val ws = webSocketServer
-        httpServer = null
-        webSocketServer = null
         Thread({
             kotlin.runCatching { if (http?.isAlive == true) http.stop() }
             kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
@@ -262,14 +270,18 @@ class WebService : BaseService() {
     }
 
     private fun stopServers() {
-        if (httpServer?.isAlive == true) {
-            httpServer?.stop()
+        val (http, ws) = synchronized(serverStateLock) {
+            val pair = httpServer to webSocketServer
+            httpServer = null
+            webSocketServer = null
+            pair
         }
-        if (webSocketServer?.isAlive == true) {
-            webSocketServer?.stop()
+        if (http?.isAlive == true) {
+            http.stop()
         }
-        httpServer = null
-        webSocketServer = null
+        if (ws?.isAlive == true) {
+            ws.stop()
+        }
     }
 
     private suspend fun upWebServer() {
@@ -283,24 +295,39 @@ class WebService : BaseService() {
             val port = getPort()
             val newHttp = HttpServer(port)
             val newWs = WebSocketServer(port + 1)
+            var published = false
             try {
                 newHttp.start()
                 newWs.start(1000 * 30) // 通信超时设置
-                httpServer = newHttp
-                webSocketServer = newWs
-                Result.success(
-                    addressList.map { address ->
-                        getString(
-                            R.string.http_ip,
-                            address.hostAddress,
-                            port
-                        )
+                published = synchronized(serverStateLock) {
+                    if (stopping || !isActive) {
+                        false
+                    } else {
+                        httpServer = newHttp
+                        webSocketServer = newWs
+                        true
                     }
-                )
+                }
+                if (!published) {
+                    Result.failure(kotlinx.coroutines.CancellationException("WebService stopping"))
+                } else {
+                    Result.success(
+                        addressList.map { address ->
+                            getString(
+                                R.string.http_ip,
+                                address.hostAddress,
+                                port
+                            )
+                        }
+                    )
+                }
             } catch (e: IOException) {
-                kotlin.runCatching { if (newHttp.isAlive) newHttp.stop() }
-                kotlin.runCatching { if (newWs.isAlive) newWs.stop() }
                 Result.failure(e)
+            } finally {
+                if (!published) {
+                    kotlin.runCatching { if (newHttp.isAlive) newHttp.stop() }
+                    kotlin.runCatching { if (newWs.isAlive) newWs.stop() }
+                }
             }
         }
         if (stopping) {

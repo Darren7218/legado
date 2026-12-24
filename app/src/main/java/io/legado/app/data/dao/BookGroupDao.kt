@@ -29,16 +29,17 @@ interface BookGroupDao {
         SELECT book_groups.* FROM book_groups join const 
         where show > 0 
         and (
-            (groupId >= 0  and exists (select 1 from books where `group` & book_groups.groupId > 0))
+            (groupId >= 0  and exists (select 1 from books where type & ${BookType.notShelf} = 0 and `group` & book_groups.groupId > 0))
             or groupId = -1
-            or (groupId = -2 and exists (select 1 from books where type & ${BookType.local} > 0))
-            or (groupId = -3 and exists (select 1 from books where type & ${BookType.audio} > 0))
-            or (groupId = -6 and exists (select 1 from books where type & ${BookType.video} > 0))
-            or (groupId = -11 and exists (select 1 from books where type & ${BookType.updateError} > 0))
+            or (groupId = -2 and exists (select 1 from books where type & ${BookType.notShelf} = 0 and type & ${BookType.local} > 0))
+            or (groupId = -3 and exists (select 1 from books where type & ${BookType.notShelf} = 0 and type & ${BookType.audio} > 0))
+            or (groupId = -6 and exists (select 1 from books where type & ${BookType.notShelf} = 0 and type & ${BookType.video} > 0))
+            or (groupId = -11 and exists (select 1 from books where type & ${BookType.notShelf} = 0 and type & ${BookType.updateError} > 0))
             or (groupId = -4 
                 and exists (
                     select 1 from books 
-                    where type & ${BookType.audio} = 0
+                    where type & ${BookType.notShelf} = 0
+                    and type & ${BookType.audio} = 0
                     and type & ${BookType.video} = 0
                     and type & ${BookType.local} = 0
                     and const.sumGroupId & `group` = 0
@@ -47,7 +48,8 @@ interface BookGroupDao {
             or (groupId = -5
                 and exists (
                     select 1 from books 
-                    where type & ${BookType.audio} = 0
+                    where type & ${BookType.notShelf} = 0
+                    and type & ${BookType.audio} = 0
                     and type & ${BookType.video} = 0
                     and type & ${BookType.local} > 0
                     and const.sumGroupId & `group` = 0
@@ -98,9 +100,10 @@ interface BookGroupDao {
     fun getUnusedId(): Long {
         var id = 1L
         val idsSum = idsSum
-        while (id and idsSum != 0L) {
+        while (id > 0L && (id and idsSum) != 0L) {
             id = id.shl(1)
         }
+        check(id > 0L) { "No unused book group ID available" }
         return id
     }
 }

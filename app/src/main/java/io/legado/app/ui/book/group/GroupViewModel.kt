@@ -24,18 +24,21 @@ class GroupViewModel(application: Application) : BaseViewModel(application) {
         finally: () -> Unit
     ) {
         execute {
-            val groupId = appDb.bookGroupDao.getUnusedId()
-            val bookGroup = BookGroup(
-                groupId = groupId,
-                groupName = groupName,
-                cover = cover,
-                bookSort = bookSort,
-                enableRefresh = enableRefresh,
-                onlyUpdateRead = onlyUpdateRead,
-                order = appDb.bookGroupDao.maxOrder.plus(1)
-            )
-            appDb.bookGroupDao.getByID(groupId) ?: appDb.bookDao.removeGroup(groupId)
-            appDb.bookGroupDao.insert(bookGroup)
+            appDb.runInTransaction {
+                if (!appDb.bookGroupDao.canAddGroup) return@runInTransaction
+                val groupId = appDb.bookGroupDao.getUnusedId()
+                val bookGroup = BookGroup(
+                    groupId = groupId,
+                    groupName = groupName,
+                    cover = cover,
+                    bookSort = bookSort,
+                    enableRefresh = enableRefresh,
+                    onlyUpdateRead = onlyUpdateRead,
+                    order = appDb.bookGroupDao.maxOrder.plus(1)
+                )
+                appDb.bookGroupDao.getByID(groupId) ?: appDb.bookDao.removeGroup(groupId)
+                appDb.bookGroupDao.insert(bookGroup)
+            }
         }.onFinally {
             finally()
         }
@@ -43,8 +46,10 @@ class GroupViewModel(application: Application) : BaseViewModel(application) {
 
     fun delGroup(bookGroup: BookGroup, finally: () -> Unit) {
         execute {
-            appDb.bookGroupDao.delete(bookGroup)
-            appDb.bookDao.removeGroup(bookGroup.groupId)
+            appDb.runInTransaction {
+                appDb.bookGroupDao.delete(bookGroup)
+                appDb.bookDao.removeGroup(bookGroup.groupId)
+            }
         }.onFinally {
             finally()
         }

@@ -186,7 +186,36 @@ class EpubFile(var book: Book) : AutoCloseable {
 
         private val COVER_PAGE_REGEX = Regex("^(?:cover|bookcover|frontcover)(?:[_-]?\\d+)?\\.(?:x?html?)$")
         private const val MAX_EPUB_IMAGE_BYTES = 32L * 1024 * 1024
-        private val XML_ENCODING_REGEX = Regex("<?xml[^>]*encoding=['\"]([^'\"]+)['\"]", RegexOption.IGNORE_CASE)
+        private val XML_ENCODING_REGEX = Regex("<\\?xml[^>]*encoding=['\"]([^'\"]+)['\"]", RegexOption.IGNORE_CASE)
+
+        internal fun detectResourceCharset(
+            bytes: ByteArray,
+            inputEncoding: String?,
+            fallback: Charset = Charsets.UTF_8,
+        ): Charset {
+            if (bytes.size >= 3 &&
+                (bytes[0].toInt() and 0xFF) == 0xEF &&
+                (bytes[1].toInt() and 0xFF) == 0xBB &&
+                (bytes[2].toInt() and 0xFF) == 0xBF
+            ) {
+                return Charsets.UTF_8
+            }
+            if (bytes.size >= 2) {
+                val b0 = bytes[0].toInt() and 0xFF
+                val b1 = bytes[1].toInt() and 0xFF
+                if (b0 == 0xFF && b1 == 0xFE) return Charsets.UTF_16LE
+                if (b0 == 0xFE && b1 == 0xFF) return Charsets.UTF_16BE
+            }
+            val head = String(bytes, 0, bytes.size.coerceAtMost(256), Charsets.ISO_8859_1)
+            val xmlEnc = XML_ENCODING_REGEX.find(head)?.groupValues?.getOrNull(1)
+            if (!xmlEnc.isNullOrBlank()) {
+                runCatching { Charset.forName(xmlEnc) }.getOrNull()?.let { return it }
+            }
+            val declared = inputEncoding?.takeIf { it.isNotBlank() }?.let {
+                runCatching { Charset.forName(it) }.getOrNull()
+            }
+            return declared ?: fallback
+        }
     }
 
     private val openedBookUrl = book.bookUrl
@@ -334,15 +363,8 @@ class EpubFile(var book: Book) : AutoCloseable {
             return Jsoup.parseBodyFragment("<img src=\"cover.jpeg\" />")
         }
 
-        val resourceCharset = resolveResourceCharset(res, mCharset)
         // Jsoup可能会修复不规范的xhtml文件 解析处理后再获取
-        val rawBodyHtml = try {
-            String(res.data, resourceCharset)
-        } finally {
-            if (res is me.ag2s.epublib.domain.LazyResource) {
-                res.close()
-            }
-        }
+        val rawBodyHtml = readResourceText(res, mCharset)
         var bodyElement = Jsoup.parse(rawBodyHtml).body()
         bodyElement.children().run {
             select("script").remove()
@@ -407,17 +429,33 @@ class EpubFile(var book: Book) : AutoCloseable {
         return bodyElement
     }
 
+    private fun readResourceText(res: Resource, fallback: Charset): String {
+        return try {
+            val bytes = res.data ?: return ""
+            val resourceCharset = detectResourceCharset(bytes, res.inputEncoding, fallback)
+            String(bytes, resourceCharset)
+        } finally {
+            if (res is me.ag2s.epublib.domain.LazyResource) {
+                res.close()
+            }
+        }
+    }
+
     private fun resolveResourceCharset(res: Resource, fallback: Charset): Charset {
-        val declared = res.inputEncoding?.takeIf { it.isNotBlank() }?.let {
-            runCatching { Charset.forName(it) }.getOrNull()
+        return try {
+            val bytes = res.data
+            if (bytes != null) {
+                detectResourceCharset(bytes, res.inputEncoding, fallback)
+            } else {
+                res.inputEncoding?.takeIf { it.isNotBlank() }?.let {
+                    runCatching { Charset.forName(it) }.getOrNull()
+                } ?: fallback
+            }
+        } finally {
+            if (res is me.ag2s.epublib.domain.LazyResource) {
+                res.close()
+            }
         }
-        if (declared != null) return declared
-        val head = String(res.data, 0, res.data.size.coerceAtMost(256), Charsets.ISO_8859_1)
-        val xmlEnc = XML_ENCODING_REGEX.find(head)?.groupValues?.getOrNull(1)
-        if (!xmlEnc.isNullOrBlank()) {
-            runCatching { Charset.forName(xmlEnc) }.getOrNull()?.let { return it }
-        }
-        return fallback
     }
 
     private fun getImage(href: String): InputStream? {
@@ -540,9 +578,7 @@ class EpubFile(var book: Book) : AutoCloseable {
                     var title = resource.title.orEmpty()
                     if (title.isEmpty()) {
                         try {
-                            val titleCharset = resolveResourceCharset(resource, mCharset)
-                            val doc =
-                                Jsoup.parse(String(resource.data, titleCharset))
+                            val doc = Jsoup.parse(readResourceText(resource, mCharset))
                             val elements = doc.getElementsByTag("title")
                             if (elements.isNotEmpty()) {
                                 title = elements[0].text()
@@ -609,10 +645,9 @@ class EpubFile(var book: Book) : AutoCloseable {
             var title = content.title
             if (title.isNullOrEmpty()) {
                 val titleResource = epubBook?.resources?.getByHref(content.href) ?: content
-                val resourceData = titleResource.data
-                val titleCharset = resolveResourceCharset(titleResource, mCharset)
-                val elements = resourceData?.let {
-                    Jsoup.parse(String(it, titleCharset)).getElementsByTag("title")
+                val htmlText = readResourceText(titleResource, mCharset)
+                val elements = htmlText.takeIf { it.isNotEmpty() }?.let {
+                    Jsoup.parse(it).getElementsByTag("title")
                 }
                 title =
                     if (!elements.isNullOrEmpty() && elements[0].text().isNotBlank())

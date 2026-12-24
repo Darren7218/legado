@@ -186,9 +186,7 @@ internal fun <T> replaceStagedExport(
         installed
     } catch (error: Throwable) {
         val restoreError = runCatching { restore() }.exceptionOrNull()
-        if (restoreError == null) {
-            backup?.let { runCatching { deleteBackup(it) } }
-        } else {
+        if (restoreError != null) {
             error.addSuppressed(restoreError)
         }
         throw error
@@ -284,7 +282,14 @@ class ExportBookService : BaseService() {
                 stopSelf()
             }
         }
-        return super.onStartCommand(intent, flags, startId)
+        val result = super.onStartCommand(intent, flags, startId)
+        val shouldStopIdle = synchronized(exportWorkerLock) {
+            exportJob?.isActive != true && waitExportBooks.size() == 0
+        }
+        if (shouldStopIdle) {
+            stopSelfResult(startId)
+        }
+        return result
     }
 
     override fun onDestroy() {

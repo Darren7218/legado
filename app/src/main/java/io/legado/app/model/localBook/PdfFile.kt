@@ -117,13 +117,7 @@ class PdfFile(var book: Book) : AutoCloseable {
      */
     private fun readPdf(): PdfRenderer? {
         closePdf()
-        val uri = book.getLocalUri()
-        val descriptor = if (uri.isContentScheme()) {
-            appCtx.contentResolver.openFileDescriptor(uri, "r")
-        } else {
-            val path = uri.path?.takeIf { it.isNotBlank() } ?: return null
-            ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-        } ?: return null
+        val descriptor = io.legado.app.help.book.BookHelp.getBookPFD(book) ?: return null
         return try {
             PdfRenderer(descriptor).also {
                 fileDescriptor = descriptor

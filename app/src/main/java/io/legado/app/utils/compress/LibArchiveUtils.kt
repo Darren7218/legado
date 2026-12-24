@@ -257,6 +257,9 @@ object LibArchiveUtils {
                     prepareArchiveEntryFile(destDir, entryName, isDirectory = true)
                     continue
                 }
+                if (!android.system.OsConstants.S_ISREG(entryStat.stMode)) {
+                    continue
+                }
 
                 if (filter != null && !filter.invoke(entryName)) continue
                 val entryFile = prepareArchiveEntryFile(destDir, entryName, isDirectory = false)
@@ -362,8 +365,12 @@ object LibArchiveUtils {
 
 
             var entry: Long
+            var entryCount = 0
 
             while (Archive.readNextHeader(archive).also { entry = it } != 0L) {
+                if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw SecurityException("Too many entries in archive (>$MAX_ARCHIVE_ENTRIES)")
+                }
                 val fileName =
                     getEntryString(ArchiveEntry.pathnameUtf8(entry), ArchiveEntry.pathname(entry))
                         ?: continue

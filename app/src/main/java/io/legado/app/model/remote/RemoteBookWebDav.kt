@@ -108,12 +108,15 @@ class RemoteBookWebDav(
         if (localBookUri.isContentScheme()) {
             webDav.upload(localBookUri, overwrite = overwrite)
         } else {
-            webDav.upload(localBookUri.path!!, overwrite = overwrite)
+            val localPath = localBookUri.path?.takeIf { it.isNotBlank() }
+                ?: throw NoStackTraceException("本地文件路径无效: $fileName")
+            webDav.upload(localPath, overwrite = overwrite)
         }
-        book.origin = BookType.webDavTag + CustomUrl(putUrl)
+        val updatedOrigin = BookType.webDavTag + CustomUrl(putUrl)
             .putAttribute("serverID", serverID)
             .toString()
-        book.update()
+        book.origin = updatedOrigin
+        appDb.bookDao.updateOrigin(book.bookUrl, updatedOrigin)
     }
 
     suspend fun delete(book: Book): Boolean {

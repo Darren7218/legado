@@ -249,14 +249,21 @@ class KF8Book(
     private fun readFdstTable() {
         try {
             val fdstBuffer = getRecord(kf8.fdst)
+            if (fdstBuffer.limit() < 12) return
             val fdstHeader = readFdstHeader(fdstBuffer)
-            fdstTableStarts = IntArray(fdstHeader.numEntries)
-            fdstTableEnds = IntArray(fdstHeader.numEntries)
+            val availableEntries = (fdstBuffer.limit() - 12).toLong() / 8L
+            if (fdstHeader.numEntries < 0 || fdstHeader.numEntries.toLong() > availableEntries) {
+                error("Invalid FDST numEntries: ${fdstHeader.numEntries}")
+            }
+            val starts = IntArray(fdstHeader.numEntries)
+            val ends = IntArray(fdstHeader.numEntries)
             fdstBuffer.position(12)
             for (i in 0..<fdstHeader.numEntries) {
-                fdstTableStarts!![i] = fdstBuffer.readUInt32()
-                fdstTableEnds!![i] = fdstBuffer.readUInt32()
+                starts[i] = fdstBuffer.readUInt32()
+                ends[i] = fdstBuffer.readUInt32()
             }
+            fdstTableStarts = starts
+            fdstTableEnds = ends
         } catch (e: Exception) {
             e.printStackTrace()
         }

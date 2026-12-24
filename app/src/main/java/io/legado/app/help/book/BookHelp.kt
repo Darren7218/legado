@@ -741,13 +741,25 @@ object BookHelp {
      * @return
      */
     @Throws(IOException::class, FileNotFoundException::class)
-    fun getBookPFD(book: Book): ParcelFileDescriptor? {
+    fun getBookPFD(book: Book): ParcelFileDescriptor? = getBookPFD(book, allowRecover = true)
+
+    @Throws(IOException::class, FileNotFoundException::class)
+    private fun getBookPFD(book: Book, allowRecover: Boolean): ParcelFileDescriptor? {
         val uri = book.getLocalUri()
-        return if (uri.isContentScheme()) {
-            appCtx.contentResolver.openFileDescriptor(uri, "r")
-        } else {
-            val localPath = uri.path ?: throw FileNotFoundException("Invalid local book URI: $uri")
-            ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
+        return try {
+            if (uri.isContentScheme()) {
+                appCtx.contentResolver.openFileDescriptor(uri, "r")
+                    ?: throw FileNotFoundException("${uri.path} 文件不存在")
+            } else {
+                val localPath = uri.path ?: throw FileNotFoundException("Invalid local book URI: $uri")
+                ParcelFileDescriptor.open(File(localPath), ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        } catch (error: Throwable) {
+            if (allowRecover && LocalBook.tryRecoverLocalBookFile(book, uri, error)) {
+                getBookPFD(book, allowRecover = false)
+            } else {
+                throw error
+            }
         }
     }
 
@@ -807,7 +819,7 @@ object BookHelp {
                         continue
                     }
                     ret = false
-                    image.delete()
+                    delImage(book, mSrc)
                 }
             }
         }

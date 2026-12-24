@@ -53,20 +53,39 @@ class HuffcdicDecompressor private constructor(
         }
 
         for (record in cdicRecords) {
+            if (record.limit() < 16) error("Truncated CDIC record header")
             val magic = record.readString(0, 4)
             if (magic != "CDIC") error("Invalid CDIC record")
             val length = record.readUInt32(4)
             val numEntries = record.readUInt32(8)
             val codeLength = record.readUInt32(12)
+            if (codeLength !in 1..16) error("Invalid CDIC codeLength: $codeLength")
+            if (numEntries < 0 || numEntries > MAX_CDIC_ENTRIES) {
+                error("Invalid CDIC numEntries: $numEntries")
+            }
+            if (length < 16 || length > record.limit()) {
+                error("Invalid CDIC header length: $length")
+            }
 
-            val n = min(1 shl codeLength, numEntries - dictionary.size)
+            val remaining = numEntries - dictionary.size
+            if (remaining <= 0) continue
+            val n = min(1 shl codeLength, remaining)
 
             record.position(length)
             val buffer = record.slice()
+            if (n.toLong() * 2L > buffer.limit().toLong()) {
+                error("Truncated CDIC offset table")
+            }
             for (j in 0..<n) {
                 val offset = buffer.readUInt16(j * 2)
+                if (offset < 0 || offset + 2 > buffer.limit()) {
+                    error("CDIC entry offset out of bounds: $offset")
+                }
                 val x = buffer.readUInt16(offset)
                 val len = x and 0x7fff
+                if (offset + 2 + len > buffer.limit()) {
+                    error("CDIC entry length out of bounds: $len")
+                }
                 val decompressed = x and 0x8000 != 0
                 val data = ByteArray(len)
                 buffer.position(offset + 2)
@@ -77,13 +96,15 @@ class HuffcdicDecompressor private constructor(
     }
 
     override fun decompress(data: ByteArray): ByteArray {
-        return decompressInternal(data, 0, HashSet())
+        val maxOutputSize = maxOf(data.size * 16, 4 * 1024 * 1024)
+        return decompressInternal(data, 0, HashSet(), maxOutputSize)
     }
 
     private fun decompressInternal(
         data: ByteArray,
         depth: Int,
-        visiting: HashSet<Int>
+        visiting: HashSet<Int>,
+        maxOutputSize: Int,
     ): ByteArray {
         if (depth > 32) error("CDIC decompression depth exceeded")
         val bos = ByteArrayOutputStream()
@@ -133,18 +154,25 @@ class HuffcdicDecompressor private constructor(
                     error("Cyclic CDIC reference at $dictIndex")
                 }
                 try {
-                    entry.data = decompressInternal(entry.data, depth + 1, visiting)
+                    entry.data = decompressInternal(entry.data, depth + 1, visiting, maxOutputSize)
                     entry.decompressed = true
                 } finally {
                     visiting.remove(dictIndex)
                 }
             }
 
+            if (bos.size().toLong() + entry.data.size.toLong() > maxOutputSize.toLong()) {
+                error("CDIC decompressed size exceeds limit ($maxOutputSize bytes)")
+            }
             bos.write(entry.data)
 
         }
 
         return bos.toByteArray()
+    }
+
+    companion object {
+        private const val MAX_CDIC_ENTRIES = 1_048_576
     }
 
     private fun ByteBuffer.readUIntX(offset: Int, maxlen: Int): Long {
