@@ -31,7 +31,7 @@ class BetaReleaseWorkflowTest {
     @Test
     fun `beta release keeps the merge commit guard`() {
         val expected = "if: " + "$" +
-                "{{ !startsWith(github.event.head_commit.message, 'Merge pull request') }}"
+                "{{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'Merge pull request') }}"
 
         assertTrue(workflowText.contains(expected))
     }

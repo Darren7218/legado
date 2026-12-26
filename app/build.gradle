@@ -49,7 +49,7 @@ try {
 } catch (ignored) {
     // Keep source archives buildable when Git is unavailable.
 }
-def armOnly = project.findProperty("armOnly")?.toBoolean() ?: false
+def armOnly = providers.gradleProperty("armOnly").map { it.toBoolean() }.getOrElse(false)
 
 android {
     compileSdk = libs.versions.compileSdk.get().toInteger()
@@ -116,7 +116,6 @@ android {
             applicationIdSuffix '.debug'
             versionNameSuffix 'debug'
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'cronet-proguard-rules.pro'
         }
     }
     flavorDimensions += ['mode']

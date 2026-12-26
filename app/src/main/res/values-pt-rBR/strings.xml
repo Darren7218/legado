@@ -277,7 +277,6 @@
     <string name="content_sl">Este é um texto de teste, \n\u3000\u3000 apenas para mostrar o resultado</string>
     <string name="text_bg_style">Cor e fundo (toque longo para personalizar)</string>
     <string name="immersion_status_bar">Barra de status imersiva</string>
-    <string name="un_download">%d capítulo(s) restante(s)</string>
     <string name="long_click_input_color">Clique longo, para introduzir o valor da cor</string>
     <string name="loading">Carregando…</string>
     <string name="group_zg">Aguardando</string>
@@ -292,7 +291,6 @@
     <string name="clear_bookshelf_s">Isto excluirá todos os livros. Por favor, tenha cuidado.</string>
     <string name="search_book_source">Pesquisar fontes de livros</string>
     <string name="search_rss_source">Buscar fontes de assinatura</string>
-    <string name="search_book_source_num">Pesquisa( %d fontes no total)</string>
     <string name="chapter_list_size">Capítulos(%d)</string>
     <string name="text_bold">Negrito</string>
     <string name="text_font">Fonte</string>
@@ -317,11 +315,9 @@
     <string name="jf_convert_f">Simplificado ao tradicional</string>
     <string name="jf_convert_j">Tradicional ao simplificado</string>
     <string name="page_mode">Modo de virar</string>
-    <string name="nb_file_sub_count">%1$d itens</string>
     <string name="nb_file_path">Armazenamento:</string>
     <string name="nb_file_add_shelf">Adicionar ao Estante</string>
     <string name="nb_file_add_shelves">Adicionar ao Estante(%1$d)</string>
-    <string name="nb_file_add_succeed">%1$d livros adicionados com sucesso</string>
     <string name="fonts_folder">Favor colocar os arquivos de fontes na pasta Root de Fontes no armazenamento e selecionar novamente</string>
     <string name="default_font">Fonte padrão</string>
     <string name="select_font">Selecionar fontes</string>

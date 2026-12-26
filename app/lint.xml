@@ -29,4 +29,8 @@
     <issue id="IconLocation" severity="error" />
     <issue id="IconDuplicates" severity="error" />
     <issue id="AppBundleLocaleChanges" severity="error" />
+    <!-- Wave 55 ratchet: zeroed storage, vector path, and plurals checks -->
+    <issue id="UsableSpace" severity="error" />
+    <issue id="VectorPath" severity="error" />
+    <issue id="PluralsCandidate" severity="error" />
 </lint>

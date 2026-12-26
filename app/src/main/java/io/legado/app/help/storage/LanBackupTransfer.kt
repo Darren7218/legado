@@ -1,6 +1,9 @@
 package io.legado.app.help.storage
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
+import android.os.storage.StorageManager
 import com.google.gson.annotations.SerializedName
 import fi.iki.elonen.NanoHTTPD
 import io.legado.app.utils.GSON
@@ -116,7 +119,7 @@ internal object LanBackupTransfer {
                 "备份文件超过局域网传输上限"
             }
             require(
-                directory.usableSpace >= backupFile.length() + 16 + MIN_FREE_SPACE_BYTES
+                availableBytes(null, directory) >= backupFile.length() + 16 + MIN_FREE_SPACE_BYTES
             ) { "存储空间不足" }
             encryptBackup(backupFile, encryptedFile, key, iv, token)
             check(backupFile.delete()) { "无法清理临时备份" }
@@ -157,7 +160,7 @@ internal object LanBackupTransfer {
             check(mkdirs() || isDirectory) { "无法创建接收目录" }
         }
         val requiredSpace = descriptor.size * 2 + MIN_FREE_SPACE_BYTES
-        require(directory.usableSpace >= requiredSpace) { "存储空间不足" }
+        require(availableBytes(context, directory) >= requiredSpace) { "存储空间不足" }
 
         val encryptedFile = File(directory, "backup.enc")
         val zipFile = File(directory, "backup.zip")
@@ -296,7 +299,7 @@ internal object LanBackupTransfer {
 
     fun requireRestoreSpace(context: Context, uncompressedBytes: Long) {
         require(
-            context.filesDir.usableSpace >= uncompressedBytes + MIN_FREE_SPACE_BYTES
+            availableBytes(context, context.filesDir) >= uncompressedBytes + MIN_FREE_SPACE_BYTES
         ) { "恢复空间不足" }
     }
 
@@ -316,10 +319,28 @@ internal object LanBackupTransfer {
             directoryNames,
         )
         require(
-            context.externalFiles.usableSpace >=
+            availableBytes(context, context.externalFiles) >=
                 Math.addExact(requiredBytes, MIN_FREE_SPACE_BYTES)
         ) { "媒体恢复空间不足" }
     }
+
+    private fun availableBytes(context: Context?, directory: File): Long {
+        if (context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val storageManager = context.getSystemService(StorageManager::class.java)
+            if (storageManager != null) {
+                val allocatable = runCatching {
+                    storageManager.getAllocatableBytes(storageManager.getUuidForPath(directory))
+                }.getOrNull()
+                if (allocatable != null && allocatable > 0L) {
+                    return allocatable
+                }
+            }
+        }
+        return fallbackUsableSpace(directory)
+    }
+
+    @SuppressLint("UsableSpace")
+    private fun fallbackUsableSpace(directory: File): Long = directory.usableSpace
 
     private suspend fun download(descriptor: LanBackupDescriptor, output: File) {
         var lastError: Throwable? = null

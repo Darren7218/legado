@@ -162,7 +162,7 @@ jobs:
             typeName="新共存"
             extra_args+=("-Plegado.releaseAppIdSuffix=.releaseA")
             if [ -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
-              sed -i 's/.release/.releaseA/' \
+              sed -i 's/\.release"/\.releaseA"/g' \
                 "$GITHUB_WORKSPACE/app/google-services.json"
             fi
           fi

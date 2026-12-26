@@ -21,6 +21,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
 
   prepare:
@@ -145,7 +148,7 @@ jobs:
             typeName="新共存"
             extra_args+=("-Plegado.releaseAppIdSuffix=.releaseA")
             if [ -f "$GITHUB_WORKSPACE/app/google-services.json" ]; then
-              sed -i 's/.release/.releaseA/' "$GITHUB_WORKSPACE/app/google-services.json"
+              sed -i 's/\.release"/\.releaseA"/g' "$GITHUB_WORKSPACE/app/google-services.json"
             fi
           fi
 
@@ -181,9 +184,9 @@ jobs:
 
       - name: Check Resolved Gradle Warnings
         run: |
-          warning_pattern='Properties should be assigned using|Unable to strip (the following )?librar|error occurred when parsing kotlin metadata|running out of JVM Metaspace'
+          warning_pattern='Properties should be assigned using|Unable to strip (the following )?librar|error occurred when parsing kotlin metadata|running out of JVM Metaspace|^w: file://'
           if grep -E "$warning_pattern" "$RUNNER_TEMP"/gradle-*.log; then
-            echo "Resolved Gradle warning reappeared"
+            echo "Resolved Gradle or Kotlin warning reappeared"
             exit 1
           fi
 
@@ -239,9 +242,14 @@ jobs:
               LICENSE.txt LICENSE-core-js.txt LICENSE-APACHE-2.0.txt
               NOTICE.txt NOTICE-tools.txt SOURCE.md rhinoDiff.txt
             )
+            htmlunit_version=$(sed -n 's/^htmlunitCoreJs = "\([^"]*\)".*/\1/p' gradle/libs.versions.toml)
+            if [[ -z "$htmlunit_version" ]]; then
+              echo "Failed to read htmlunitCoreJs version from gradle/libs.versions.toml"
+              exit 1
+            fi
             for asset in "${required_license_assets[@]}"; do
               if ! unzip -Z1 "$apk" | grep -qx \
-                "assets/licenses/htmlunit-core-js/5.3.0-legado.4/$asset"; then
+                "assets/licenses/htmlunit-core-js/${htmlunit_version}/$asset"; then
                 echo "$package_kind APK is missing htmlunit-core-js asset: $asset"
                 exit 1
               fi

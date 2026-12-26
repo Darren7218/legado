@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="paragraph_read_mode">Paragraph reading mode</string>
     <string name="paragraph_read_mode_summary">Read complete paragraphs and images as separate screen reader items. Applies to all books.</string>
     <string name="paragraph_read_controls">Show paragraph reading controls</string>
@@ -159,8 +159,8 @@
     <string name="screen_portrait">Portrait</string>
     <string name="screen_unspecified">Follow system</string>
     <string name="disclaimer">Disclaimer</string>
-    <string name="all_chapter_num">%d chapters</string>
-    <string name="toc_search_match_count">%1$d/%2$d chapters matched</string>
+    <string name="all_chapter_num" tools:ignore="PluralsCandidate">%d chapters</string>
+    <string name="toc_search_match_count" tools:ignore="PluralsCandidate">%1$d/%2$d chapters matched</string>
     <string name="toc_volume_title_match">Volume title matched</string>
     <string name="toc_volume_tag_summary">%1$s · %2$s</string>
     <string name="toc_expand_volume">Expand volume</string>
@@ -190,15 +190,15 @@
     <string name="set_timer">Timer</string>
     <string name="read_aloud_pause">Speak Paused</string>
     <string name="read_aloud_timer">Speaking(%d min left)</string>
-    <string name="read_aloud_timer_chapter">Speaking(%d chapters left)</string>
+    <string name="read_aloud_timer_chapter" tools:ignore="PluralsCandidate">Speaking(%d chapters left)</string>
     <string name="playing_timer">Playing(%d min left)</string>
-    <string name="playing_timer_chapter">Playing(%d chapters left)</string>
+    <string name="playing_timer_chapter" tools:ignore="PluralsCandidate">Playing(%d chapters left)</string>
     <string name="sleep_timer_title">Sleep timer</string>
     <string name="sleep_timer_by_time">Minutes</string>
     <string name="sleep_timer_by_chapter">Chapters</string>
     <string name="sleep_timer_by_episode">Chapters</string>
-    <string name="sleep_timer_chapters">%d chapters</string>
-    <string name="audio_stop_chapters">Stop after %d chapters</string>
+    <string name="sleep_timer_chapters" tools:ignore="PluralsCandidate">%d chapters</string>
+    <string name="audio_stop_chapters" tools:ignore="PluralsCandidate">Stop after %d chapters</string>
     <string name="audio_chapter_progress">Chapter %1$d / %2$d</string>
     <string name="sleep_timer_minute_short">%dm</string>
     <string name="sleep_timer_chapter_short">%d ch</string>
@@ -234,8 +234,8 @@
     <string name="restore_source_covers_confirm">Clear locally saved and custom covers for the selected books and show source covers again?</string>
     <string name="persist_cover_progress">Saving cover %1$d/%2$d</string>
     <string name="persist_cover_result">Saved %1$d, skipped %2$d, failed %3$d</string>
-    <string name="restore_network_cover_result">Restored %1$d network covers</string>
-    <string name="restore_source_cover_result">Restored %1$d source covers</string>
+    <string name="restore_network_cover_result" tools:ignore="PluralsCandidate">Restored %1$d network covers</string>
+    <string name="restore_source_cover_result" tools:ignore="PluralsCandidate">Restored %1$d source covers</string>
     <string name="action_save">Save</string>
     <string name="edit_source">Edit source</string>
     <string name="edit_book_source">Edit Book source</string>
@@ -288,7 +288,7 @@
     <string name="replace_rule_invalid">Pattern rule is empty or does not conform the regex specification.</string>
     <string name="replace_preview_input">Preview input</string>
     <string name="replace_preview_output">Preview result</string>
-    <string name="replace_preview_truncated">Preview text is limited to %1$d characters</string>
+    <string name="replace_preview_truncated" tools:ignore="PluralsCandidate">Preview text is limited to %1$d characters</string>
     <string name="replace_preview_error">Preview failed; check the pattern or replacement.</string>
     <string name="replace_preview_timeout">Preview timed out; check the regular expression or JS replacement.</string>
     <string name="replace_preview_context_unavailable">JS preview failed. This editor has no book or chapter context; check the script.</string>
@@ -357,7 +357,6 @@
     <string name="content_sl">This is a test text, \n\u3000\u3000 just to show you the effect</string>
     <string name="text_bg_style">Color and background (long tap to customize)</string>
     <string name="immersion_status_bar">Immersive status bar</string>
-    <string name="un_download">%d chapter(s) left</string>
     <string name="long_click_input_color">Long tap to input color value</string>
     <string name="loading">Loading…</string>
     <string name="group_zg">Awaiting</string>
@@ -366,7 +365,7 @@
     <string name="bookmark_add">Add to Bookmarks</string>
     <string name="bookmark_added">Bookmark added</string>
     <string name="bookmark_removed">Bookmark removed</string>
-    <string name="delete_page_bookmarks">This page contains %1$d bookmarks. Delete them all?</string>
+    <string name="delete_page_bookmarks" tools:ignore="PluralsCandidate">This page contains %1$d bookmarks. Delete them all?</string>
     <string name="pull_to_toggle_bookmark">Pull down to toggle bookmark</string>
     <string name="pull_to_toggle_bookmark_summary">Works in paged modes and at the top of a chapter in scroll mode</string>
     <string name="pull_bookmark_distance_title">Pull bookmark threshold</string>
@@ -438,7 +437,6 @@
     <string name="clear_bookshelf_s">It will delete all books. Be careful,please.</string>
     <string name="search_book_source">Search book sources</string>
     <string name="search_rss_source">Search RSS sources</string>
-    <string name="search_book_source_num">Search( %d sources in total)</string>
     <string name="chapter_list_size">Chapters(%d)</string>
     <string name="text_bold">Bold</string>
     <string name="text_font">Font</string>
@@ -463,11 +461,9 @@
     <string name="jf_convert_f">Simplified to traditional</string>
     <string name="jf_convert_j">Traditional to simplified</string>
     <string name="page_mode">Flipping mode</string>
-    <string name="nb_file_sub_count">%1$d items</string>
     <string name="nb_file_path">Storage:</string>
     <string name="nb_file_add_shelf">Add to Bookshelf</string>
     <string name="nb_file_add_shelves">Add to Bookshelf(%1$d)</string>
-    <string name="nb_file_add_succeed">%1$d books added successfully</string>
     <string name="fonts_folder">Please put the font files in the Fonts folder of the storage root directory and reselect</string>
     <string name="default_font">Default font</string>
     <string name="select_font">Select fonts</string>
@@ -514,8 +510,7 @@
     <string name="update_toc">Update chapters</string>
     <string name="update_book_info_toc">Update book info and chapters</string>
     <string name="no_book_can_update">No selected books can be updated (local and update-disabled books excluded)</string>
-    <string name="update_toc_submitted">Submitted chapter update requests for %1$d books</string>
-    <string name="update_book_info_toc_submitted">Submitted book info and chapter update requests for %1$d books</string>
+    <string name="update_book_info_toc_submitted" tools:ignore="PluralsCandidate">Submitted book info and chapter update requests for %1$d books</string>
     <string name="txt_toc_rule">Txt Catalog Rule</string>
     <string name="select_section_export">Choose some chapters to be exported</string>
     <string name="set_charset">Text encoding</string>
@@ -546,13 +541,13 @@
     <string name="book_group_limit">The limit of 63 custom groups has been reached. Delete a group before importing by folder.</string>
     <string name="import_directory_group_failed">Books were imported, but the folder group could not be created: %s</string>
     <string name="add_loaded_books_to_bookshelf">Add Loaded Books to Bookshelf</string>
-    <string name="add_loaded_books_to_bookshelf_message">Add the %1$d currently loaded results to the bookshelf? Existing books and duplicates will be skipped.</string>
-    <string name="add_loaded_books_to_bookshelf_result">Added %1$d book(s); skipped %2$d</string>
+    <string name="add_loaded_books_to_bookshelf_message" tools:ignore="PluralsCandidate">Add the %1$d currently loaded results to the bookshelf? Existing books and duplicates will be skipped.</string>
+    <string name="add_loaded_books_to_bookshelf_result" tools:ignore="PluralsCandidate">Added %1$d book(s); skipped %2$d</string>
     <string name="add_loaded_books_to_bookshelf_failed">Failed to add loaded books</string>
     <string name="add_loaded_books_to_bookshelf_in_progress">Loaded books are already being added</string>
     <string name="no_loaded_books_to_add">No loaded books to add</string>
     <string name="continue_read">Continue reading</string>
-    <string name="bookshelf_stats">%1$d books · %2$d reading</string>
+    <string name="bookshelf_stats" tools:ignore="PluralsCandidate">%1$d books · %2$d reading</string>
     <string name="bookshelf_statistics">Bookshelf statistics</string>
     <string name="read_not_started">Not started</string>
     <string name="cover_path">Cover path</string>
@@ -967,7 +962,7 @@
     <string name="already_in_download">This book is already in Download list</string>
     <string name="click_to_open">Click to open</string>
     <string name="combining_text_placeholder">This content contains unusually dense combining characters. Tap to open the safe editor.</string>
-    <string name="large_text_placeholder">Content is large (%1$d chars). Tap to edit.</string>
+    <string name="large_text_placeholder" tools:ignore="PluralsCandidate">Content is large (%1$d chars). Tap to edit.</string>
     <string name="safe_code_editor">Safe text editor</string>
     <string name="safe_code_editor_load_failed">The safe editor is not ready. Please wait, or go back to discard changes if loading keeps failing.</string>
     <string name="safe_code_editor_read_failed">Unable to read the safe editor content. Please try again.</string>
@@ -1250,7 +1245,7 @@
     <string name="batch_chapter_change_source">Batch chapter source switching</string>
     <string name="chapter_source_skip">Skip chapter</string>
     <string name="chapter_source_cache_next">Cache and next</string>
-    <string name="chapter_source_selected_count">%1$d target chapter(s) selected</string>
+    <string name="chapter_source_selected_count" tools:ignore="PluralsCandidate">%1$d target chapter(s) selected</string>
     <string name="chapter_source_finished">No more original chapters</string>
     <string name="chapter_source_automation">Automatic processing</string>
     <string name="chapter_source_automation_stop">Stop automatic processing</string>
@@ -1661,7 +1656,7 @@
     <string name="source_replacement_error">Replacement failed: %1$s</string>
     <string name="import_status_error">Replacement error</string>
     <string name="adapt_special_style">适配特殊样式</string>
-    <string name="show_line_number">Show %d rows</string>
+    <string name="show_line_number" tools:ignore="PluralsCandidate">Show %d rows</string>
     <string name="setting_show_line_number">Number of secondary button rows</string>
     <string name="menu_page">第 %d 页</string>
     <string name="change_page">选择页数</string>
@@ -1720,8 +1715,8 @@
     <string name="audio_cache_notification_title">Audio cache</string>
     <string name="audio_cache_notification_text">\"%1$s\" cached %2$d/%3$d, failed %4$d</string>
     <string name="audio_cache_corrupted_retry">Corrupted cache detected, switched to the online source and retried</string>
-    <string name="review_total_count">Total %1$d comments</string>
-    <string name="review_more_replies">View more %1$d replies</string>
+    <string name="review_total_count" tools:ignore="PluralsCandidate">Total %1$d comments</string>
+    <string name="review_more_replies" tools:ignore="PluralsCandidate">View more %1$d replies</string>
     <string name="review_play_audio">Play audio</string>
     <string name="review_pause_audio">Pause audio</string>
     <string name="review_empty">No paragraph reviews</string>
@@ -1800,8 +1795,8 @@
     <string name="auto_task_notify_title">Automatic task</string>
     <string name="auto_task_notify_content">%1$s completed</string>
     <string name="auto_task_book_update_title">%1$s updated</string>
-    <string name="auto_task_book_update_content">%1$d new chapters, latest: %2$s</string>
-    <string name="auto_task_book_update_content_count">%1$d new chapters</string>
+    <string name="auto_task_book_update_content" tools:ignore="PluralsCandidate">%1$d new chapters, latest: %2$s</string>
+    <string name="auto_task_book_update_content_count" tools:ignore="PluralsCandidate">%1$d new chapters</string>
     <string name="video_danmaku_off">Danmaku Off</string>
     <string name="video_episodes">Episodes</string>
     <string name="video_speed">Speed</string>
@@ -1840,7 +1835,7 @@
     <string name="read_record_cover_day">Day default cover</string>
     <string name="read_record_cover_night">Night default cover</string>
     <string name="read_record_achievement">Reading achievements</string>
-    <string name="read_record_book_count">Read %1$d books</string>
+    <string name="read_record_book_count" tools:ignore="PluralsCandidate">Read %1$d books</string>
     <string name="read_record_total_duration">Total %1$s</string>
     <string name="read_record_no_chapter">No chapter data</string>
     <string name="read_record_no_author">Unknown author</string>

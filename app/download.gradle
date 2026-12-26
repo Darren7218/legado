@@ -12,9 +12,9 @@ interface DownloadFsOps {
 def downloadFsOps = project.objects.newInstance(DownloadFsOps).fs
 
 def BASE_PATH = "https://storage.googleapis.com/chromium-cronet/android/" + CronetVersion + "/Release/cronet/"
-def assetsDir = projectDir.toString() + "/src/main/assets"
-def libPath = projectDir.toString() + "/cronetlib"
-def soPath = projectDir.toString() + "/so"
+def assetsDir = layout.projectDirectory.dir("src/main/assets").asFile
+def libPath = layout.projectDirectory.dir("cronetlib").asFile
+def soPath = layout.projectDirectory.dir("so").asFile
 // cronet_impl_util_java.jar is already merged into impl-common and would duplicate classes.
 def CRONET_JARS = [
         "cronet_api.jar",
@@ -55,7 +55,7 @@ tasks.register('downloadJar', Download) {
     onlyIfModified false
 
     def expectedJars = CRONET_JARS.toSet()
-    def libDir = new File(libPath)
+    def libDir = libPath
     doLast {
         def staleFiles = libDir.listFiles()?.findAll { file ->
             file.isFile() &&
@@ -72,7 +72,7 @@ tasks.register('downloadJar', Download) {
  */
 tasks.register('downloadARM64', Download) {
     src BASE_PATH + "libs/arm64-v8a/libcronet." + CronetVersion + ".so"
-    dest soPath + "/arm64-v8a.so"
+    dest new File(soPath, "arm64-v8a.so")
     overwrite true
     onlyIfModified true
 }
@@ -81,7 +81,7 @@ tasks.register('downloadARM64', Download) {
  */
 tasks.register('downloadARMv7', Download) {
     src BASE_PATH + "libs/armeabi-v7a/libcronet." + CronetVersion + ".so"
-    dest soPath + "/armeabi-v7a.so"
+    dest new File(soPath, "armeabi-v7a.so")
     overwrite true
     onlyIfModified true
 }
@@ -90,7 +90,7 @@ tasks.register('downloadARMv7', Download) {
  */
 tasks.register('downloadRISCV64', Download) {
     src BASE_PATH + "libs/riscv64/libcronet." + CronetVersion + ".so"
-    dest soPath + "/riscv64.so"
+    dest new File(soPath, "riscv64.so")
     overwrite true
     onlyIfModified true
 }
@@ -99,7 +99,7 @@ tasks.register('downloadRISCV64', Download) {
  */
 tasks.register('downloadX86_64', Download) {
     src BASE_PATH + "libs/x86_64/libcronet." + CronetVersion + ".so"
-    dest soPath + "/x86_64.so"
+    dest new File(soPath, "x86_64.so")
     overwrite true
     onlyIfModified true
 }
@@ -108,7 +108,7 @@ tasks.register('downloadX86_64', Download) {
  */
 tasks.register('downloadX86', Download) {
     src BASE_PATH + "libs/x86/libcronet." + CronetVersion + ".so"
-    dest soPath + "/x86.so"
+    dest new File(soPath, "x86.so")
     overwrite true
     onlyIfModified true
 }
@@ -137,7 +137,7 @@ tasks.register('downloadCronet') {
         println metadata
 
         println assetsDir
-        def f1 = new File(assetsDir + "/cronet.json")
+        def f1 = new File(assetsDir, "cronet.json")
         f1.parentFile.mkdirs()
         f1.setText(metadata, "UTF-8")
     }

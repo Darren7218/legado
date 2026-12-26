@@ -283,7 +283,6 @@
     <string name="content_sl">這是一段測試文字\n\u3000\u3000只是讓你看看效果的</string>
     <string name="text_bg_style">文字顏色和背景(長按自定義)</string>
     <string name="immersion_status_bar">沉浸式狀態欄</string>
-    <string name="un_download">還剩 %d 章未下載</string>
     <string name="long_click_input_color">長按輸入顏色值</string>
     <string name="loading">加載中…</string>
     <string name="group_zg">追更區</string>
@@ -298,7 +297,6 @@
     <string name="clear_bookshelf_s">這將會刪除所有書籍，請謹慎操作。</string>
     <string name="search_book_source">搜索書源</string>
     <string name="search_rss_source">搜索訂閲源</string>
-    <string name="search_book_source_num">搜索(共 %d 個書源)</string>
     <string name="chapter_list_size">目錄(%d)</string>
     <string name="text_bold">加粗</string>
     <string name="text_font">字體</string>
@@ -323,11 +321,9 @@
     <string name="jf_convert_f">簡轉繁</string>
     <string name="jf_convert_j">繁轉簡</string>
     <string name="page_mode">翻頁模式</string>
-    <string name="nb_file_sub_count">%1$d 項</string>
     <string name="nb_file_path">存儲咭:</string>
     <string name="nb_file_add_shelf">加入書架</string>
     <string name="nb_file_add_shelves">加入書架 (%1$d)</string>
-    <string name="nb_file_add_succeed">成功添加 %1$d 本書</string>
     <string name="fonts_folder">請將字體文件放到 SD 根目錄 Fonts 文件夾下重新選擇</string>
     <string name="default_font">默認字體</string>
     <string name="select_font">選擇字體</string>

@@ -140,7 +140,7 @@ cn.hutool.core.util.**{*;}
 -keep class org.jsoup.parser.TagSet { public <methods>; }
 -dontwarn org.jspecify.annotations.NullMarked
 
-# Cronet 151 references the API 37 private compute service behind an SDK check.
+# Cronet 152 references the API 37 private compute service behind an SDK check.
 -dontwarn android.app.privatecompute.PccSandboxManager
 
 # Ktor's optional IDE debugger detector references JDK-only management APIs.
