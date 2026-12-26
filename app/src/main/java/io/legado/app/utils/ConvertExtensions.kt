@@ -115,7 +115,7 @@ object ConvertUtils {
         if (length <= 0) return "0"
         val units = arrayOf("b", "kb", "M", "G", "T")
         //计算单位的，原理是利用lg,公式是 lg(1024^n) = nlg(1024)，最后 nlg(1024)/lg(1024) = n。
-        val digitGroups = (log10(length.toDouble()) / log10(1024.0)).toInt()
+        val digitGroups = (log10(length.toDouble()) / log10(1024.0)).toInt().coerceIn(0, units.lastIndex)
         //计算原理是，size/单位值。单位值指的是:比如说b = 1024,KB = 1024^2
         return (fileSizeFormatter.get() ?: DecimalFormat("#,##0.##"))
             .format(length / 1024.0.pow(digitGroups.toDouble())) + " " + units[digitGroups]
