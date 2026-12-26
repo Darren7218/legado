@@ -31,7 +31,18 @@ class WebJsExtensions(
     override fun getSourceNavigationContext(): CoroutineContext = navigationContext
     private val callbackRef: WeakReference<Callback> = WeakReference(callback)
     private val webViewRef: WeakReference<WebView?> = WeakReference(webView)
+    private val activeRequests = mutableSetOf<Coroutine<*>>()
+    @Volatile
+    private var disposed = false
     private var lastForwardedConfig: String? = null
+
+    fun dispose() {
+        disposed = true
+        val toCancel = synchronized(activeRequests) {
+            activeRequests.toList().also { activeRequests.clear() }
+        }
+        toCancel.forEach { it.cancel() }
+    }
 
     interface Callback {
         fun upConfig(config: String)
@@ -49,9 +60,11 @@ class WebJsExtensions(
      */
     @JavascriptInterface
     fun request(funName: String, jsParam: Array<String?>, id: String) {
+        if (disposed) return
         val safeId = sanitizeJsBridgeId(id) ?: return
         val activity = activityRef.get() ?: return
-        Coroutine.async(activity.lifecycleScope) {
+        lateinit var task: Coroutine<String>
+        task = Coroutine.async(activity.lifecycleScope) {
             val params = Array(6) { i -> jsParam.getOrNull(i) }
             val p0 = params[0]
             val p1 = params[1]
@@ -166,15 +179,26 @@ class WebJsExtensions(
                 else -> throw NoStackTraceException("error funName")
             }
         }.onSuccess { data ->
+            synchronized(activeRequests) { activeRequests.remove(task) }
+            if (disposed) return@onSuccess
             val webView = webViewRef.get() ?: return@onSuccess
             CacheManager.putMemory(safeId, data)
             val encodedId = GSON.toJson(safeId)
             webView.evaluateJavascript("window.$JSBridgeResult($encodedId, true);", null)
         }.onError {
+            synchronized(activeRequests) { activeRequests.remove(task) }
+            if (disposed) return@onError
             val webView = webViewRef.get() ?: return@onError
             CacheManager.putMemory(safeId, it.localizedMessage ?: "err")
             val encodedId = GSON.toJson(safeId)
             webView.evaluateJavascript("window.$JSBridgeResult($encodedId, false);", null)
+        }
+        synchronized(activeRequests) {
+            if (disposed) {
+                task.cancel()
+            } else {
+                activeRequests.add(task)
+            }
         }
     }
     @JavascriptInterface

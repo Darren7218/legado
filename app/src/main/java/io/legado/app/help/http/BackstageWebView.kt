@@ -78,6 +78,7 @@ class BackstageWebView(
     private var compiledOverrideUrlRegex: Regex? = null
     private var callback: Callback? = null
     private var pooledWebView: PooledWebView? = null
+    private var sessionWebJsExtensions: WebJsExtensions? = null
 
     suspend fun getStrResponse(): StrResponse = withTimeout(timeout ?: 60000L) {
         val preloadedSource = if (!html.isNullOrEmpty() && isRule) {
@@ -136,20 +137,25 @@ class BackstageWebView(
         try {
             when {
                 !html.isNullOrEmpty() -> {
-                    if (isRule) {
+                    val loadedHtml = if (isRule) {
                         webView.addJavascriptInterface(WebCacheManager, sessionBridgeCache)
                         preloadedSource?.let {
                             val source = (it as BaseSource).withSourceNavigationContext(navigationContext)
                             webView.addJavascriptInterface(source, sessionBridgeSource)
                             val webJsExtensions = WebJsExtensions(it, null, webView,
                                 navigationContext = navigationContext)
+                            sessionWebJsExtensions = webJsExtensions
                             webView.addJavascriptInterface(webJsExtensions, sessionBridgeJava)
                         }
+                        injectRuleHtmlCsp(html)
+                    } else {
+                        html
                     }
                     result?.let {
                         CacheManager.putMemory(resultCacheKey, it)
                     }
-                    webView.loadDataWithBaseURL(url, html, "text/html", getEncoding(), url)
+                    val safeBaseUrl = url?.takeIf { isAllowedBackstageUrl(it) }
+                    webView.loadDataWithBaseURL(safeBaseUrl, loadedHtml, "text/html", getEncoding(), safeBaseUrl)
                 }
 
                 else -> {
@@ -211,6 +217,8 @@ class BackstageWebView(
         }
         val released = pooledWebView
         pooledWebView = null
+        sessionWebJsExtensions?.dispose()
+        sessionWebJsExtensions = null
         released?.let {
             it.realWebView.removeJavascriptInterface(sessionBridgeCache)
             it.realWebView.removeJavascriptInterface(sessionBridgeSource)
@@ -294,6 +302,7 @@ class BackstageWebView(
             request: WebResourceRequest
         ): Boolean {
             if (!ownsWebView(view, navigationContext)) return true
+            if (!isAllowedBackstageUrl(request.url.toString())) return true
             isRedirect = isRedirect || if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 request.isRedirect
             } else {
@@ -438,9 +447,11 @@ class BackstageWebView(
             request: WebResourceRequest
         ): Boolean {
             if (!ownsWebView(view, navigationContext)) return true
-            if (handleOverrideUrlLoading(view, request.url.toString())) {
+            val requestUrl = request.url.toString()
+            if (handleOverrideUrlLoading(view, requestUrl)) {
                 return true
             }
+            if (!isAllowedBackstageUrl(requestUrl)) return true
             return super.shouldOverrideUrlLoading(view, request)
         }
 
@@ -450,6 +461,7 @@ class BackstageWebView(
             if (handleOverrideUrlLoading(view, url)) {
                 return true
             }
+            if (!isAllowedBackstageUrl(url)) return true
             return super.shouldOverrideUrlLoading(view, url)
         }
 
@@ -572,4 +584,20 @@ internal fun buildBackstageResultCacheKey(id: String = UUID.randomUUID().toStrin
 
 internal fun compileOptionalRegex(pattern: String?): Regex? {
     return pattern?.takeIf { it.isNotBlank() }?.toRegex()
+}
+
+private val HEAD_OPEN_TAG_REGEX = Regex("<head(?=[\\s>/])", RegexOption.IGNORE_CASE)
+private const val RULE_HTML_CSP_META =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\">"
+
+internal fun injectRuleHtmlCsp(html: String): String {
+    val headMatch = HEAD_OPEN_TAG_REGEX.find(html)
+    if (headMatch != null) {
+        val headEnd = html.indexOf('>', headMatch.range.first)
+        if (headEnd >= 0) {
+            return html.substring(0, headEnd + 1) + RULE_HTML_CSP_META +
+                html.substring(headEnd + 1)
+        }
+    }
+    return RULE_HTML_CSP_META + html
 }

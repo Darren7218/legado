@@ -144,7 +144,7 @@ class ReviewWebApiContractTest {
         assertFalse(controller.contains("wsrv.nl"))
         assertFalse(controller.contains("fetch('runLegacyReview'"))
         assertTrue(server.contains("http-equiv=\\\"Content-Security-Policy\\\""))
-        assertTrue(controller.contains("if (nonce != session.nonce) return null"))
+        assertTrue(controller.contains("MessageDigest.isEqual(expectedBytes, actualBytes)"))
         assertTrue(controller.contains("showError(event.data?.error)"))
         assertTrue(controller.contains("event.data?.result == null"))
         assertTrue(controller.contains("finishLoading();\n                      resolve"))

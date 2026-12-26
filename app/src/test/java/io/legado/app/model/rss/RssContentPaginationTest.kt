@@ -189,7 +189,7 @@ class RssContentPaginationTest {
         val help = projectFile("src/main/assets/web/help/md/rssRuleHelp.md")
 
         assertTrue(rss.contains("contentData.second.size == 1"))
-        assertTrue(rss.contains("visitedUrls.add(nextUrl)"))
+        assertTrue(rss.contains("visitedUrls.add(normalizedNext)"))
         assertTrue(rss.contains("contentData.second.size > 1"))
         assertTrue(rss.contains("AppConfig.threadCount"))
         assertTrue(rss.contains("mapAsync(concurrency)"))

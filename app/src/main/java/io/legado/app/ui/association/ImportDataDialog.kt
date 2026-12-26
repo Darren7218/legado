@@ -23,34 +23,43 @@ class ImportDataDialog() : DialogFragment() {
     private val viewModel by activityViewModels<FileAssociationViewModel>()
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val backup = requireArguments().getString("type") == "backup"
-        val uri = requireArguments().getString("source")!!.toUri()
+        val args = arguments
+        val type = args?.getString("type")
+        val source = args?.getString("source")
+        if (type.isNullOrBlank() || source.isNullOrBlank()) {
+            dismissAllowingStateLoss()
+            return AlertDialog.Builder(requireContext())
+                .setNegativeButton(R.string.cancel, null)
+                .create()
+        }
+        val backup = type == "backup"
+        val uri = source.toUri()
         val name = FileDoc.fromUri(uri, false).name
-        return AlertDialog.Builder(requireContext())
+        val alert = AlertDialog.Builder(requireContext())
             .setTitle(if (backup) R.string.restore_confirmation else R.string.import_bookshelf)
             .setMessage(if (backup) "$name\n${getString(R.string.restore_message)}" else name)
             .setPositiveButton(R.string.ok, null)
             .setNegativeButton(R.string.cancel, null)
             .create()
+        viewModel.importingData.observe(this) { importing ->
+            isCancelable = !importing
+            alert.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = !importing
+            alert.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = !importing
+            if (importing) alert.setMessage(getString(R.string.importing))
+        }
+        viewModel.importedData.observe(this) { imported ->
+            if (imported) dismissAllowingStateLoss()
+        }
+        return alert
     }
 
     override fun onStart() {
         super.onStart()
+        val type = arguments?.getString("type") ?: return dismissAllowingStateLoss()
+        val source = arguments?.getString("source") ?: return dismissAllowingStateLoss()
         val alert = requireDialog() as AlertDialog
-        alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            viewModel.importData(
-                requireArguments().getString("type")!!,
-                requireArguments().getString("source")!!,
-            )
-        }
-        viewModel.importingData.observe(viewLifecycleOwner) { importing ->
-            isCancelable = !importing
-            alert.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = !importing
-            alert.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = !importing
-            if (importing) alert.setMessage(getString(R.string.importing))
-        }
-        viewModel.importedData.observe(viewLifecycleOwner) { imported ->
-            if (imported) dismissAllowingStateLoss()
+        alert.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            viewModel.importData(type, source)
         }
     }
 

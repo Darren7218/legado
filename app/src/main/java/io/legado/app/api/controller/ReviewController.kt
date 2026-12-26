@@ -23,9 +23,13 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
+
+internal val HEAD_TAG_REGEX = Regex("<head(?=[\\s>/])", RegexOption.IGNORE_CASE)
 
 private val legacyReviewClickPattern = Regex(
     """^(?:getDP\(\s*\d+\s*,\s*\d+\s*\)|getZP\(\s*\d+\s*\))$"""
@@ -461,7 +465,9 @@ object ReviewController {
         val id = parameters["id"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
         val nonce = parameters["nonce"]?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return null
         val session = getLegacyReviewSession(id) ?: return null
-        if (nonce != session.nonce) return null
+        val expectedBytes = session.nonce.toByteArray(Charsets.UTF_8)
+        val actualBytes = nonce.toByteArray(Charsets.UTF_8)
+        if (!MessageDigest.isEqual(expectedBytes, actualBytes)) return null
         return LegacyReviewWebPage(
             html = injectLegacyReviewBridge(session.nonce, session.bookUrl, session.page),
             frameOrigin = session.frameOrigin,
@@ -634,9 +640,9 @@ object ReviewController {
             "<base href=\"${escapeHtmlAttribute(it)}\">"
         }.orEmpty()
         val injection = base + bridge
-        val headIndex = page.html!!.indexOf("<head", ignoreCase = true)
-        if (headIndex >= 0) {
-            val headEnd = page.html.indexOf('>', headIndex)
+        val headMatch = HEAD_TAG_REGEX.find(page.html!!)
+        if (headMatch != null) {
+            val headEnd = page.html.indexOf('>', headMatch.range.first)
             if (headEnd >= 0) {
                 return page.html.substring(0, headEnd + 1) + injection +
                         page.html.substring(headEnd + 1)
@@ -647,7 +653,7 @@ object ReviewController {
 
     private fun respond(block: suspend () -> Any): ReturnData {
         return try {
-            ReturnData().setData(runBlocking { block() })
+            ReturnData().setData(runBlocking { withTimeout(REVIEW_REQUEST_TIMEOUT_MS) { block() } })
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -704,4 +710,5 @@ object ReviewController {
 
     private const val LEGACY_REVIEW_SESSION_TTL = 2 * 60 * 60 * 1000L
     private const val MAX_LEGACY_REVIEW_SCRIPT = 64 * 1024
+    private const val REVIEW_REQUEST_TIMEOUT_MS = 30_000L
 }

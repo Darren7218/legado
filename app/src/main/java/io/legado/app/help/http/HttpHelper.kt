@@ -171,7 +171,7 @@ fun getProxyClient(proxy: String? = null): OkHttpClient {
         builder.proxy(
             Proxy(
                 proxyConfig.protocol.proxyType,
-                InetSocketAddress(proxyConfig.host, proxyConfig.port),
+                InetSocketAddress.createUnresolved(proxyConfig.host, proxyConfig.port),
             )
         )
     }

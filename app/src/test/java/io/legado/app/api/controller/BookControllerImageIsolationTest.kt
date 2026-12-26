@@ -24,7 +24,7 @@ class BookControllerImageIsolationTest {
     @Test
     fun `image requests use one local book context snapshot`() {
         val getImg = getImgSource()
-        val runBlocking = getImg.substring(getImg.indexOf("val bitmap = runBlocking"))
+        val runBlocking = getImg.substring(getImg.indexOf("runBlocking {"))
 
         assertTrue(source.contains("private data class ImageContext("))
         assertTrue(source.contains("@Volatile\n    private var cachedImageContext"))

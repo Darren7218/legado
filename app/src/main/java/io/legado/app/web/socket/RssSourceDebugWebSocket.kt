@@ -137,7 +137,7 @@ class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     }
                     try {
                         startHeartbeat()
-                        Debug.startDebug(this, source)
+                        Debug.startDebug(this, source, owner = this@RssSourceDebugWebSocket)
                     } catch (e: Throwable) {
                         cancelOwnedDebug()
                         throw e
@@ -165,6 +165,9 @@ class RssSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     }
 
     override fun onException(exception: IOException) {
+        synchronized(lifecycleLock) {
+            closed = true
+        }
         cancel()
         cancelOwnedDebug()
     }

@@ -71,15 +71,16 @@ object JsSourceUpsert {
                     if (it.jsLib != source.jsLib) {
                         SharedJsScope.remove(it.jsLib)
                     }
-                    if (it.bookSourceUrl != source.bookSourceUrl) {
-                        SourceHelp.deleteBookSource(it.bookSourceUrl)
-                        concurrentRecordMap.remove(it.bookSourceUrl)
-                    } else {
-                        appDb.bookSourceDao.delete(it)
-                        SourceConfig.removeSource(it.bookSourceUrl)
-                    }
                 }
-                appDb.bookSourceDao.insert(source)
+                appDb.runInTransaction {
+                    old?.let {
+                        if (it.bookSourceUrl != source.bookSourceUrl) {
+                            SourceHelp.deleteBookSource(it.bookSourceUrl)
+                            concurrentRecordMap.remove(it.bookSourceUrl)
+                        }
+                    }
+                    appDb.bookSourceDao.insert(source)
+                }
                 concurrentRecordMap.remove(source.bookSourceUrl)
                 source
             }

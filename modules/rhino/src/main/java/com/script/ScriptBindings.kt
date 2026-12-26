@@ -127,7 +127,17 @@ class ScriptBindings : TopLevel(newIsolateGlobal()) {
                 if (generation != handle.generation) {
                     SharedGlobalObject(parent)
                 } else {
-                    sharedGlobals.getOrPut(handle.key) { SharedGlobalObject(parent) }
+                    val existing = sharedGlobals[handle.key]
+                    if (existing != null) {
+                        if (existing.prototype !== parent) {
+                            existing.prototype = parent
+                        }
+                        existing
+                    } else {
+                        SharedGlobalObject(parent).also {
+                            sharedGlobals[handle.key] = it
+                        }
+                    }
                 }
             }
         }

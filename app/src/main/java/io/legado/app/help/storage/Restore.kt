@@ -536,11 +536,15 @@ object Restore {
                                 val fontDir = File(appCtx.externalFiles, "font")
                                 val fontBackup = File(path, BookCover.fontBackupFileName)
                                 val fontPath = if (value is String && value.isNotBlank() && fontBackup.isFile) {
-                                    fontBackup.inputStream().use { input ->
-                                        installFontFile(input, BookCover.fontBackupFileName, fontDir) {
-                                            runCatching { Typeface.createFromFile(it) }.isSuccess
-                                        }.absolutePath
-                                    }
+                                    kotlin.runCatching {
+                                        fontBackup.inputStream().use { input ->
+                                            installFontFile(input, BookCover.fontBackupFileName, fontDir) {
+                                                runCatching { Typeface.createFromFile(it) }.isSuccess
+                                            }.absolutePath
+                                        }
+                                    }.onFailure {
+                                        AppLog.put("恢复封面字体失败\n${it.localizedMessage}", it)
+                                    }.getOrDefault("")
                                 } else {
                                     (value as? String).orEmpty().takeIf { candidate ->
                                         isSafeCoverFontPath(candidate, fontDir) &&

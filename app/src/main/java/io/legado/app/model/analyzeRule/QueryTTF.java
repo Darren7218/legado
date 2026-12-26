@@ -603,13 +603,24 @@ public class QueryTTF {
     private final CmapLayout Cmap = new CmapLayout();
     private final int[][] pps = new int[][]{{3, 10}, {0, 4}, {3, 1}, {1, 0}, {0, 3}, {0, 1}};
 
+    private static final int MAX_GLYPH_POINTS = 4096;
+    private static final int MAX_TOTAL_GLYPH_POINTS = 500_000;
+    private static final int MAX_COMPOSITE_COMPONENTS = 256;
+
     private void readNameTable(byte[] buffer) {
         var dataTable = directorys.get("name");
         if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: name");
+        if (dataTable.offset < 0 || dataTable.length < 6
+                || (long) dataTable.offset + dataTable.length > buffer.length) {
+            throw new IllegalArgumentException("Invalid TTF name table bounds");
+        }
         var reader = new BufferReader(buffer, dataTable.offset);
         name.format = reader.ReadUInt16();
         name.count = reader.ReadUInt16();
         name.stringOffset = reader.ReadUInt16();
+        if (6L + (long) name.count * 12L > dataTable.length) {
+            throw new IllegalArgumentException("TTF name record count exceeds table length: " + name.count);
+        }
         for (int i = 0; i < name.count; ++i) {
             NameRecord record = new NameRecord();
             record.platformID = reader.ReadUInt16();
@@ -669,9 +680,16 @@ public class QueryTTF {
     private void readCmapTable(byte[] buffer) {
         var dataTable = directorys.get("cmap");
         if (dataTable == null) throw new IllegalArgumentException("Missing TTF table: cmap");
+        if (dataTable.offset < 0 || dataTable.length < 4
+                || (long) dataTable.offset + dataTable.length > buffer.length) {
+            throw new IllegalArgumentException("Invalid TTF cmap table bounds");
+        }
         var reader = new BufferReader(buffer, dataTable.offset);
         Cmap.version = reader.ReadUInt16();
         Cmap.numTables = reader.ReadUInt16();
+        if (4L + (long) Cmap.numTables * 8L > dataTable.length) {
+            throw new IllegalArgumentException("TTF cmap subtable count exceeds table length: " + Cmap.numTables);
+        }
         for (int i = 0; i < Cmap.numTables; ++i) {
             CmapRecord record = new CmapRecord();
             record.platformID = reader.ReadUInt16();
@@ -682,6 +700,10 @@ public class QueryTTF {
 
         for (var formatTable : Cmap.records) {
             int fmtOffset = formatTable.offset;
+            if (fmtOffset < 0 || (long) fmtOffset + 6L > dataTable.length
+                    || (long) dataTable.offset + fmtOffset + 6L > buffer.length) {
+                continue;
+            }
             if (Cmap.tables.containsKey(fmtOffset)) continue;
             reader.position(dataTable.offset + fmtOffset);
 
@@ -809,6 +831,8 @@ public class QueryTTF {
         glyfArray = new GlyfLayout[glyfCount];  // 创建字形容器
 
         var reader = new BufferReader(buffer, 0);
+        HashMap<Long, GlyfLayout> parsedByOffset = new HashMap<>();
+        int totalPoints = 0;
         for (int index = 0; index < glyfCount; index++) {
             if (loca[index] == loca[index + 1]) continue;   // 当前loca与下一个loca相同，表示这个字形不存在
             long glyphRelOffset = loca[index];
@@ -818,6 +842,11 @@ public class QueryTTF {
             }
             if (dataTable.length > 0 && glyphRelOffset + 10 > dataTable.length) {
                 throw new IllegalArgumentException("TTF glyf offset exceeds table length: " + glyphRelOffset);
+            }
+            GlyfLayout cachedGlyph = parsedByOffset.get(glyphAbsOffset);
+            if (cachedGlyph != null) {
+                glyfArray[index] = cachedGlyph;
+                continue;
             }
             int offset = (int) glyphAbsOffset;
             // 读GlyphHeaders
@@ -837,9 +866,14 @@ public class QueryTTF {
                 // 简单轮廓
                 glyph.glyphSimple = new GlyphTableBySimple();
                 glyph.glyphSimple.endPtsOfContours = reader.ReadUInt16Array(glyph.numberOfContours);
+                if (glyph.glyphSimple.endPtsOfContours.length == 0) continue;
                 glyph.glyphSimple.instructionLength = reader.ReadUInt16();
                 glyph.glyphSimple.instructions = reader.ReadUInt8Array(glyph.glyphSimple.instructionLength);
                 int flagLength = glyph.glyphSimple.endPtsOfContours[glyph.glyphSimple.endPtsOfContours.length - 1] + 1;
+                if (flagLength < 0 || flagLength > MAX_GLYPH_POINTS || totalPoints + flagLength > MAX_TOTAL_GLYPH_POINTS) {
+                    throw new IllegalArgumentException("TTF glyph point count exceeds safety limit: " + flagLength);
+                }
+                totalPoints += flagLength;
                 // 获取轮廓点描述标志
                 glyph.glyphSimple.flags = new int[flagLength];
                 for (int n = 0; n < flagLength; ++n) {
@@ -890,7 +924,11 @@ public class QueryTTF {
             } else {
                 // 复合轮廓
                 glyph.glyphComponent = new LinkedList<>();
+                int componentCount = 0;
                 while (true) {
+                    if (++componentCount > MAX_COMPOSITE_COMPONENTS) {
+                        throw new IllegalArgumentException("TTF composite glyph exceeds component limit");
+                    }
                     var glyphTableComponent = new GlyphTableComponent();
                     glyphTableComponent.flags = reader.ReadUInt16();
                     glyphTableComponent.glyphIndex = reader.ReadUInt16();
@@ -934,6 +972,7 @@ public class QueryTTF {
                     if ((glyphTableComponent.flags & 0x20) == 0) break;
                 }
             }
+            parsedByOffset.put(glyphAbsOffset, glyph);
             glyfArray[index] = glyph;
         }
     }

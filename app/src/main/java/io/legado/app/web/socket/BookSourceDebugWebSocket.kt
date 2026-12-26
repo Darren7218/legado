@@ -138,7 +138,7 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                     }
                     try {
                         startHeartbeat()
-                        Debug.startDebug(this, source, key)
+                        Debug.startDebug(this, source, key, owner = this@BookSourceDebugWebSocket)
                     } catch (e: Throwable) {
                         cancelOwnedDebug()
                         throw e
@@ -167,6 +167,9 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
     }
 
     override fun onException(exception: IOException) {
+        synchronized(lifecycleLock) {
+            closed = true
+        }
         cancel()
         cancelOwnedDebug()
     }

@@ -10,6 +10,7 @@ class PooledWebView(
 ) {
     var isInUse: Boolean = false // 是否正在被使用
     var recycleGeneration: Long = 0
+    var recycleStartTime: Long = 0
     var lastUseTime: Long = 0 // 最后一次被使用的时间戳
 
     fun upContext(context: Context): PooledWebView {

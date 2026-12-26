@@ -60,7 +60,7 @@ object RssParserByRule {
                 } else {
                     nextUrl = analyzeRule.getString(rssSource.ruleNextPage)
                     if (nextUrl.isNotEmpty()) {
-                        nextUrl = NetworkUtils.getAbsoluteURL(sortUrl, nextUrl)
+                        nextUrl = NetworkUtils.getAbsoluteURL(redirectUrl.ifBlank { sortUrl }, nextUrl)
                     }
                 }
                 Debug.log(sourceUrl, "└$nextUrl")
@@ -71,9 +71,10 @@ object RssParserByRule {
             val ruleImage = analyzeRule.splitSourceRule(rssSource.ruleImage)
             val ruleLink = analyzeRule.splitSourceRule(rssSource.ruleLink)
             val variable = ruleData.getVariable()
+            val imageBaseUrl = redirectUrl.ifBlank { sourceUrl }
             for ((index, item) in collections.withIndex()) {
                 getItem(
-                    sourceUrl, item, analyzeRule, variable,rssSource.type, index == 0,
+                    sourceUrl, imageBaseUrl, item, analyzeRule, variable,rssSource.type, index == 0,
                     ruleTitle, rulePubDate, ruleDescription, ruleImage, ruleLink
                 )?.let {
                     it.sort = sortName
@@ -90,6 +91,7 @@ object RssParserByRule {
 
     private fun getItem(
         sourceUrl: String,
+        imageBaseUrl: String,
         item: Any,
         analyzeRule: AnalyzeRule,
         variable: String?,
@@ -122,7 +124,7 @@ object RssParserByRule {
         try {
             analyzeRule.getString(ruleImage).let {
                 if (it.isNotEmpty()) {
-                    rssArticle.image = NetworkUtils.getAbsoluteURL(sourceUrl, it)
+                    rssArticle.image = NetworkUtils.getAbsoluteURL(imageBaseUrl, it)
                 }
             }
             Debug.log(sourceUrl, "└${rssArticle.image ?: ""}", log)

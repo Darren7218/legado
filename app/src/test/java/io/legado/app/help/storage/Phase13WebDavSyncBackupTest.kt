@@ -97,7 +97,7 @@ class Phase13WebDavSyncBackupTest {
         val backup = projectFile("app/src/main/java/io/legado/app/help/storage/Backup.kt")
         val prefSnapshot = projectFile("app/src/main/java/io/legado/app/help/storage/PreferenceSnapshot.kt")
 
-        assertTrue(webDav.contains("private val url: URL = URL(httpUrl ?: rawUrl)"))
+        assertTrue(webDav.contains("private val url: URL? = httpUrl?.let { kotlin.runCatching { URL(it) }.getOrNull() }"))
         assertTrue(webDav.contains("shouldForwardWebDavAuth("))
         assertTrue(webDav.contains("\"application/xml; charset=utf-8\""))
         assertTrue(webDav.contains("NetworkUtils.getAbsoluteURL(baseUrl, href)"))

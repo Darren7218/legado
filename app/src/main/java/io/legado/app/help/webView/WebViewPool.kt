@@ -36,6 +36,7 @@ object WebViewPool {
     private val CACHED_WEB_VIEW_MAX_NUM = max(AppConfig.threadCount / 10, 5) // 池子总容量（闲置+使用）
     private const val IDLE_TIME_OUT: Long = 5 * 60 * 1000 // 闲置5分钟后销毁
     private const val IDLE_TIME_OUT_LAST: Long = 30 * 60 * 1000 // 最后一个闲置30分钟后销毁
+    private const val RECYCLE_TIME_OUT: Long = 10 * 1000 // 回收超时10秒后销毁
     private val cleanupScope by lazy {
         CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     }
@@ -82,6 +83,7 @@ object WebViewPool {
                 pooledWebView.realWebView.destroy()
                 return
             }
+            pooledWebView.recycleStartTime = System.currentTimeMillis()
             recyclingPool.add(pooledWebView)
             webViewClient = object : WebViewClient() {
                 override fun onRenderProcessGone(
@@ -207,7 +209,6 @@ object WebViewPool {
                 delay(30_000) // 每30秒执行一次清理
                 val now = System.currentTimeMillis()
                 val toRemove = mutableListOf<PooledWebView>()
-                var shouldCancel = false
                 synchronized(this@WebViewPool) {
                     for ((index, pooled) in idlePool.withIndex()) {
                         val timeout = if (index == 0) {
@@ -219,6 +220,14 @@ object WebViewPool {
                             toRemove.add(pooled)
                         }
                     }
+                    val stuckRecycling = recyclingPool.filter {
+                        it.recycleStartTime > 0 && now - it.recycleStartTime > RECYCLE_TIME_OUT
+                    }
+                    stuckRecycling.forEach { pooled ->
+                        recyclingPool.remove(pooled)
+                        pooled.isInUse = false
+                        toRemove.add(pooled)
+                    }
                     toRemove.forEach { pooled ->
                         idlePool.remove(pooled)
                         try {
@@ -229,11 +238,9 @@ object WebViewPool {
                     }
                     if (shouldStopPoolCleanupTimer(idlePool.size, inUsePool.size, recyclingPool.size)) {
                         needInitialize = true
-                        shouldCancel = true
+                        cleanupJob = null
+                        this@launch.cancel()
                     }
-                }
-                if (shouldCancel) {
-                    this@launch.cancel()
                 }
             }
         }

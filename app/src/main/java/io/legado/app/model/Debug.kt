@@ -139,7 +139,8 @@ object Debug {
     }
 
     @Synchronized
-    private fun beginDebugSession(sourceUrl: String): Long {
+    private fun beginDebugSession(sourceUrl: String, owner: Callback? = null): Long? {
+        if (owner != null && callback !== owner) return null
         tasks.clear()
         debugSessionId++
         debugSource = sourceUrl
@@ -150,7 +151,7 @@ object Debug {
     @Synchronized
     fun startSimpleDebug(owner: Callback, sourceUrl: String): Boolean {
         if (!tryAcquireCallback(owner)) return false
-        beginDebugSession(sourceUrl)
+        beginDebugSession(sourceUrl, owner)
         return true
     }
 
@@ -322,8 +323,8 @@ object Debug {
         debugMessageMap[sourceUrl] = "$printTime $state"
     }
 
-    suspend fun startDebug(scope: CoroutineScope, rssSource: RssSource) {
-        val sessionId = beginDebugSession(rssSource.sourceUrl)
+    suspend fun startDebug(scope: CoroutineScope, rssSource: RssSource, owner: Callback? = null) {
+        val sessionId = beginDebugSession(rssSource.sourceUrl, owner) ?: return
         withActiveDebugSession(sessionId) {
             log(debugSource, "︾开始解析")
         }
@@ -359,8 +360,8 @@ object Debug {
         trackDebugTask(sessionId, articles)
     }
 
-    fun startDebug(scope: CoroutineScope, rssSource: RssSource, key: String) {
-        val sessionId = beginDebugSession(rssSource.sourceUrl)
+    fun startDebug(scope: CoroutineScope, rssSource: RssSource, key: String, owner: Callback? = null) {
+        val sessionId = beginDebugSession(rssSource.sourceUrl, owner) ?: return
         withActiveDebugSession(sessionId) {
             when {
                 key.contains("::") -> {
@@ -465,8 +466,8 @@ object Debug {
         trackDebugTask(sessionId, content)
     }
 
-    fun startDebug(scope: CoroutineScope, bookSource: BookSource, key: String) {
-        val sessionId = beginDebugSession(bookSource.bookSourceUrl)
+    fun startDebug(scope: CoroutineScope, bookSource: BookSource, key: String, owner: Callback? = null) {
+        val sessionId = beginDebugSession(bookSource.bookSourceUrl, owner) ?: return
         withActiveDebugSession(sessionId) {
             when {
                 key.isAbsUrl() -> {

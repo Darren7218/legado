@@ -27,10 +27,10 @@ internal object McpSourceStore {
                 if (it.jsLib != source.jsLib) {
                     SharedJsScope.remove(it.jsLib)
                 }
-                appDb.bookSourceDao.delete(it)
-                SourceConfig.removeSource(it.bookSourceUrl)
             }
-            appDb.bookSourceDao.insert(source)
+            appDb.runInTransaction {
+                appDb.bookSourceDao.insert(source)
+            }
             concurrentRecordMap.remove(source.bookSourceUrl)
             source
         }

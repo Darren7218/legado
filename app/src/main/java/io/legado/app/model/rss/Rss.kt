@@ -85,8 +85,8 @@ object Rss {
         ruleContent,
         rssSource,
         AppConfig.threadCount,
-    ) { url, printLog ->
-        getContentResponse(url, rssArticle, rssSource, printLog)
+    ) { url, printLog, baseUrl ->
+        getContentResponse(url, rssArticle, rssSource, printLog, baseUrl)
     }
 
     internal suspend fun getContentAwait(
@@ -95,9 +95,24 @@ object Rss {
         rssSource: RssSource,
         concurrency: Int = 1,
         getResponse: suspend (url: String, printLog: Boolean) -> StrResponse,
+    ): String = getContentAwait(
+        rssArticle,
+        ruleContent,
+        rssSource,
+        concurrency,
+    ) { url, printLog, _ ->
+        getResponse(url, printLog)
+    }
+
+    internal suspend fun getContentAwait(
+        rssArticle: RssArticle,
+        ruleContent: String,
+        rssSource: RssSource,
+        concurrency: Int = 1,
+        getResponse: suspend (url: String, printLog: Boolean, baseUrl: String) -> StrResponse,
     ): String {
         val contentList = arrayListOf<String>()
-        val firstResponse = getResponse(rssArticle.link, true)
+        val firstResponse = getResponse(rssArticle.link, true, rssArticle.origin)
         var contentData = analyzeContentPage(
             rssArticle,
             rssSource,
@@ -113,15 +128,15 @@ object Rss {
             var currentRedirectUrl = firstResponse.url
             var nextUrl = contentData.second.first()
             while (nextUrl.isNotEmpty() && visitedUrls.size < 100) {
-                nextUrl = NetworkUtils.getAbsoluteURL(currentRedirectUrl, nextUrl).ifBlank { nextUrl }
-                if (!visitedUrls.add(nextUrl)) break
+                val normalizedNext = NetworkUtils.getAbsoluteURL(currentRedirectUrl, nextUrl).ifBlank { nextUrl }
+                if (!visitedUrls.add(normalizedNext)) break
                 currentCoroutineContext().ensureActive()
-                val response = getResponse(nextUrl, false)
+                val response = getResponse(nextUrl, false, currentRedirectUrl)
                 contentData = analyzeContentPage(
                     rssArticle,
                     rssSource,
                     ruleContent,
-                    nextUrl,
+                    normalizedNext,
                     response,
                     printLog = false,
                 )
@@ -137,7 +152,7 @@ object Rss {
             flow {
                 uniqueUrls.forEach { emit(it) }
             }.mapAsync(concurrency) { nextUrl ->
-                val response = getResponse(nextUrl, false)
+                val response = getResponse(nextUrl, false, firstResponse.url)
                 analyzeContentPage(
                     rssArticle,
                     rssSource,
@@ -160,10 +175,11 @@ object Rss {
         rssArticle: RssArticle,
         rssSource: RssSource,
         printLog: Boolean = true,
+        baseUrl: String = rssArticle.origin,
     ): StrResponse {
         val analyzeUrl = AnalyzeUrl(
             url,
-            baseUrl = rssArticle.origin,
+            baseUrl = baseUrl,
             source = rssSource,
             ruleData = rssArticle,
             coroutineContext = currentCoroutineContext(),

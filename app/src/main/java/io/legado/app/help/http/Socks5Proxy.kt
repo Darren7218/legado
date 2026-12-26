@@ -64,7 +64,7 @@ private class Socks5Socket(
     private val credentials: ProxyCredentials,
 ) : Socket() {
 
-    private val proxyAddress = InetSocketAddress(proxyHost, proxyPort)
+    private val proxyAddress = InetSocketAddress.createUnresolved(proxyHost, proxyPort)
     private val delegate = Socket()
 
     @Volatile
@@ -92,7 +92,7 @@ private class Socks5Socket(
                 credentials,
             )
             connected = true
-        } catch (e: IOException) {
+        } catch (e: Throwable) {
             runCatching { delegate.close() }
             throw e
         } finally {

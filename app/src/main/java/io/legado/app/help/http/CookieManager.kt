@@ -38,13 +38,30 @@ object CookieManager {
 
     private fun saveCookiesFromHeaders(url: HttpUrl, headers: Headers) {
         val domain = NetworkUtils.getSubDomain(url.toString())
+        val now = System.currentTimeMillis()
         val cookies = Cookie.parseAll(url, headers)
+        val (expired, active) = cookies.partition { it.expiresAt <= now }
+        if (expired.isNotEmpty()) {
+            val expiredKeys = expired.mapTo(linkedSetOf()) { it.name }
+            removePersistentCookieKeys(domain, expiredKeys)
+            removeSessionCookieKeys(domain, expiredKeys)
+        }
 
-        val sessionCookie = cookies.filter { !it.persistent }.getString()
+        val sessionCookie = active.filter { !it.persistent }.getString()
         updateSessionCookie(domain, sessionCookie)
 
-        val cookieString = cookies.filter { it.persistent }.getString()
+        val cookieString = active.filter { it.persistent }.getString()
         CookieStore.replaceCookie(domain, cookieString)
+    }
+
+    internal fun removePersistentCookieKeys(domain: String, keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        CookieStore.withDomainLock(domain) {
+            val existing = loadCookieNoSessionLocked(domain)
+            if (existing.isEmpty()) return
+            val remaining = pruneCookieKeys(existing, keys.toSet())
+            CookieStore.setCookie(domain, remaining.orEmpty())
+        }
     }
 
     /**
@@ -165,11 +182,18 @@ object CookieManager {
 
     fun getCookieNoSession(url: String): String {
         val domain = NetworkUtils.getSubDomain(url)
+        return CookieStore.withDomainLock(domain) {
+            loadCookieNoSessionLocked(domain)
+        }
+    }
+
+    private fun loadCookieNoSessionLocked(domain: String): String {
         val cacheCookie = CacheManager.getFromMemory("${domain}_cookie") as? String
         if (cacheCookie != null) {
             return cacheCookie
         }
         val loaded = appDb.cookieDao.get(domain)?.cookie ?: ""
+        CookieStore.cachedCookieDomains.add(domain)
         CacheManager.putMemory("${domain}_cookie", loaded)
         return loaded
     }

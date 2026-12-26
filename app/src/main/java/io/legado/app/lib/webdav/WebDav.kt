@@ -118,11 +118,11 @@ open class WebDav(
 
     private val rawUrl: String = CustomUrl(path).getUrl()
     private val httpUrl: String? = resolveWebDavHttpUrl(rawUrl)
-    private val url: URL = URL(httpUrl ?: rawUrl)
+    private val url: URL? = httpUrl?.let { kotlin.runCatching { URL(it) }.getOrNull() }
     private val webDavClient by lazy {
         val authInterceptor = Interceptor { chain ->
             var request = chain.request()
-            if (shouldForwardWebDavAuth(url, request.url.scheme, request.url.host, request.url.port)) {
+            if (url != null && shouldForwardWebDavAuth(url, request.url.scheme, request.url.host, request.url.port)) {
                 request = request
                     .newBuilder()
                     .header(authorization.name, authorization.data)
@@ -138,7 +138,7 @@ open class WebDav(
         }
     }
     private val host: String?
-        get() = url.host?.let {
+        get() = url?.host?.let {
             if (it.startsWith("[")) {
                 it.substring(1, it.lastIndex)
             } else {
@@ -215,7 +215,7 @@ open class WebDav(
         val ns = document.findNSPrefix("DAV:")
         val elements = document.findNS("response", ns)
         val urlStr = httpUrl ?: return list
-        val baseUrl = NetworkUtils.getBaseUrl(urlStr)
+        val baseUrl = if (urlStr.endsWith("/")) urlStr else "$urlStr/"
         for (element in elements) {
             //依然是优化支持 caddy 自建的 WebDav ，其目录后缀都为“/”, 所以删除“/”的判定，不然无法获取该目录项
             val href = element.findNS("href", ns).firstOrNull()?.text() ?: continue
@@ -224,7 +224,7 @@ open class WebDav(
             val webDavFile: WebDav
             try {
                 val urlName = hrefDecode.ifEmpty {
-                    url.file.replace("/", "")
+                    url?.file?.replace("/", "").orEmpty()
                 }
                 val displayName = element
                     .findNS("displayname", ns)
@@ -601,9 +601,11 @@ internal fun shouldForwardWebDavAuth(
 }
 
 internal fun resolveWebDavHttpUrl(rawUrl: String): String? {
-    val normalized = rawUrl
-        .replace("davs://", "https://")
-        .replace("dav://", "http://")
+    val normalized = when {
+        rawUrl.startsWith("davs://", ignoreCase = true) -> "https://" + rawUrl.substring(7)
+        rawUrl.startsWith("dav://", ignoreCase = true) -> "http://" + rawUrl.substring(6)
+        else -> rawUrl
+    }
     return kotlin.runCatching {
         normalized.toHttpUrl().toString()
     }.getOrNull()

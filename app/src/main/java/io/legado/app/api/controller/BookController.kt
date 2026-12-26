@@ -32,6 +32,7 @@ import io.legado.app.utils.cnCompare
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.stackTraceStr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.Dns
@@ -191,18 +192,24 @@ object BookController {
         if (!isHttpImage && !isArchiveLocalBook) {
             return returnData.setErrorMsg("不支持的图片地址")
         }
-        val bitmap = runBlocking {
-            withTimeout(WEB_REQUEST_TIMEOUT_MS) {
-                if (isHttpImage) {
-                    if (!BookHelp.isImageExist(imageContext.book, src)) {
-                        val bytes = fetchSafeWebImageBytes(src)
-                        BookHelp.writeImage(imageContext.book, src, bytes)
+        val bitmap = try {
+            runBlocking {
+                withTimeout(WEB_REQUEST_TIMEOUT_MS) {
+                    if (isHttpImage) {
+                        if (!BookHelp.isImageExist(imageContext.book, src)) {
+                            val bytes = fetchSafeWebImageBytes(src)
+                            BookHelp.writeImage(imageContext.book, src, bytes)
+                        }
+                    } else {
+                        ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
                     }
-                } else {
-                    ImageProvider.cacheImage(imageContext.book, src, imageContext.bookSource)
+                    ImageProvider.getImage(imageContext.book, src, width)
                 }
-                ImageProvider.getImage(imageContext.book, src, width)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return returnData.setErrorMsg(e.localizedMessage ?: "获取图片失败")
         }
         return returnData.setData(bitmap)
     }
@@ -325,6 +332,9 @@ object BookController {
         val returnData = ReturnData()
         GSON.fromJsonObject<Book>(postData).getOrNull()?.let { book ->
             book.delete()
+            if (cachedImageContext?.bookUrl == book.bookUrl) {
+                cachedImageContext = null
+            }
             return returnData.setData("")
         }
         return returnData.setErrorMsg("格式不对")
@@ -460,8 +470,28 @@ internal fun isSafeResolvedAddress(addr: InetAddress): Boolean {
     if (bytes.size == 4) {
         val b0 = bytes[0].toInt() and 0xFF
         val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        // Block 0.0.0.0/8 ("this" network)
+        if (b0 == 0) return false
         // Block CGNAT 100.64.0.0/10
         if (b0 == 100 && b1 in 64..127) return false
+        // Block IETF protocol assignments 192.0.0.0/24
+        if (b0 == 192 && b1 == 0 && b2 == 0) return false
+        // Block benchmarking 198.18.0.0/15
+        if (b0 == 198 && b1 in 18..19) return false
+        // Block reserved 240.0.0.0/4 (includes broadcast)
+        if (b0 >= 240) return false
+    } else if (bytes.size == 16) {
+        val b0 = bytes[0].toInt() and 0xFF
+        // Block IPv6 ULA fc00::/7 (Java's isSiteLocalAddress only covers deprecated fec0::/10)
+        if ((b0 and 0xFE) == 0xFC) return false
+        // Block NAT64 well-known prefix 64:ff9b::/96
+        if (b0 == 0x00 && (bytes[1].toInt() and 0xFF) == 0x64 &&
+            (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
+            (4..11).all { bytes[it].toInt() == 0 }
+        ) {
+            return false
+        }
     }
     return true
 }

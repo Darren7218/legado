@@ -6,6 +6,7 @@ import io.legado.app.api.ReturnData
 import io.legado.app.api.controller.BookController
 import io.legado.app.api.controller.BookSourceController
 import io.legado.app.api.controller.BookSourceCheckController
+import io.legado.app.api.controller.HEAD_TAG_REGEX
 import io.legado.app.api.controller.HttpLogController
 import io.legado.app.api.controller.ReplaceRuleController
 import io.legado.app.api.controller.ReviewController
@@ -374,8 +375,8 @@ class HttpServer(port: Int) : NanoHTTPD(port) {
         val protectedHtml = page?.html?.let {
             val meta = "<meta http-equiv=\"Content-Security-Policy\" " +
                 "content=\"$LEGACY_REVIEW_RESOURCE_POLICY\">"
-            val head = it.indexOf("<head", ignoreCase = true)
-            val headEnd = if (head >= 0) it.indexOf('>', head) else -1
+            val headMatch = HEAD_TAG_REGEX.find(it)
+            val headEnd = if (headMatch != null) it.indexOf('>', headMatch.range.first) else -1
             if (headEnd >= 0) it.substring(0, headEnd + 1) + meta + it.substring(headEnd + 1)
             else meta + it
         }
