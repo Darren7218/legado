@@ -87,9 +87,9 @@ class Wave42ServicesEngineConcurrencyTest {
     }
 
     @Test
-    fun `CacheDao uses exact substr prefix matching instead of LIKE wildcards`() {
+    fun `CacheDao uses exact range prefix matching instead of LIKE wildcards`() {
         val src = readRepo("app/src/main/java/io/legado/app/data/dao/CacheDao.kt")
-        assertTrue(src.contains("substr(`key`, 1, length(:key) + 3) = 'v_' || :key || '_'"))
+        assertTrue(src.contains("`key` >= 'v_' || :key || '_' and `key` < 'v_' || :key || char(96)"))
         assertFalse(src.contains("like 'v_' || :key || '_%'"))
     }
 }

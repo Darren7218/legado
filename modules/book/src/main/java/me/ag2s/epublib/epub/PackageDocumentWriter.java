@@ -29,30 +29,26 @@ public class PackageDocumentWriter extends PackageDocumentBase {
     private static final String TAG = PackageDocumentWriter.class.getName();
 
     public static void write(EpubWriter epubWriter, XmlSerializer serializer,
-                             EpubBook book) {
-        try {
-            serializer.startDocument(Constants.CHARACTER_ENCODING, false);
-            serializer.setPrefix(PREFIX_OPF, NAMESPACE_OPF);
-            serializer.setPrefix(PREFIX_DUBLIN_CORE, NAMESPACE_DUBLIN_CORE);
-            serializer.startTag(NAMESPACE_OPF, OPFTags.packageTag);
-            serializer
-                    .attribute(EpubWriter.EMPTY_NAMESPACE_PREFIX, OPFAttributes.version,
-                            book.getVersion());
-            serializer.attribute(EpubWriter.EMPTY_NAMESPACE_PREFIX,
-                    OPFAttributes.uniqueIdentifier, BOOK_ID_ID);
+                             EpubBook book) throws IOException {
+        serializer.startDocument(Constants.CHARACTER_ENCODING, false);
+        serializer.setPrefix(PREFIX_OPF, NAMESPACE_OPF);
+        serializer.setPrefix(PREFIX_DUBLIN_CORE, NAMESPACE_DUBLIN_CORE);
+        serializer.startTag(NAMESPACE_OPF, OPFTags.packageTag);
+        serializer
+                .attribute(EpubWriter.EMPTY_NAMESPACE_PREFIX, OPFAttributes.version,
+                        book.getVersion());
+        serializer.attribute(EpubWriter.EMPTY_NAMESPACE_PREFIX,
+                OPFAttributes.uniqueIdentifier, BOOK_ID_ID);
 
-            PackageDocumentMetadataWriter.writeMetaData(book, serializer);
+        PackageDocumentMetadataWriter.writeMetaData(book, serializer);
 
-            writeManifest(book, epubWriter, serializer);
-            writeSpine(book, epubWriter, serializer);
-            writeGuide(book, epubWriter, serializer);
+        writeManifest(book, epubWriter, serializer);
+        writeSpine(book, epubWriter, serializer);
+        writeGuide(book, epubWriter, serializer);
 
-            serializer.endTag(NAMESPACE_OPF, OPFTags.packageTag);
-            serializer.endDocument();
-            serializer.flush();
-        } catch (IOException e) {
-            Log.e(TAG, "Failed to write OPF package document", e);
-        }
+        serializer.endTag(NAMESPACE_OPF, OPFTags.packageTag);
+        serializer.endDocument();
+        serializer.flush();
     }
 
     /**

@@ -106,7 +106,6 @@ class CheckSourceService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        latestStartId = startId
         when (intent?.action) {
             IntentAction.start -> {
                 val sessionId = intent.getLongExtra(CheckSource.EXTRA_SESSION_ID, 0L)
@@ -165,6 +164,8 @@ class CheckSourceService : BaseService() {
             if (!Debug.isChecking) stopSelf(startId)
             return
         }
+        latestStartId = startId
+        checkJobFinished = false
         checkSessionId = sessionId
         synchronized(notificationLock) {
             notificationBuilder.clearActions()
@@ -261,9 +262,11 @@ class CheckSourceService : BaseService() {
         }
         checkJob = job
         job.invokeOnCompletion {
-            checkJobFinished = true
-            checkSessionId?.let(::finishCheckSession)
-            stopSelf(latestStartId)
+            finishCheckSession(sessionId)
+            if (checkJob === job) {
+                checkJobFinished = true
+                stopSelf(latestStartId)
+            }
         }
     }
 

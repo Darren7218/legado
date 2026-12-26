@@ -473,7 +473,7 @@ interface BookDao {
     @Query("update books set `group` = `group` | :groupId where bookUrl in (:bookUrls)")
     fun addGroup(bookUrls: List<String>, groupId: Long)
 
-    @Query("update books set `group` = `group` - :group where `group` & :group > 0")
+    @Query("update books set `group` = `group` & (~:group) where (`group` & :group) != 0")
     fun removeGroup(group: Long)
 
     @Query("delete from books where type & ${BookType.notShelf} > 0")

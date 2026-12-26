@@ -35,32 +35,50 @@ public class ResourceUtil {
      * @return 返回Resource
      */
     public static Resource createChapterResource(String title, String txt, String model, String href) {
-        //String[] title_list = title.split("\\s+", 2);
-        //String title_part1 = title_list[0];
-        //String title_part2 = "";
-        //if (title_list.length == 2) {
-        //    title_part2 = title_list[1];
-        //}
-        String ori_title = title;
-        title = title.replaceFirst("\\s+", "</span><br />");
-        if (title.contains("</span>")) {
-            title = "<span class=\"chapter-sequence-number\">" + title;
+        String safeOriTitle = StringUtil.escapeXml(title == null ? "" : title);
+        String formattedTitle = safeOriTitle.replaceFirst("\\s+", "</span><br />");
+        if (formattedTitle.contains("</span>")) {
+            formattedTitle = "<span class=\"chapter-sequence-number\">" + formattedTitle;
         }
-        String html = model.replace("{title}", title)
-                .replace("{ori_title}", ori_title)
-                //.replace("{title_part1}", title_part1)
-                //.replace("{title_part2}", title_part2)
-                .replace("{content}", StringUtil.formatHtml(txt));
-        return new Resource(html.getBytes(), href);
+        String formattedContent = StringUtil.formatHtml(txt == null ? "" : txt);
+        java.util.Map<String, String> values = new java.util.HashMap<>();
+        values.put("title", formattedTitle);
+        values.put("ori_title", safeOriTitle);
+        values.put("content", formattedContent);
+        String html = replacePlaceholdersSinglePass(model, values);
+        return new Resource(html.getBytes(java.nio.charset.StandardCharsets.UTF_8), href);
     }
 
     public static Resource createPublicResource(String name, String author, String intro, String kind, String wordCount, String model, String href) {
-        String html = model.replace("{name}", name)
-                .replace("{author}", author)
-                .replace("{kind}", kind == null ? "" : kind)
-                .replace("{wordCount}", wordCount == null ? "" : wordCount)
-                .replace("{intro}", StringUtil.formatHtml(intro == null ? "" : intro));
-        return new Resource(html.getBytes(), href);
+        java.util.Map<String, String> values = new java.util.HashMap<>();
+        values.put("name", StringUtil.escapeXml(name == null ? "" : name));
+        values.put("author", StringUtil.escapeXml(author == null ? "" : author));
+        values.put("kind", StringUtil.escapeXml(kind == null ? "" : kind));
+        values.put("wordCount", StringUtil.escapeXml(wordCount == null ? "" : wordCount));
+        values.put("intro", StringUtil.formatHtml(intro == null ? "" : intro));
+        String html = replacePlaceholdersSinglePass(model, values);
+        return new Resource(html.getBytes(java.nio.charset.StandardCharsets.UTF_8), href);
+    }
+
+    private static final java.util.regex.Pattern PLACEHOLDER_PATTERN =
+            java.util.regex.Pattern.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}");
+
+    private static String replacePlaceholdersSinglePass(String template, java.util.Map<String, String> values) {
+        if (template == null) {
+            return "";
+        }
+        java.util.regex.Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String replacement = values.get(matcher.group(1));
+            if (replacement != null) {
+                matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(replacement));
+            } else {
+                matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     /**
@@ -91,29 +109,29 @@ public class ResourceUtil {
         if (raw == null || raw.indexOf('%') < 0) {
             return raw;
         }
-        byte[] out = new byte[raw.length()];
-        int outLen = 0;
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(raw.length());
         for (int i = 0; i < raw.length(); i++) {
             char c = raw.charAt(i);
             if (c == '%' && i + 2 < raw.length()) {
                 int hi = Character.digit(raw.charAt(i + 1), 16);
                 int lo = Character.digit(raw.charAt(i + 2), 16);
                 if (hi >= 0 && lo >= 0) {
-                    out[outLen++] = (byte) ((hi << 4) | lo);
+                    out.write((hi << 4) | lo);
                     i += 2;
                     continue;
                 }
             }
-            byte[] encoded = String.valueOf(c).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (outLen + encoded.length > out.length) {
-                byte[] grown = new byte[Math.max(out.length * 2, outLen + encoded.length)];
-                System.arraycopy(out, 0, grown, 0, outLen);
-                out = grown;
+            String piece;
+            if (Character.isHighSurrogate(c) && i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+                piece = raw.substring(i, i + 2);
+                i++;
+            } else {
+                piece = String.valueOf(c);
             }
-            System.arraycopy(encoded, 0, out, outLen, encoded.length);
-            outLen += encoded.length;
+            byte[] encoded = piece.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            out.write(encoded, 0, encoded.length);
         }
-        return new String(out, 0, outLen, java.nio.charset.StandardCharsets.UTF_8);
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
 

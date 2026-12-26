@@ -491,6 +491,12 @@ public class PackageDocumentReader extends PackageDocumentBase {
                 book.setCoverImage(resource);
             }
         }
+        if (book.getCoverImage() == null) {
+            Resource epub3Cover = book.getResources().getByProperties("cover-image");
+            if (epub3Cover != null && MediaTypes.isBitmapImage(epub3Cover.getMediaType())) {
+                book.setCoverImage(epub3Cover);
+            }
+        }
     }
 
 

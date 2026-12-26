@@ -33,7 +33,7 @@ interface CacheDao {
     fun getRuntimeSourceCaches(now: Long): List<Cache>
 
     @Query(
-        """delete from caches where substr(`key`, 1, length(:key) + 3) = 'v_' || :key || '_'
+        """delete from caches where (`key` >= 'v_' || :key || '_' and `key` < 'v_' || :key || char(96))
         or `key` = 'userInfo_' || :key
         or `key` = 'loginHeader_' || :key
         or `key` = 'sourceVariable_' || :key

@@ -44,12 +44,12 @@ private fun BookSource.getExploreKindsKey(): String {
     return MD5Utils.md5Encode(bookSourceUrl + exploreUrl)
 }
 
-private fun BookSourcePart.getExploreKindsKey(): String {
-    return getBookSource()!!.getExploreKindsKey()
+private fun BookSourcePart.getExploreKindsKey(): String? {
+    return getBookSource()?.getExploreKindsKey()
 }
 
 suspend fun BookSourcePart.exploreKinds(): List<ExploreKind> {
-    return getBookSource()!!.exploreKinds()
+    return getBookSource()?.exploreKinds() ?: emptyList()
 }
 
 suspend fun BookSource.exploreKinds(): List<ExploreKind> {
@@ -124,7 +124,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
 
 suspend fun BookSourcePart.clearExploreKindsCache() {
     withContext(Dispatchers.IO) {
-        val exploreKindsKey = getExploreKindsKey()
+        val exploreKindsKey = getExploreKindsKey() ?: return@withContext
         aCache.remove(exploreKindsKey)
         exploreKindsMap.remove(exploreKindsKey)
     }

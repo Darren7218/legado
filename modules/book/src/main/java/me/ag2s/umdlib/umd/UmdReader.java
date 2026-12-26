@@ -100,9 +100,14 @@ public class UmdReader {
                 if (length < 0 || length > MAX_CHAPTER_OFFSETS_BYTES) {
                     throw new IOException("Invalid UMD chapter offset table length: " + length);
                 }
-                book.setNum(length / 4);
-                for (int i = 0; i < length / 4; ++i) {
+                int offsetCount = length / 4;
+                book.setNum(offsetCount);
+                for (int i = 0; i < offsetCount; ++i) {
                     book.getChapters().addContentLength(reader.readIntLe());
+                }
+                int offsetRemainder = length % 4;
+                if (offsetRemainder > 0) {
+                    reader.readBytes(offsetRemainder);
                 }
                 break;
             case 132:
@@ -122,20 +127,35 @@ public class UmdReader {
                     if (numChapters < 0 || numChapters > MAX_CHAPTER_COUNT) {
                         throw new IOException("Invalid UMD chapter count: " + numChapters);
                     }
+                    if (length < 0 || length > MAX_SECTION_BYTES) {
+                        throw new IOException("Invalid UMD chapter titles section length: " + length);
+                    }
+                    int consumed = 0;
                     for (int i = 0; i < numChapters; i++) {
+                        if (consumed + 1 > length) {
+                            throw new IOException("UMD chapter title section truncated");
+                        }
                         short len = reader.readUint8();
+                        consumed += 1;
+                        if (consumed + len > length) {
+                            throw new IOException("UMD chapter title exceeds section length");
+                        }
                         byte[] title = reader.readBytes(len);
+                        consumed += len;
                         book.getChapters().addTitle(title);
                     }
+                    if (consumed < length) {
+                        reader.readBytes(length - consumed);
+                    }
                 }
-
-
                 break;
             default:
-                    /*Console.WriteLine("未知内容");
-                    Console.WriteLine("Seg Type = " + (object) segType);
-                    Console.WriteLine("Seg Len = " + (object) length);
-                    Console.WriteLine("content = " + (object) reader.ReadBytes((int) length));*/
+                if (length < 0 || length > MAX_SECTION_BYTES) {
+                    throw new IOException("Invalid UMD unknown additional section length: " + length);
+                }
+                if (length > 0) {
+                    reader.readBytes(length);
+                }
                 break;
         }
     }

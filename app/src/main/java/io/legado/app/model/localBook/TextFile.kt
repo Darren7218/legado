@@ -301,6 +301,8 @@ class TextFile(private var book: Book) {
                             ).takeIf { it.isNotEmpty() } ?: run {
                                 seekPos += chapterContentLength + matcher.group().length
                                 blockByteOffset += chapterLength + titleLength
+                                lastChapterWordCount += chapterContentLength + matcher.group().length
+                                bookWordCount += chapterContentLength + matcher.group().length
                                 continue
                             }
                             //创建当前章节
@@ -321,6 +323,8 @@ class TextFile(private var book: Book) {
                             ).takeIf { it.isNotEmpty() } ?: run {
                                 seekPos += chapterContentLength + matcher.group().length
                                 blockByteOffset += chapterLength + titleLength
+                                lastChapterWordCount += chapterContentLength + matcher.group().length
+                                bookWordCount += chapterContentLength + matcher.group().length
                                 continue
                             }
                             if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
@@ -330,14 +334,14 @@ class TextFile(private var book: Book) {
                                 lastChapter.isVolume = false
                             }
                             //将当前段落添加上一章去
-                            lastChapter.end = lastChapter.end!! + chapterLength
+                            lastChapter.end = chapterEndOffset
                             lastChapterWordCount += chapterContentLength
                             lastChapter.wordCount =
                                 StringUtils.wordCountFormat(lastChapterWordCount)
                             //创建当前章节
                             val curChapter = BookChapter()
                             curChapter.title = title
-                            curChapter.start = lastChapter.end!! + titleLength
+                            curChapter.start = chapterEndOffset + titleLength
                             curChapter.end = curChapter.start
                             toc.add(curChapter)
                         }
@@ -357,6 +361,8 @@ class TextFile(private var book: Book) {
                                 ?: run {
                                     seekPos += chapterContentLength + matcher.group().length
                                     blockByteOffset += chapterLength + titleLength
+                                    lastChapterWordCount += chapterContentLength + matcher.group().length
+                                    bookWordCount += chapterContentLength + matcher.group().length
                                     continue
                                 }
                             if (lastChapterWordCount == 0 && chapterContent.isBlank()) {
@@ -365,14 +371,13 @@ class TextFile(private var book: Book) {
                             } else {
                                 lastChapter.isVolume = false
                             }
-                            lastChapter.end =
-                                lastChapter.start!! + chapterLength
+                            lastChapter.end = chapterEndOffset
                             lastChapter.wordCount =
-                                StringUtils.wordCountFormat(chapterContentLength)
+                                StringUtils.wordCountFormat(lastChapterWordCount + chapterContentLength)
                             //创建当前章节
                             val curChapter = BookChapter()
                             curChapter.title = title
-                            curChapter.start = lastChapter.end!! + titleLength
+                            curChapter.start = chapterEndOffset + titleLength
                             curChapter.end = curChapter.start
                             toc.add(curChapter)
                         } else { //如果章节不存在则创建章节
@@ -380,14 +385,16 @@ class TextFile(private var book: Book) {
                                 ?: run {
                                     seekPos += chapterContentLength + matcher.group().length
                                     blockByteOffset += chapterLength + titleLength
+                                    lastChapterWordCount += chapterContentLength + matcher.group().length
+                                    bookWordCount += chapterContentLength + matcher.group().length
                                     continue
                                 }
                             val curChapter = BookChapter()
                             curChapter.title = title
-                            curChapter.start = curOffset + titleLength
+                            curChapter.start = chapterEndOffset + titleLength
                             curChapter.end = curChapter.start
                             curChapter.wordCount =
-                                StringUtils.wordCountFormat(chapterContentLength)
+                                StringUtils.wordCountFormat(lastChapterWordCount + chapterContentLength)
                             toc.add(curChapter)
                         }
                         bookWordCount += chapterContentLength
@@ -491,29 +498,46 @@ class TextFile(private var book: Book) {
                     //是否长度超过一章
                     if (strLength > maxLengthWithNoToc) { //在buffer中一章的终止点
                         var end = length
-                        val safeEnd = findSafeChunkEnd(
-                            buffer,
-                            length,
-                            charset,
-                            blank,
-                        )
-                        if (safeEnd > chapterOffset + maxLengthWithNoToc) {
-                            end = safeEnd
-                        } else if (charset == Charsets.UTF_16LE || charset == Charsets.UTF_16BE || charset == Charsets.UTF_16) {
-                            end = length and 1.inv()
-                            if (end <= chapterOffset) end = length
+                        val targetEnd = (chapterOffset + maxLengthWithNoToc).coerceAtMost(length)
+                        val isUtf16 = charset == Charsets.UTF_16LE || charset == Charsets.UTF_16BE || charset == Charsets.UTF_16
+                        if (isUtf16) {
+                            var i = targetEnd and 1.inv()
+                            var found = false
+                            while (i + 1 < length) {
+                                val isLf = if (charset == Charsets.UTF_16BE) {
+                                    buffer[i] == 0.toByte() && buffer[i + 1] == blank
+                                } else {
+                                    buffer[i] == blank && buffer[i + 1] == 0.toByte()
+                                }
+                                if (isLf) {
+                                    end = i + 2
+                                    found = true
+                                    break
+                                }
+                                i += 2
+                            }
+                            if (!found) {
+                                end = (chapterOffset + findSafeChunkEnd(
+                                    buffer.copyOfRange(chapterOffset, targetEnd),
+                                    targetEnd - chapterOffset,
+                                    charset,
+                                    blank,
+                                )).coerceAtLeast(chapterOffset + 2).coerceAtMost(length)
+                            }
                         } else {
-                            //寻找换行符作为终止点
-                            for (i in chapterOffset + maxLengthWithNoToc until length) {
+                            //从 targetEnd 向后寻找换行符作为终止点，避免整块512KB合并成一章
+                            var found = false
+                            for (i in targetEnd until length) {
                                 if (buffer[i] == blank) {
                                     end = i + 1
+                                    found = true
                                     break
                                 }
                             }
-                            if (end == length) {
+                            if (!found) {
                                 end = (chapterOffset + findSafeChunkEnd(
-                                    buffer.copyOfRange(chapterOffset, length),
-                                    length - chapterOffset,
+                                    buffer.copyOfRange(chapterOffset, targetEnd),
+                                    targetEnd - chapterOffset,
                                     charset,
                                     blank,
                                 )).coerceAtLeast(chapterOffset + 1).coerceAtMost(length)
@@ -809,7 +833,7 @@ internal fun findSafeChunkEnd(
                 while (back > 0 && (buffer[back - 1].toInt() and 0xC0) == 0x80) {
                     back--
                 }
-                if (back > 0 && back < totalBytes) {
+                if (back > 0) {
                     val lead = buffer[back - 1].toInt() and 0xFF
                     val expectedLen = when {
                         lead and 0xE0 == 0xC0 -> 2
@@ -817,7 +841,7 @@ internal fun findSafeChunkEnd(
                         lead and 0xF8 == 0xF0 -> 4
                         else -> 1
                     }
-                    if (totalBytes - (back - 1) < expectedLen) {
+                    if (expectedLen > 1 && totalBytes - (back - 1) < expectedLen) {
                         return (back - 1).coerceAtLeast(1)
                     }
                 }

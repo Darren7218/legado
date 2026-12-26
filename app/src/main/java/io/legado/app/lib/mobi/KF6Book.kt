@@ -27,7 +27,7 @@ internal fun scanKf6Sections(
     val tailOverlap = 256
     while (true) {
         if (!matcher.find()) {
-            if (position == 0 && buffer.limit() == buffer.capacity()) {
+            if (position == 0) {
                 val keep = minOf(tailOverlap, buffer.limit())
                 val discard = buffer.limit() - keep
                 if (discard > 0) {
@@ -35,15 +35,14 @@ internal fun scanKf6Sections(
                     buffer.compact()
                     droppedOffset += discard
                 } else {
-                    buffer.clear()
+                    buffer.position(buffer.limit())
+                    buffer.limit(buffer.capacity())
                 }
             } else {
                 buffer.position(position)
-                if (buffer.limit() == buffer.capacity()) {
-                    buffer.compact()
-                    droppedOffset += position
-                    position = 0
-                }
+                buffer.compact()
+                droppedOffset += position
+                position = 0
             }
             if (reader.read(buffer) == -1) {
                 break

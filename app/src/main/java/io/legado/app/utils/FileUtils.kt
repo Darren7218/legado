@@ -165,7 +165,7 @@ object FileUtils {
         }
         for (dir in dirs) {
             val file = dir.absoluteFile
-            if (!excludeDirs1.contentDeepToString().contains(file.name)) {
+            if (excludeDirs1.none { it == file.name }) {
                 dirList.add(file)
             }
         }
@@ -275,8 +275,7 @@ object FileUtils {
         return file.listFiles { _, name ->
             //返回当前目录所有以某些扩展名结尾的文件
             val extension = getExtension(name)
-            allowExtensions?.contentDeepToString()?.contains(extension) == true
-                    || allowExtensions == null
+            allowExtensions == null || allowExtensions.any { it.equals(extension, ignoreCase = true) }
         }
     }
 
@@ -367,10 +366,12 @@ object FileUtils {
                     }
                 }
             } else if (src.isDirectory) {
-                tar.mkdirs()
+                if (!tar.exists() && !tar.mkdirs()) return false
+                var allCopied = true
                 src.listFiles()?.forEach { file ->
-                    copy(file.absoluteFile, File(tar.absoluteFile, file.name))
+                    allCopied = copy(file.absoluteFile, File(tar.absoluteFile, file.name)) && allCopied
                 }
+                return allCopied
             }
             return true
         } catch (e: Exception) {

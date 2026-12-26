@@ -81,16 +81,14 @@ object SourceHelp {
         if (keys.isEmpty()) return
         val sourceKeys = keys.distinct()
         appDb.runInTransaction {
-            sourceKeys.forEach(::deleteBookSourceInternal)
+            sourceKeys.forEach { clearSharedGlobalStateBySourceKey(BookSource::class.java, it) }
+            sourceKeys.chunked(900).forEach { chunk ->
+                appDb.bookSourceDao.deleteByUrls(chunk)
+            }
+            sourceKeys.forEach { appDb.cacheDao.deleteSourceVariables(it) }
         }
         SourceConfig.removeSources(sourceKeys)
         AppCacheManager.clearSourceVariables()
-    }
-
-    private fun deleteBookSourceInternal(key: String) {
-        clearSharedGlobalStateBySourceKey(BookSource::class.java, key)
-        appDb.bookSourceDao.delete(key)
-        appDb.cacheDao.deleteSourceVariables(key)
     }
 
     fun deleteBookSource(key: String) {

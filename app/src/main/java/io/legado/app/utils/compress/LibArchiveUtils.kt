@@ -295,6 +295,9 @@ object LibArchiveUtils {
                     }
                 }
             }
+        } catch (e: Throwable) {
+            files.forEach { it.delete() }
+            throw e
         } finally {
             Archive.free(archive)
         }

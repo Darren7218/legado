@@ -172,9 +172,9 @@ class CacheBookService : BaseService() {
             notificationContent = CacheBook.downloadSummary
             upCacheBookNotification()
         }.onFinally {
-            if (downloadJob?.isActive != true && CacheBook.isRun) {
+            if (downloadJob?.isActive != true && CacheBook.hasManualWork()) {
                 download()
-            } else if (!CacheBook.isRun && CacheBook.cacheBookMap.isEmpty()) {
+            } else if (!CacheBook.hasManualWork()) {
                 stopSelf()
             }
         }
@@ -183,11 +183,11 @@ class CacheBookService : BaseService() {
     private fun removeDownload(bookUrl: String?) {
         CacheBook.cacheBookMap[bookUrl]?.stop()
         postEvent(EventBus.UP_DOWNLOAD, "")
-        if (downloadJob?.isActive != true && CacheBook.isRun) {
+        if (downloadJob?.isActive != true && CacheBook.hasManualWork()) {
             download()
             return
         }
-        if (CacheBook.cacheBookMap.isEmpty()) {
+        if (!CacheBook.hasManualWork()) {
             stopSelf()
         }
     }
@@ -202,7 +202,7 @@ class CacheBookService : BaseService() {
             if (downloadJob === job) {
                 downloadJob = null
             }
-            if (isRun && !CacheBook.isRun && CacheBook.cacheBookMap.isEmpty()) {
+            if (isRun && !CacheBook.hasManualWork()) {
                 stopSelf()
             }
         }

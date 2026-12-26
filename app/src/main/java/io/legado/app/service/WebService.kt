@@ -193,7 +193,9 @@ class WebService : BaseService() {
             else -> {
                 terminalStopJob?.cancel()
                 terminalStopJob = null
-                stopping = false
+                synchronized(serverStateLock) {
+                    stopping = false
+                }
                 serverJob?.cancel()
                 serverJob = lifecycleScope.launch {
                     upWebServer()
@@ -211,46 +213,52 @@ class WebService : BaseService() {
         terminalStopJob = null
         serverJob?.cancel()
         serverJob = null
-        stopping = true
         super.onDestroy()
         if (useWakeLock) {
             releaseLocksSafely()
         }
         kotlin.runCatching { networkChangedListener.unRegister() }
         isRun = false
-        val (http, ws) = synchronized(serverStateLock) {
+        synchronized(serverStateLock) {
             stopping = true
-            val pair = httpServer to webSocketServer
+            val http = httpServer
+            val ws = webSocketServer
             httpServer = null
             webSocketServer = null
-            pair
+            launchServerStopLocked(http, ws)
         }
-        Thread {
-            kotlin.runCatching { if (http?.isAlive == true) http.stop() }
-            kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
-        }.start()
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")
         upTile(false)
     }
 
     private val serverStateLock = Any()
+    private var pendingStopThread: Thread? = null
+
+    private fun launchServerStopLocked(http: HttpServer?, ws: WebSocketServer?) {
+        val previous = pendingStopThread
+        if (http == null && ws == null && previous == null) return
+        val thread = Thread({
+            kotlin.runCatching { previous?.join(5_000L) }
+            kotlin.runCatching { if (http?.isAlive == true) http.stop() }
+            kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
+        }, "WebServiceStop")
+        pendingStopThread = thread
+        thread.start()
+    }
 
     private fun stopServiceWithNotification() {
-        val (http, ws) = synchronized(serverStateLock) {
+        synchronized(serverStateLock) {
             if (stopping) return
             stopping = true
-            val pair = httpServer to webSocketServer
+            val http = httpServer
+            val ws = webSocketServer
             httpServer = null
             webSocketServer = null
-            pair
+            launchServerStopLocked(http, ws)
         }
         serverJob?.cancel()
         serverJob = null
-        Thread({
-            kotlin.runCatching { if (http?.isAlive == true) http.stop() }
-            kotlin.runCatching { if (ws?.isAlive == true) ws.stop() }
-        }, "WebServiceStop").start()
         isRun = false
         hostAddress = ""
         postEvent(EventBus.WEB_SERVICE, "")
@@ -270,12 +278,14 @@ class WebService : BaseService() {
     }
 
     private fun stopServers() {
-        val (http, ws) = synchronized(serverStateLock) {
-            val pair = httpServer to webSocketServer
+        val (http, ws, pending) = synchronized(serverStateLock) {
+            val triple = Triple(httpServer, webSocketServer, pendingStopThread)
             httpServer = null
             webSocketServer = null
-            pair
+            pendingStopThread = null
+            triple
         }
+        kotlin.runCatching { pending?.join(5_000L) }
         if (http?.isAlive == true) {
             http.stop()
         }

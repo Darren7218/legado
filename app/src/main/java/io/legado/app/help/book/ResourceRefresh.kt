@@ -7,6 +7,7 @@ import io.legado.app.exception.NoStackTraceException
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
 import io.legado.app.model.webBook.WebBook
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -48,15 +49,19 @@ internal suspend fun refreshBookResources(
             if (bytes == null || !BookHelp.checkImage(bytes)) throw NoStackTraceException("刷新图片失败：$src")
             src to File(staging, "image-$index").apply { writeBytes(bytes) }
         }
+        val published = withContext(IO) {
+            currentCoroutineContext().ensureActive()
+            var result = emptyList<PendingResourceChapter>()
+            ResourceThemeGeneration.publish(generation) {
+                ImageProvider.replaceResources(book, oldImages + images) {
+                    result = BookHelp.commitResources(book, prepared, preparedImages, imageTokens, generation)
+                }
+            }
+            result
+        }
         return withContext(Main) {
             currentCoroutineContext().ensureActive()
             check(canPublish()) { "书籍或资源请求已变化，请重新刷新" }
-            var published = emptyList<PendingResourceChapter>()
-            ResourceThemeGeneration.publish(generation) {
-                ImageProvider.replaceResources(book, oldImages + images) {
-                    published = BookHelp.commitResources(book, prepared, preparedImages, imageTokens, generation)
-                }
-            }
             // Cancellation must not split accepted files from reader/ticket publication.
             // Release the generation lock first: download ownership can acquire it in the opposite order.
             onPublished(published)

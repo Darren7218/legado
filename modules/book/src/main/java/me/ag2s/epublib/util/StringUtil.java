@@ -33,9 +33,14 @@ public class StringUtil {
                 parts.remove(i);
                 i--;
             } else if (currentDir.equals("..")) {
-                parts.remove(i - 1);
-                parts.remove(i - 1);
-                i -= 2;
+                if (i > 0) {
+                    parts.remove(i);
+                    parts.remove(i - 1);
+                    i -= 2;
+                } else {
+                    parts.remove(0);
+                    i--;
+                }
             }
         }
         StringBuilder result = new StringBuilder();
@@ -290,17 +295,45 @@ public class StringUtil {
         return text.substring(cPos + 1);
     }
 
+    public static String escapeXml(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            switch (ch) {
+                case '&':
+                    sb.append("&amp;");
+                    break;
+                case '<':
+                    sb.append("&lt;");
+                    break;
+                case '>':
+                    sb.append("&gt;");
+                    break;
+                case '"':
+                    sb.append("&quot;");
+                    break;
+                default:
+                    sb.append(ch);
+                    break;
+            }
+        }
+        return sb.toString();
+    }
+
     public static String formatHtml(String text) {
         StringBuilder body = new StringBuilder();
         for (String s : text.split("\\r?\\n")) {
             s = s.replaceAll("^\\s+|\\s+$", "");
             if (s.length() > 0) {
                 //段落为一张图片才认定为图片章节/漫画并启用多看单图优化，否则认定为普通文字夹杂着的图片文字。
-                if (s.matches("(?i)^<img\\s([^>]+)/?>$")) {
-                    body.append(s.replaceAll("(?i)^<img\\s([^>]+)/?>$",
+                if (s.matches("(?i)^<img\\s+([^>]*?)\\s*/?>$")) {
+                    body.append(s.replaceAll("(?i)^<img\\s+([^>]*?)\\s*/?>$",
                             "<div class=\"duokan-image-single\"><img class=\"picture-80\" $1/></div>"));
                 } else {
-                    body.append("<p>").append(s).append("</p>");
+                    body.append("<p>").append(escapeXml(s)).append("</p>");
                 }
             }
         }

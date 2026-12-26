@@ -153,8 +153,14 @@ public class Resources implements Serializable {
             return null;
         }
         for (Resource resource : resources.values()) {
-            if (properties.equals(resource.getProperties())) {
-                return resource;
+            String itemProperties = resource.getProperties();
+            if (StringUtil.isBlank(itemProperties)) {
+                continue;
+            }
+            for (String token : itemProperties.trim().split("\\s+")) {
+                if (properties.equals(token)) {
+                    return resource;
+                }
             }
         }
         return null;

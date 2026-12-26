@@ -247,39 +247,43 @@ object ZipUtils {
         var totalBytes = 0L
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         var entry: ZipEntry?
-        while (zipInputStream.nextEntry.also { entry = it } != null) {
-            entryCount++
-            if (entryCount > maxEntries) {
-                files.forEach { it.delete() }
-                throw SecurityException("压缩包文件数量超出安全上限")
-            }
-            val entryName = entry!!.name
-            if (entry.isDirectory) {
-                prepareArchiveEntryFile(dir, entryName, isDirectory = true)
-                continue
-            }
-            if (filter != null && !filter.invoke(entryName)) continue
-            val entryFile = prepareArchiveEntryFile(dir, entryName, isDirectory = false)
-            var wroteSuccessfully = false
-            try {
-                FileOutputStream(entryFile).use { out ->
-                    while (true) {
-                        val read = zipInputStream.read(buffer)
-                        if (read < 0) break
-                        totalBytes += read
-                        if (totalBytes > maxTotalBytes) {
-                            throw SecurityException("压缩包解压体积超出安全上限")
+        try {
+            while (zipInputStream.nextEntry.also { entry = it } != null) {
+                entryCount++
+                if (entryCount > maxEntries) {
+                    throw SecurityException("压缩包文件数量超出安全上限")
+                }
+                val entryName = entry!!.name
+                if (entry.isDirectory) {
+                    prepareArchiveEntryFile(dir, entryName, isDirectory = true)
+                    continue
+                }
+                if (filter != null && !filter.invoke(entryName)) continue
+                val entryFile = prepareArchiveEntryFile(dir, entryName, isDirectory = false)
+                var wroteSuccessfully = false
+                try {
+                    FileOutputStream(entryFile).use { out ->
+                        while (true) {
+                            val read = zipInputStream.read(buffer)
+                            if (read < 0) break
+                            totalBytes += read
+                            if (totalBytes > maxTotalBytes) {
+                                throw SecurityException("压缩包解压体积超出安全上限")
+                            }
+                            out.write(buffer, 0, read)
                         }
-                        out.write(buffer, 0, read)
+                    }
+                    wroteSuccessfully = true
+                    files.add(entryFile)
+                } finally {
+                    if (!wroteSuccessfully) {
+                        entryFile.delete()
                     }
                 }
-                wroteSuccessfully = true
-                files.add(entryFile)
-            } finally {
-                if (!wroteSuccessfully) {
-                    entryFile.delete()
-                }
             }
+        } catch (e: Throwable) {
+            files.forEach { it.delete() }
+            throw e
         }
         return files
     }

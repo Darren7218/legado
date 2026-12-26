@@ -314,12 +314,17 @@ object SourceVerificationHelp {
             }
 
             var waitUserInput = false
+            val deadline = System.nanoTime() + flightWaitTime
             while (getResult(verificationResultKey) == null) {
                 if (coroutineContext?.isActive == false) {
                     throw CancellationException("source verification cancelled")
                 }
                 if (Thread.interrupted()) {
                     throw InterruptedException("source verification interrupted")
+                }
+                if (System.nanoTime() >= deadline) {
+                    cancelVerificationAttempt(verificationResultKey)
+                    throw NoStackTraceException("source verification timed out")
                 }
                 if (!waitUserInput && html == null) {
                     AppLog.putDebug("等待返回验证结果...")

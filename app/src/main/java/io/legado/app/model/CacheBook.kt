@@ -179,6 +179,8 @@ object CacheBook {
             return false
         }
 
+    fun hasManualWork(): Boolean = cacheBookMap.values.any { it.hasManualWork() }
+
     private val waitCount: Int
         get() {
             var count = 0
