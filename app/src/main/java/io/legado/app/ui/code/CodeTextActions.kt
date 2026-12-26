@@ -1,6 +1,7 @@
 package io.legado.app.ui.code
 
 import android.app.SearchManager
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Rect
 import android.view.ActionMode
@@ -8,6 +9,8 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.get
 import androidx.core.view.size
 import io.github.rosemoe.sora.event.EditorFocusChangeEvent
@@ -30,12 +33,29 @@ internal class CodeTextActions(private val editor: CodeEditor) : ActionMode.Call
     private var nativeRequested = false
     private var selectingAll = false
     private val toolbarSpace = platformDimension(48) + 2 * platformDimension(8)
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            dismiss()
+        }
+    }
+
+    private fun findComponentActivity(): ComponentActivity? {
+        var ctx = editor.context
+        while (ctx is ContextWrapper) {
+            if (ctx is ComponentActivity) return ctx
+            ctx = ctx.baseContext
+        }
+        return null
+    }
 
     private fun platformDimension(fallbackDp: Int): Int {
         return (fallbackDp * editor.resources.displayMetrics.density).toInt()
     }
 
     init {
+        findComponentActivity()?.let { activity ->
+            activity.onBackPressedDispatcher.addCallback(activity, backCallback)
+        }
         editor.subscribeEvent(SelectionChangeEvent::class.java) { event, _ ->
             if (event.cause == SelectionChangeEvent.CAUSE_LONG_PRESS || selectingAll) {
                 nativeRequested = true
@@ -94,12 +114,16 @@ internal class CodeTextActions(private val editor: CodeEditor) : ActionMode.Call
             actionMode?.let {
                 it.invalidate()
                 it.invalidateContentRect()
-            } ?: run { actionMode = editor.startActionMode(this, ActionMode.TYPE_FLOATING) }
+            } ?: run {
+                actionMode = editor.startActionMode(this, ActionMode.TYPE_FLOATING)
+                backCallback.isEnabled = actionMode != null
+            }
         }
     }
 
     fun dismiss(): Boolean {
         nativeRequested = false
+        backCallback.isEnabled = false
         insertionActions.isEnabled = true
         val mode = actionMode ?: return false
         mode.finish()
@@ -186,6 +210,9 @@ internal class CodeTextActions(private val editor: CodeEditor) : ActionMode.Call
     }
 
     override fun onDestroyActionMode(mode: ActionMode) {
-        if (actionMode === mode) actionMode = null
+        if (actionMode === mode) {
+            actionMode = null
+            backCallback.isEnabled = false
+        }
     }
 }

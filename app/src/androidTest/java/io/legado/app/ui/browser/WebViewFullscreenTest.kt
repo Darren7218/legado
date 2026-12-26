@@ -86,7 +86,9 @@ class WebViewFullscreenTest {
                     (location[1] + button.getDouble("y") * scale).toFloat()
                 )
             },
-            Press.FINGER
+            Press.FINGER,
+            android.view.InputDevice.SOURCE_TOUCHSCREEN,
+            android.view.MotionEvent.BUTTON_PRIMARY
         ))
         val deadline = SystemClock.uptimeMillis() + 5_000
         var fullscreen = false

@@ -370,7 +370,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             webFiles.clear()
             val fileNameNoExtension = if (book.author.isBlank()) book.name
             else "${book.name} 作者：${book.author}"
-            book.downloadUrls!!.map {
+            book.downloadUrls.orEmpty().map {
                 val analyzeUrl = AnalyzeUrl(
                     it, source = bookSource,
                     coroutineContext = coroutineContext
@@ -402,17 +402,18 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         bookSource ?: return
         execute {
             waitDialogData.postValue(true)
+            val currentBook = bookData.value ?: throw NoStackTraceException("书籍信息为空")
             if (webFile.isSupported) {
                 val book = LocalBook.importFileOnLine(
                     webFile.url,
-                    bookData.value!!.getExportFileName(webFile.suffix),
+                    currentBook.getExportFileName(webFile.suffix),
                     bookSource
                 )
                 changeToLocalBook(book)
             } else {
                 LocalBook.saveBookFile(
                     webFile.url,
-                    bookData.value!!.getExportFileName(webFile.suffix),
+                    currentBook.getExportFileName(webFile.suffix),
                     bookSource
                 )
             }
@@ -452,10 +453,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         success: ((Book) -> Unit)? = null
     ) {
         execute {
+            val currentBook = bookData.value ?: throw NoStackTraceException("书籍信息为空")
             val suffix = archiveEntryName.substringAfterLast(".")
             LocalBook.importArchiveFile(
                 archiveFileUri,
-                bookData.value!!.getExportFileName(suffix)
+                currentBook.getExportFileName(suffix)
             ) {
                 it.contains(archiveEntryName)
             }.first()

@@ -284,24 +284,27 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     /**
      * 用户隐私与协议
      */
-    private suspend fun privacyPolicy(): Boolean = suspendCancellableCoroutine sc@{ block ->
+    private suspend fun privacyPolicy(): Boolean {
         if (LocalConfig.privacyPolicyOk) {
-            if (block.isActive) block.resume(true)
-            return@sc
+            return true
         }
-        val privacyPolicy = assets.open("privacyPolicy.md").use { String(it.readBytes()) }
-        alert(getString(R.string.privacy_policy), privacyPolicy) {
-            positiveButton(R.string.agree) {
-                LocalConfig.privacyPolicyOk = true
-                if (block.isActive) block.resume(true)
-            }
-            negativeButton(R.string.refuse) {
-                finish()
-                if (block.isActive) block.resume(false)
-            }
-            onCancelled {
-                finish()
-                if (block.isActive) block.resume(false)
+        val privacyPolicy = withContext(IO) {
+            assets.open("privacyPolicy.md").use { String(it.readBytes()) }
+        }
+        return suspendCancellableCoroutine sc@{ block ->
+            alert(getString(R.string.privacy_policy), privacyPolicy) {
+                positiveButton(R.string.agree) {
+                    LocalConfig.privacyPolicyOk = true
+                    if (block.isActive) block.resume(true)
+                }
+                negativeButton(R.string.refuse) {
+                    finish()
+                    if (block.isActive) block.resume(false)
+                }
+                onCancelled {
+                    finish()
+                    if (block.isActive) block.resume(false)
+                }
             }
         }
     }
@@ -309,7 +312,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     /**
      * 版本更新日志
      */
-    private suspend fun upVersion() = suspendCancellableCoroutine sc@{ block ->
+    private suspend fun upVersion() {
         if (LocalConfig.versionCode == appInfo.versionCode) {
             if (AppConfig.autoUpdateVariant) {
                 if (LocalConfig.lastCheckUpdate + 24.hours.inWholeMilliseconds < System.currentTimeMillis()) {
@@ -326,31 +329,33 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                     LocalConfig.lastCheckUpdate = System.currentTimeMillis()
                 }
             }
-            if (block.isActive) block.resume(null)
-            return@sc
+            return
         }
         LocalConfig.versionCode = appInfo.versionCode
-        if (LocalConfig.isFirstOpenApp) {
-            val help = assets.open("web/help/md/appHelp.md").use { String(it.readBytes()) }
-            val dialog = TextDialog(
-                getString(R.string.help),
-                help,
-                TextDialog.Mode.MD,
-                showToc = true,
-            )
+        val isFirstOpen = LocalConfig.isFirstOpenApp
+        val assetPath = when {
+            isFirstOpen -> "web/help/md/appHelp.md"
+            !BuildConfig.DEBUG -> "updateLog.md"
+            else -> return
+        }
+        val content = withContext(IO) {
+            assets.open(assetPath).use { String(it.readBytes()) }
+        }
+        suspendCancellableCoroutine sc@{ block ->
+            val dialog = if (isFirstOpen) {
+                TextDialog(
+                    getString(R.string.help),
+                    content,
+                    TextDialog.Mode.MD,
+                    showToc = true,
+                )
+            } else {
+                TextDialog(getString(R.string.update_log), content, TextDialog.Mode.MD)
+            }
             dialog.setOnDismissListener {
-                if (block.isActive) block.resume(null)
+                if (block.isActive) block.resume(Unit)
             }
             showDialogFragment(dialog)
-        } else if (!BuildConfig.DEBUG) {
-            val log = assets.open("updateLog.md").use { String(it.readBytes()) }
-            val dialog = TextDialog(getString(R.string.update_log), log, TextDialog.Mode.MD)
-            dialog.setOnDismissListener {
-                if (block.isActive) block.resume(null)
-            }
-            showDialogFragment(dialog)
-        } else {
-            if (block.isActive) block.resume(null)
         }
     }
 

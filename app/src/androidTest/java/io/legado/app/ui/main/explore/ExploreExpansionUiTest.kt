@@ -130,7 +130,7 @@ class ExploreExpansionUiTest {
     private fun clickSource(position: Int) {
         // Invoke the real header listener without waiting for animations to become idle.
         scenario!!.onActivity { activity ->
-            val row = checkNotNull(activity.list.findViewHolderForAdapterPosition(position)).itemView
+            val row = checkNotNull(activity.list.findViewHolderForLayoutPosition(position)).itemView
             val header = row.findViewById<View>(R.id.ll_title)
             assertTrue("Source header must be visible", header.getGlobalVisibleRect(Rect()))
             assertTrue("Source header handled its click", header.performClick())

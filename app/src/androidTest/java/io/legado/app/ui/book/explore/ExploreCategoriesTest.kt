@@ -144,7 +144,7 @@ class ExploreCategoriesTest {
         fun exploreIndicator(activity: ExploreShowActivity): View? {
             val recycler = activity.ui.recyclerView
             val position = (recycler.adapter as ExploreShowAdapter).getHeaderCount()
-            return recycler.findViewHolderForAdapterPosition(position)?.itemView
+            return recycler.findViewHolderForLayoutPosition(position)?.itemView
                 ?.findViewById(R.id.iv_read_record)
         }
         try {
@@ -178,8 +178,8 @@ class ExploreCategoriesTest {
                 val deadline = SystemClock.uptimeMillis() + 15000
                 do {
                     var matches = false
-                    search!!.onActivity {
-                        val indicator = it.ui.recyclerView.findViewHolderForAdapterPosition(0)
+                    search.onActivity {
+                        val indicator = it.ui.recyclerView.findViewHolderForLayoutPosition(0)
                             ?.itemView?.findViewById<View>(R.id.iv_read_record)
                         matches = indicator?.isVisible == visible &&
                             it.ui.titleBar.menu.findItem(R.id.menu_show_read_record).isChecked == visible
@@ -190,13 +190,13 @@ class ExploreCategoriesTest {
                 throw AssertionError("Search indicator and menu did not become $visible")
             }
             awaitSearchIndicator(false)
-            search!!.moveToState(Lifecycle.State.CREATED)
+            search.moveToState(Lifecycle.State.CREATED)
             AppConfig.showSearchReadRecord = true
-            search!!.moveToState(Lifecycle.State.RESUMED)
+            search.moveToState(Lifecycle.State.RESUMED)
             awaitSearchIndicator(true)
-            search!!.moveToState(Lifecycle.State.CREATED)
+            search.moveToState(Lifecycle.State.CREATED)
             AppConfig.showSearchReadRecord = false
-            search!!.moveToState(Lifecycle.State.RESUMED)
+            search.moveToState(Lifecycle.State.RESUMED)
             awaitSearchIndicator(false)
         } finally {
             search?.close()

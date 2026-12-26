@@ -280,7 +280,7 @@ class EpubHierarchyNavigationTest {
                 val position = adapter.getItems().indexOfFirst { it.chapter.index == index }
                 if (position < 0) return@runOnMainSync
                 list.scrollToPosition(position)
-                val row = list.findViewHolderForAdapterPosition(position)?.itemView ?: return@runOnMainSync
+                val row = list.findViewHolderForLayoutPosition(position)?.itemView ?: return@runOnMainSync
                 clicked = (if (arrow) row.findViewById<View>(R.id.end_actions) else row).performClick()
             }
             clicked
@@ -295,7 +295,7 @@ class EpubHierarchyNavigationTest {
                 val adapter = list.adapter as? ChapterListAdapter ?: return@runOnMainSync
                 val position = adapter.getItems().indexOfFirst { it.chapter.index == index }
                 list.scrollToPosition(position)
-                val row = list.findViewHolderForAdapterPosition(position)?.itemView ?: return@runOnMainSync
+                val row = list.findViewHolderForLayoutPosition(position)?.itemView ?: return@runOnMainSync
                 assertEquals(12.dpToPx() + depth * 10.dpToPx(), row.findViewById<View>(R.id.tv_chapter_item).paddingStart)
                 ready = true
             }

@@ -76,7 +76,7 @@ class SourceOrderMetadataUpdateTest {
                         val adapter = recycler.adapter as RssSourceAdapter
                         val position = adapter.getItems().indexOfFirst { it.sourceUrl == stale[0].sourceUrl }
                         ready = adapter.getItems().map { it.sourceUrl } == listOf(stale[1].sourceUrl, stale[2].sourceUrl, stale[0].sourceUrl)
-                            && recycler.findViewHolderForAdapterPosition(position) != null
+                            && recycler.findViewHolderForLayoutPosition(position) != null
                     }
                     ready
                 }
@@ -84,7 +84,7 @@ class SourceOrderMetadataUpdateTest {
                     val recycler = activity.findViewById<RecyclerView>(R.id.recycler_view)
                     val adapter = recycler.adapter as RssSourceAdapter
                     val position = adapter.getItems().indexOfFirst { it.sourceUrl == stale[0].sourceUrl }
-                    val row = checkNotNull(recycler.findViewHolderForAdapterPosition(position)).itemView
+                    val row = checkNotNull(recycler.findViewHolderForLayoutPosition(position)).itemView
                     // Force the real switch listener to receive the pre-move snapshot in this UI turn.
                     adapter.setItem(position, stale[0])
                     val switch = row.findViewById<CompoundButton>(R.id.swt_enabled)
@@ -156,7 +156,7 @@ class SourceOrderMetadataUpdateTest {
                         val adapter = recycler.adapter as ReplaceRuleAdapter
                         val position = adapter.getItems().indexOfFirst { it.id == stale[0].id }
                         ready = adapter.getItems().map { it.id } == listOf(stale[1].id, stale[2].id, stale[0].id)
-                            && recycler.findViewHolderForAdapterPosition(position) != null
+                            && recycler.findViewHolderForLayoutPosition(position) != null
                     }
                     ready
                 }
@@ -164,7 +164,7 @@ class SourceOrderMetadataUpdateTest {
                     val recycler = activity.findViewById<RecyclerView>(R.id.recycler_view)
                     val adapter = recycler.adapter as ReplaceRuleAdapter
                     val position = adapter.getItems().indexOfFirst { it.id == stale[0].id }
-                    val row = checkNotNull(recycler.findViewHolderForAdapterPosition(position)).itemView
+                    val row = checkNotNull(recycler.findViewHolderForLayoutPosition(position)).itemView
                     adapter.setItem(position, stale[0])
                     val switch = row.findViewById<CompoundButton>(R.id.swt_enabled)
                     assertFalse(switch.isChecked)

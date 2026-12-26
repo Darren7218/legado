@@ -173,12 +173,12 @@ class ReadingLayoutTransitionTest {
                 scenario.onActivity { activity ->
                     val dialog = activity.supportFragmentManager.findFragmentByTag("layout-style") as? ReadStyleDialog
                     val view = dialog?.view?.findViewById<RecyclerView>(R.id.rv_style)
-                        ?.findViewHolderForAdapterPosition(index)?.itemView
+                        ?.findViewHolderForLayoutPosition(index)?.itemView
                     visible = view?.getGlobalVisibleRect(bounds) == true &&
                         bounds.width() > 20 && bounds.height() > 20
                     if (visible && view != null) {
                         styleView = view
-                        styleRoot = checkNotNull(dialog?.dialog?.window?.decorView)
+                        styleRoot = checkNotNull(dialog.dialog?.window?.decorView)
                     }
                 }
                 visible

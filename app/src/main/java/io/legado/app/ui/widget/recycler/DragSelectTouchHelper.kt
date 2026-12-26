@@ -699,10 +699,11 @@ class DragSelectTouchHelper(
     }
 
     private fun startAutoScroll() {
+        val recyclerView = mRecyclerView ?: return
         if (!mIsScrolling) {
             mIsScrolling = true
-            mRecyclerView!!.removeCallbacks(mScrollRunnable)
-            mRecyclerView?.postOnAnimation(mScrollRunnable)
+            recyclerView.removeCallbacks(mScrollRunnable)
+            recyclerView.postOnAnimation(mScrollRunnable)
         }
     }
 
@@ -720,9 +721,10 @@ class DragSelectTouchHelper(
             } else {
                 max(distance, -mMaximumVelocity)
             }
-        mRecyclerView!!.scrollBy(0, scrollDistance)
+        val recyclerView = mRecyclerView ?: return
+        recyclerView.scrollBy(0, scrollDistance)
         if (mLastX != Float.MIN_VALUE && mLastY != Float.MIN_VALUE) {
-            updateSelectedRange(mRecyclerView!!, mLastX, mLastY)
+            updateSelectedRange(recyclerView, mLastX, mLastY)
         }
     }
 

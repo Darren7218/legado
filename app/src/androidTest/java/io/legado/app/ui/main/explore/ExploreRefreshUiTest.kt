@@ -245,7 +245,7 @@ class ExploreRefreshUiTest {
     }
 
     private fun MainActivity.searchInput(): AutoCompleteTextView? =
-        list.findViewHolderForAdapterPosition(0)?.itemView?.descendants()
+        list.findViewHolderForLayoutPosition(0)?.itemView?.descendants()
             ?.filterIsInstance<AutoCompleteTextView>()?.firstOrNull { it.hint.toString() == "Search categories" }
 
     private fun positionControls() {
@@ -275,7 +275,7 @@ class ExploreRefreshUiTest {
         var beforeHeight = 0
         scenario!!.onActivity { activity ->
             beforeY = checkNotNull(activity.control(beforeText)).screenY()
-            beforeHeight = checkNotNull(activity.list.findViewHolderForAdapterPosition(0)).itemView.height
+            beforeHeight = checkNotNull(activity.list.findViewHolderForLayoutPosition(0)).itemView.height
             frames.clear()
             frames.add("before: ${activity.describe()}")
         }
@@ -308,7 +308,7 @@ class ExploreRefreshUiTest {
             .requireView().findViewById(R.id.rv_find)
 
     private fun MainActivity.control(text: String): TextView? =
-        list.findViewHolderForAdapterPosition(0)?.itemView?.descendants()
+        list.findViewHolderForLayoutPosition(0)?.itemView?.descendants()
             ?.filterIsInstance<TextView>()?.firstOrNull { it.text.toString() == text }
 
     private fun View.descendants(): Sequence<View> = sequence {

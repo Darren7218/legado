@@ -550,9 +550,9 @@ class SourceManualReplacementUiTest {
         }
         fun open(index: Int): CodeDialog {
             await("Source row missing") { main { view<RecyclerView>(R.id.recycler_view).let {
-                !it.hasPendingAdapterUpdates() && it.findViewHolderForAdapterPosition(index) != null
+                !it.hasPendingAdapterUpdates() && it.findViewHolderForLayoutPosition(index) != null
             } } }
-            main { view<RecyclerView>(R.id.recycler_view).findViewHolderForAdapterPosition(index)!!
+            main { view<RecyclerView>(R.id.recycler_view).findViewHolderForLayoutPosition(index)!!
                 .itemView.findViewById<View>(R.id.tv_open).performClick() }
             return child()
         }
@@ -564,9 +564,9 @@ class SourceManualReplacementUiTest {
 
     private fun clickRule(dialog: DialogFragment, index: Int) {
         await("Rule row missing") { main { dialog.requireView().findViewById<RecyclerView>(R.id.recycler_view)
-            .findViewHolderForAdapterPosition(index) != null } }
+            .findViewHolderForLayoutPosition(index) != null } }
         main { dialog.requireView().findViewById<RecyclerView>(R.id.recycler_view)
-            .findViewHolderForAdapterPosition(index)!!.itemView.performClick() }
+            .findViewHolderForLayoutPosition(index)!!.itemView.performClick() }
     }
     private fun <T> main(action: () -> T): T {
         var result: T? = null

@@ -8,7 +8,9 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.EditText
 import androidx.activity.addCallback
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
@@ -28,6 +30,7 @@ import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getClipText
 import io.legado.app.utils.sendToClip
+import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
@@ -77,6 +80,24 @@ class AutoTaskEditActivity : BaseActivity<ActivityAutoTaskEditBinding>() {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         onBackPressedDispatcher.addCallback(this) { finish() }
+        val initialLeft = binding.root.paddingLeft
+        val initialRight = binding.root.paddingRight
+        val initialScrollBottom = binding.scrollView.paddingBottom
+        binding.scrollView.clipToPadding = false
+        binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+            val systemBarsAndCutout = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val imeAndBars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.updatePadding(
+                left = initialLeft + systemBarsAndCutout.left,
+                right = initialRight + systemBarsAndCutout.right,
+            )
+            binding.scrollView.updatePadding(bottom = initialScrollBottom + imeAndBars.bottom)
+            windowInsets
+        }
         initFieldNavigation()
         val id = intent.getStringExtra(EXTRA_ID)
         if (id == null) {

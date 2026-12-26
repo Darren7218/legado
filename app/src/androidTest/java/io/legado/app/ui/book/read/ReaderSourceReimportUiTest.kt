@@ -471,13 +471,13 @@ class ReaderSourceReimportUiTest {
         val dialog = scenarioDialog ?: return@await false
         val vm = ViewModelProvider(dialog)[ImportBookSourceViewModel::class.java]
         vm.successLiveData.value == 1 && vm.sourceUpdatePending.value != true &&
-            dialog.view?.findViewById<RecyclerView>(R.id.recycler_view)?.findViewHolderForAdapterPosition(0) != null
+            dialog.view?.findViewById<RecyclerView>(R.id.recycler_view)?.findViewHolderForLayoutPosition(0) != null
     }
 
     private fun openPreview() {
         main {
             dialog().requireView().findViewById<RecyclerView>(R.id.recycler_view)
-                .findViewHolderForAdapterPosition(0)!!.itemView.findViewById<View>(R.id.tv_open).performClick()
+                .findViewHolderForLayoutPosition(0)!!.itemView.findViewById<View>(R.id.tv_open).performClick()
         }
         await("native source code preview") {
             dialog().childFragmentManager.fragments.filterIsInstance<CodeDialog>().singleOrNull()

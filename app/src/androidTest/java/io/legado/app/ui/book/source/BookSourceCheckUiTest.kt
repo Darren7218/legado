@@ -135,7 +135,7 @@ class BookSourceCheckUiTest {
             awaitBookshelfCounts(0, 0)
             scenario!!.onActivity {
                 val list = it.findViewById<RecyclerView>(R.id.recycler_view)
-                ItemBookSourceBinding.bind(list.findViewHolderForAdapterPosition(0)!!.itemView).cbBookSource.performClick()
+                ItemBookSourceBinding.bind(list.findViewHolderForLayoutPosition(0)!!.itemView).cbBookSource.performClick()
             }
             appDb.bookDao.insert(*books.toTypedArray())
             awaitBookshelfCounts(2, 1)
@@ -174,7 +174,7 @@ class BookSourceCheckUiTest {
         scenario!!.onActivity { activity ->
             val list = activity.findViewById<RecyclerView>(R.id.recycler_view)
             matches = expected.indices.all { index ->
-                val row = list.findViewHolderForAdapterPosition(index)?.itemView
+                val row = list.findViewHolderForLayoutPosition(index)?.itemView
                 row != null && ItemBookSourceBinding.bind(row).tvBookshelfCount.text.toString() ==
                     context.getString(R.string.source_bookshelf_count, expected[index])
             } && !list.hasPendingAdapterUpdates() && !list.isComputingLayout

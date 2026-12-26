@@ -304,7 +304,7 @@ class HighlightGroupUiTest {
             val exported = GSON.fromJson(data.toString(Charsets.UTF_8), HighlightRuleFile::class.java)
             assertEquals(HighlightRuleFile.TYPE, exported.type)
             assertEquals(fixtures.map { it.uuid }.toSet(), exported.rules!!.map { it!!.uuid }.toSet())
-            assertEquals(5, exported.rules!!.size)
+            assertEquals(5, exported.rules.size)
             onView(withText(R.string.export_success)).check(doesNotExist())
         } finally {
             instrumentation.removeMonitor(monitor)

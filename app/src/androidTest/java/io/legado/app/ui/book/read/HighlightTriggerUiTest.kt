@@ -471,7 +471,7 @@ class HighlightTriggerUiTest {
         onView(withId(R.id.read_view)).perform(GeneralClickAction(Tap.LONG, { view ->
             val location = IntArray(2).also(view::getLocationOnScreen)
             floatArrayOf(location[0] + point[0], location[1] + point[1])
-        }, Press.FINGER))
+        }, Press.FINGER, android.view.InputDevice.SOURCE_TOUCHSCREEN, android.view.MotionEvent.BUTTON_PRIMARY))
         var expectedRange = 0 to 0
         scenario!!.onActivity {
             assertTrue(it.textActionMenu.isShowing)

@@ -277,7 +277,7 @@ class MouseWheelScrollTest {
         val recycler = fragment.listView
         val adapter = recycler.adapter as? PreferenceGroupAdapter ?: return null
         val position = adapter.getPreferenceAdapterPosition(PreferKey.mouseWheelScrollSpeed)
-        return recycler.findViewHolderForAdapterPosition(position)?.itemView
+        return recycler.findViewHolderForLayoutPosition(position)?.itemView
             ?.findViewById(androidx.preference.R.id.seekbar)
     }
 

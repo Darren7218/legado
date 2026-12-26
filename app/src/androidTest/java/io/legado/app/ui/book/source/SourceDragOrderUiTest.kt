@@ -111,7 +111,7 @@ class SourceDragOrderUiTest {
                         scenario!!.onActivity { activity ->
                             val list = activity.findViewById<RecyclerView>(R.id.recycler_view)
                             val adapter = list.adapter as RecyclerAdapter<*, *>
-                            val row = list.findViewHolderForAdapterPosition(2)?.itemView
+                            val row = list.findViewHolderForLayoutPosition(2)?.itemView
                             updated = (adapter.getItem(2) as? BookSourcePart)?.bookSourceUrl == countBook.origin &&
                                 row != null && ItemBookSourceBinding.bind(row).tvBookshelfCount.text.toString() ==
                                 context.getString(R.string.source_bookshelf_count, 1)
@@ -277,8 +277,8 @@ class SourceDragOrderUiTest {
         var movedItem: Any? = null
         scenario.onActivity { activity ->
             val recycler = activity.findViewById<RecyclerView>(R.id.recycler_view)
-            val source = checkNotNull(recycler.findViewHolderForAdapterPosition(from)).itemView
-            val target = checkNotNull(recycler.findViewHolderForAdapterPosition(to)).itemView
+            val source = checkNotNull(recycler.findViewHolderForLayoutPosition(from)).itemView
+            val target = checkNotNull(recycler.findViewHolderForLayoutPosition(to)).itemView
             movedItem = (recycler.adapter as RecyclerAdapter<*, *>).getItem(from)
             val start = IntArray(2).also(source::getLocationOnScreen)
             val end = IntArray(2).also(target::getLocationOnScreen)

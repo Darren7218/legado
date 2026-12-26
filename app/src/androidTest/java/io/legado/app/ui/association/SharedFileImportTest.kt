@@ -830,7 +830,7 @@ class SharedFileImportTest {
                         "view=${fragment?.view}; adapter=${recycler?.adapter}; count=${recycler?.adapter?.itemCount}; " +
                         "focus=${fragment?.dialog?.window?.decorView?.hasWindowFocus()}"
                     ready = (recycler?.adapter?.itemCount ?: 0) > 0 && recycler?.isShown == true &&
-                        fragment?.dialog?.window?.decorView?.hasWindowFocus() == true
+                        fragment.dialog?.window?.decorView?.hasWindowFocus() == true
                 }
                 ready
             }

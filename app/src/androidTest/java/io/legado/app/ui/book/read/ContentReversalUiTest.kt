@@ -384,7 +384,7 @@ class ContentReversalUiTest {
             val beforeTheme = ReadBook.curTextChapter
             BookHelp.delContent(book, refreshChapters[3])
             delayNextBody.set(true)
-            obsoleteRead = CoroutineScope(Dispatchers.IO).async { ReadBook.loadContentAwait(3); Unit }
+            obsoleteRead = CoroutineScope(Dispatchers.IO).async { ReadBook.loadContentAwait(3) }
             assertTrue("An obsolete real reader request must be pending", obsoleteEntered.await(5, TimeUnit.SECONDS))
             bodyVersion.set(3)
             refresh()
@@ -395,7 +395,7 @@ class ContentReversalUiTest {
             assertEquals(position, ReadBook.durChapterPos)
             val refreshedLayout = ReadBook.curTextChapter
             releaseObsolete.countDown()
-            runBlocking { withTimeout(5000) { obsoleteRead!!.await() } }
+            runBlocking { withTimeout(5000) { obsoleteRead.await() } }
             awaitDraw()
             assertSame("The completed old response must not replace or cancel the fresh layout",
                 refreshedLayout, ReadBook.curTextChapter)
@@ -695,7 +695,13 @@ class ContentReversalUiTest {
             val row = view.parent as ViewGroup
             val info = row.createAccessibilityNodeInfo()
             assertTrue("The real popup row must expose a checkable action", info.isCheckable)
-            assertEquals("The popup accessibility state follows this chapter", expected, info.isChecked)
+            val checked = if (android.os.Build.VERSION.SDK_INT >= 36) {
+                info.checked == android.view.accessibility.AccessibilityNodeInfo.CHECKED_STATE_TRUE
+            } else {
+                @Suppress("DEPRECATION")
+                info.isChecked
+            }
+            assertEquals("The popup accessibility state follows this chapter", expected, checked)
             assertEquals("The visible check mark follows this chapter", expected,
                 row.findViewById<View>(R.id.iv_check_end).isVisible)
         }

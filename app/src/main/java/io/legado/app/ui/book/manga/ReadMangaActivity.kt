@@ -851,13 +851,14 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     }
 
     private fun setRecyclerViewPreloader(maxPreload: Int) {
-        if (mRecyclerViewPreloader != null) {
-            binding.recyclerView.removeOnScrollListener(mRecyclerViewPreloader!!)
+        mRecyclerViewPreloader?.let {
+            binding.recyclerView.removeOnScrollListener(it)
         }
-        mRecyclerViewPreloader = RecyclerViewPreloader(
+        val preloader = RecyclerViewPreloader(
             Glide.with(this), mAdapter, mSizeProvider, maxPreload
         )
-        binding.recyclerView.addOnScrollListener(mRecyclerViewPreloader!!)
+        mRecyclerViewPreloader = preloader
+        binding.recyclerView.addOnScrollListener(preloader)
     }
 
     private fun setHorizontalScroll(enable: Boolean) {

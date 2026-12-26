@@ -202,12 +202,23 @@ class RuleSelectionShareTest {
                 while (chooser.get() == null && SystemClock.uptimeMillis() < deadline) {
                     SystemClock.sleep(50)
                 }
-                val intent = checkNotNull(chooser.get()) { "No file share intent" }
-                    .getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+                val intent = checkNotNull(
+                    androidx.core.content.IntentCompat.getParcelableExtra(
+                        checkNotNull(chooser.get()) { "No file share intent" },
+                        Intent.EXTRA_INTENT,
+                        Intent::class.java
+                    )
+                )
                 assertEquals(Intent.ACTION_SEND, intent.action)
                 assertEquals("text/*", intent.type)
                 assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-                val uri = checkNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+                val uri = checkNotNull(
+                    androidx.core.content.IntentCompat.getParcelableExtra(
+                        intent,
+                        Intent.EXTRA_STREAM,
+                        Uri::class.java
+                    )
+                )
                 sharedUri = uri
                 assertEquals("content", uri.scheme)
                 return context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }

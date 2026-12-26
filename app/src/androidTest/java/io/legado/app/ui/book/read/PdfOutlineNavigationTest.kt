@@ -261,7 +261,7 @@ class PdfOutlineNavigationTest {
                 val position = adapter.getItems().indexOfFirst { it.node.title == title }
                 if (position < 0) return@runOnMainSync
                 recycler.scrollToPosition(position)
-                clicked = recycler.findViewHolderForAdapterPosition(position)?.itemView?.performClick() == true
+                clicked = recycler.findViewHolderForLayoutPosition(position)?.itemView?.performClick() == true
             }
             clicked
         }

@@ -720,7 +720,7 @@ class MangaReadingDirectionTest {
 
     private fun imageLoaded(activity: ReadMangaActivity, page: MangaPage): Boolean {
         val recycler = activity.ui.recyclerView
-        val holder = recycler.findViewHolderForAdapterPosition(recycler.findCenterViewPosition())
+        val holder = recycler.findViewHolderForLayoutPosition(recycler.findCenterViewPosition())
             as? MangaAdapter.PageViewHolder ?: return false
         val bitmap = (holder.binding.image.drawable as? BitmapDrawable)?.bitmap ?: return false
         if (holder.binding.flProgress.visibility != View.GONE ||

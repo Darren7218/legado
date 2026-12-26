@@ -7,6 +7,8 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.splitNotBlank
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 
 /**
@@ -101,6 +103,9 @@ data class SearchScope(private var scope: String) {
         }
         stateLiveData.postValue(this.scope)
     }
+
+    suspend fun getBookSourcePartsAwait(): List<BookSourcePart> =
+        withContext(Dispatchers.IO) { getBookSourceParts() }
 
     /**
      * 搜索范围书源

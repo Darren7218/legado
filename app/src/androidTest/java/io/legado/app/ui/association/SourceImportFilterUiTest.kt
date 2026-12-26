@@ -109,7 +109,7 @@ class SourceImportFilterUiTest {
                     server.accept().use { client ->
                         client.soTimeout = 10_000
                         val reader = client.getInputStream().bufferedReader()
-                        while (!reader.readLine().isNullOrEmpty()) Unit
+                        while (!reader.readLine().isNullOrEmpty()) {}
                         client.getOutputStream().apply {
                             write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n" +
                                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n")
@@ -432,21 +432,21 @@ class SourceImportFilterUiTest {
         fun rowClick(position: Int, id: Int) {
             await("Filtered row $position is not laid out: rss=$rss") {
                 main { view<RecyclerView>(R.id.recycler_view).let {
-                    !it.hasPendingAdapterUpdates() && it.findViewHolderForAdapterPosition(position) != null
+                    !it.hasPendingAdapterUpdates() && it.findViewHolderForLayoutPosition(position) != null
                 } }
             }
             main { view<RecyclerView>(R.id.recycler_view)
-                .findViewHolderForAdapterPosition(position)!!.itemView.findViewById<View>(id).performClick() }
+                .findViewHolderForLayoutPosition(position)!!.itemView.findViewById<View>(id).performClick() }
         }
 
         fun rejectStaleRowAfterQuery(query: String, originalIndex: Int) {
             await("Initial row is not laid out") {
                 main { view<RecyclerView>(R.id.recycler_view).let {
-                    !it.hasPendingAdapterUpdates() && it.findViewHolderForAdapterPosition(0) != null
+                    !it.hasPendingAdapterUpdates() && it.findViewHolderForLayoutPosition(0) != null
                 } }
             }
             main {
-                val holder = view<RecyclerView>(R.id.recycler_view).findViewHolderForAdapterPosition(0)!!
+                val holder = view<RecyclerView>(R.id.recycler_view).findViewHolderForLayoutPosition(0)!!
                 view<SearchView>(R.id.source_import_search).setQuery(query, false)
                 assertEquals(listOf(originalIndex), indices())
                 assertEquals(RecyclerView.NO_POSITION, holder.bindingAdapterPosition)

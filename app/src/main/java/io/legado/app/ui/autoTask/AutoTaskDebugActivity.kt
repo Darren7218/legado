@@ -3,7 +3,9 @@ package io.legado.app.ui.autoTask
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
@@ -12,6 +14,7 @@ import io.legado.app.databinding.ActivityAutoTaskDebugBinding
 import io.legado.app.model.AutoTask
 import io.legado.app.model.AutoTaskRunner
 import io.legado.app.model.Debug
+import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,20 @@ class AutoTaskDebugActivity : BaseActivity<ActivityAutoTaskDebugBinding>(), Debu
     private val output = StringBuilder()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        val initialBottom = binding.root.paddingBottom
+        val initialLeft = binding.root.paddingLeft
+        val initialRight = binding.root.paddingRight
+        binding.root.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.updatePadding(
+                left = initialLeft + insets.left,
+                right = initialRight + insets.right,
+                bottom = initialBottom + insets.bottom,
+            )
+            windowInsets
+        }
         binding.btnRun.setOnClickListener { runDebug() }
         lifecycleScope.launch(Dispatchers.IO) {
             val loaded = intent.getStringExtra(EXTRA_ID)?.let(AutoTask::get)

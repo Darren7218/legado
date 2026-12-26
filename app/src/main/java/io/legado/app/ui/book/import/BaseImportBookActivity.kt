@@ -53,36 +53,39 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
     /**
      * 设置书籍保存位置
      */
-    protected suspend fun setBookStorage() = suspendCancellableCoroutine sc@{ block ->
-        block.invokeOnCancellation {
-            localBookTreeSelectListener = null
-        }
-        localBookTreeSelectListener = {
-            localBookTreeSelectListener = null
-            if (block.isActive) block.resume(it)
-        }
+    protected suspend fun setBookStorage(): Boolean {
         //测试书籍保存位置是否设置
         if (!AppConfig.defaultBookTreeUri.isNullOrBlank()) {
             localBookTreeSelectListener = null
-            if (block.isActive) block.resume(true)
-            return@sc
+            return true
         }
         //测试读写??
-        val storageHelp = assets.open("storageHelp.md").use { String(it.readBytes()) }
+        val storageHelp = withContext(Dispatchers.IO) {
+            assets.open("storageHelp.md").use { String(it.readBytes()) }
+        }
         val hint = getString(R.string.select_book_folder)
-        alert(hint, storageHelp) {
-            okButton {
-                localBookTreeSelect.launch {
-                    title = hint
+        return suspendCancellableCoroutine sc@{ block ->
+            block.invokeOnCancellation {
+                localBookTreeSelectListener = null
+            }
+            localBookTreeSelectListener = {
+                localBookTreeSelectListener = null
+                if (block.isActive) block.resume(it)
+            }
+            alert(hint, storageHelp) {
+                okButton {
+                    localBookTreeSelect.launch {
+                        title = hint
+                    }
                 }
-            }
-            cancelButton {
-                localBookTreeSelectListener = null
-                if (block.isActive) block.resume(false)
-            }
-            onCancelled {
-                localBookTreeSelectListener = null
-                if (block.isActive) block.resume(false)
+                cancelButton {
+                    localBookTreeSelectListener = null
+                    if (block.isActive) block.resume(false)
+                }
+                onCancelled {
+                    localBookTreeSelectListener = null
+                    if (block.isActive) block.resume(false)
+                }
             }
         }
     }

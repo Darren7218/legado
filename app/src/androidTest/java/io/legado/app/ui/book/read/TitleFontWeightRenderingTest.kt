@@ -460,7 +460,7 @@ class TitleFontWeightRenderingTest {
                         "<usehtml><p>$reviewImage$rowText$reviewImage</p></usehtml>")
                     fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
                         withTimeout(30_000) {
-                            for (ignored in chapter.layoutChannel) Unit
+                            for (ignored in chapter.layoutChannel) {}
                             while (!chapter.isCompleted) yield()
                         }
                         chapter
@@ -740,7 +740,7 @@ class TitleFontWeightRenderingTest {
                         book!!, fixture, "Indent", BookContent(false, contents, null), fixture.index + 1,
                         saveChapterData = false)
                     runBlocking { withTimeout(30_000) {
-                        for (ignored in base.layoutChannel) Unit
+                        for (ignored in base.layoutChannel) {}
                         while (!base.isCompleted) yield()
                     } }
                     val label = "$mode justify=$justify indent=$indentCount metrics=$metrics"
@@ -761,7 +761,7 @@ class TitleFontWeightRenderingTest {
                         }
                         checkNotNull(base.layoutWithHighlightSpacing(scope, spacing)).also { result ->
                             runBlocking { withTimeout(30_000) {
-                                for (ignored in result.layoutChannel) Unit
+                                for (ignored in result.layoutChannel) {}
                                 while (!result.isCompleted) yield()
                             } }
                         }
@@ -855,7 +855,7 @@ class TitleFontWeightRenderingTest {
         val savedAdapt = AppConfig.adaptSpecialStyle
         val savedJustify = ReadBookConfig.textFullJustify
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         fun canonical(chapter: TextChapter) = HighlightTextBuilder.build(chapter.pages.flatMap { it.lines }
@@ -1038,7 +1038,7 @@ class TitleFontWeightRenderingTest {
         val savedLeft = ReadBookConfig.paddingLeft
         val savedRight = ReadBookConfig.paddingRight
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         try {
@@ -1130,7 +1130,7 @@ class TitleFontWeightRenderingTest {
         }
         BookHelp.writeImage(book!!, imageSrc, image.readBytes())
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         fun canonical(chapter: TextChapter) = HighlightTextBuilder.build(chapter.pages.flatMap { it.lines }
@@ -1272,7 +1272,7 @@ class TitleFontWeightRenderingTest {
         }
         BookHelp.writeImage(book!!, imageSrc, image.readBytes())
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         fun canonical(chapter: TextChapter) = HighlightTextBuilder.build(chapter.pages.flatMap { it.lines }
@@ -1322,7 +1322,7 @@ class TitleFontWeightRenderingTest {
                             .any { !it.isParagraphEnd && it.columns.any { column -> column is ImageColumn } })
                         if (!justify) nativeHtmlImageWidths = imageWidths else {
                             assertEquals("Justified HTML keeps each inline image", nativeHtmlImageWidths!!.size, imageWidths.size)
-                            nativeHtmlImageWidths!!.zip(imageWidths).forEach { (expected, actual) ->
+                            nativeHtmlImageWidths.zip(imageWidths).forEach { (expected, actual) ->
                                 assertEquals("Justification must not stretch inline images", expected, actual, 0.01f)
                             }
                         }
@@ -1542,7 +1542,7 @@ class TitleFontWeightRenderingTest {
         val font = listOf("/system/fonts/DroidSansMono.ttf", "/system/fonts/NotoSerif-Regular.ttf")
             .first { File(it).isFile }
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         fun canonical(chapter: TextChapter) = HighlightTextBuilder.build(chapter.pages.flatMap { it.lines }
@@ -1651,7 +1651,7 @@ class TitleFontWeightRenderingTest {
         val savedJustify = ReadBookConfig.textFullJustify
         val savedCompression = ReadBookConfig.punctuationCompress.key
         fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
-            withTimeout(30_000) { for (ignored in chapter.layoutChannel) Unit; while (!chapter.isCompleted) yield() }
+            withTimeout(30_000) { for (ignored in chapter.layoutChannel) {}; while (!chapter.isCompleted) yield() }
             chapter
         }
         try {
@@ -1788,7 +1788,7 @@ class TitleFontWeightRenderingTest {
                     .flatMap { it.lines }.map { HighlightTextBuilder.LineInput(it.text, it.isParagraphEnd) })
                 fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
                     withTimeout(30_000) {
-                        for (ignored in chapter.layoutChannel) Unit
+                        for (ignored in chapter.layoutChannel) {}
                         while (!chapter.isCompleted) yield()
                     }
                     chapter
@@ -1984,7 +1984,7 @@ class TitleFontWeightRenderingTest {
                     .flatMap { it.lines }.map { HighlightTextBuilder.LineInput(it.text, it.isParagraphEnd) })
                 fun awaitLayout(chapter: TextChapter): TextChapter = runBlocking {
                     withTimeout(30_000) {
-                        for (ignored in chapter.layoutChannel) Unit
+                        for (ignored in chapter.layoutChannel) {}
                         while (!chapter.isCompleted) yield()
                     }
                     chapter

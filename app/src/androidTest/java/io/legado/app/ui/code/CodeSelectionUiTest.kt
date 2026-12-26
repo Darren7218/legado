@@ -577,7 +577,7 @@ class CodeSelectionUiTest {
                 var ready = false
                 sourceScenario.onActivity {
                     ready = it.findViewById<RecyclerView>(R.id.recycler_view)
-                        .findViewHolderForAdapterPosition(fieldPosition)?.itemView?.isShown == true
+                        .findViewHolderForLayoutPosition(fieldPosition)?.itemView?.isShown == true
                 }
                 ready
             }
@@ -740,7 +740,7 @@ class CodeSelectionUiTest {
                         }
                         instrumentation.runOnMainSync {
                             val list = parent!!.requireView().findViewById<RecyclerView>(R.id.recycler_view)
-                            checkNotNull(list.findViewHolderForAdapterPosition(1)).itemView
+                            checkNotNull(list.findViewHolderForLayoutPosition(1)).itemView
                                 .findViewById<View>(R.id.tv_open).performClick()
                         }
                         var preview: CodeDialog? = null
@@ -1177,7 +1177,12 @@ class CodeSelectionUiTest {
                         assertEquals(cursor - 1, dialog.binding.codeView.selectionStart)
                         assertEquals(cursor - 1, dialog.binding.codeView.selectionEnd)
                     }
-                } finally { event.recycle() }
+                } finally {
+                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                        @Suppress("DEPRECATION")
+                        event.recycle()
+                    }
+                }
             }
         } finally {
             File(artifacts, "native-preview-accessibility.txt").writeText(report.toString())
@@ -1340,7 +1345,7 @@ class CodeSelectionUiTest {
             assertTrue("Gesture must hit the visible editor at line $line, column $column",
                 visible.contains(point[0].toInt(), point[1].toInt()))
             point
-        }, Press.FINGER))
+        }, Press.FINGER, android.view.InputDevice.SOURCE_TOUCHSCREEN, android.view.MotionEvent.BUTTON_PRIMARY))
     }
 
     private fun editorPoint(line: Int, column: Int): FloatArray {
@@ -1405,7 +1410,13 @@ class CodeSelectionUiTest {
                 runCatching { screenshot("code-selection-share-timeout") }
                 "Share did not launch a chooser: $state"
             }) { chooser.get() != null }
-            val send = chooser.get()!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            val send = checkNotNull(
+                androidx.core.content.IntentCompat.getParcelableExtra(
+                    chooser.get()!!,
+                    Intent.EXTRA_INTENT,
+                    Intent::class.java
+                )
+            )
             assertEquals(Intent.ACTION_SEND, send.action)
             assertEquals("text/plain", send.type)
             assertEquals(expected, send.getStringExtra(Intent.EXTRA_TEXT))

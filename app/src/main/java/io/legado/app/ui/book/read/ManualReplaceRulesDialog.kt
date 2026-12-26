@@ -69,7 +69,7 @@ class ManualReplaceRulesDialog() : BaseDialogFragment(R.layout.dialog_recycler_v
             candidates = loaded
             val selected = savedInstanceState?.getLongArray("selectedIds")?.toList()
                 ?: if (sourceReplacement) arguments?.getLongArray("selectedIds")?.toList().orEmpty()
-                else book!!.config.manualReplaceRuleIds
+                else book?.config?.manualReplaceRuleIds.orEmpty()
             adapter.selectedIds.addAll(selected)
             adapter.selectedIds.retainAll(candidates.mapTo(hashSetOf(), ReplaceRule::id))
             adapter.setItems(candidates)
@@ -83,7 +83,8 @@ class ManualReplaceRulesDialog() : BaseDialogFragment(R.layout.dialog_recycler_v
             if (sourceReplacement) {
                 (parentFragment as? Callback)?.onManualSourceRulesSelected(ids, arguments?.getString("requestId"))
             } else {
-                book!!.config.manualReplaceRuleIds = ids
+                val targetBook = book ?: return@setOnClickListener
+                targetBook.config.manualReplaceRuleIds = ids
                 ReadBook.saveRead()
                 viewModel.replaceRuleChanged()
             }
@@ -159,7 +160,7 @@ class ManualReplaceRulesDialog() : BaseDialogFragment(R.layout.dialog_recycler_v
                 }
 
                 override fun getItemId(position: Int): ReplaceRule {
-                    return getItem(position)!!
+                    return checkNotNull(getItem(position)) { "Missing replace rule at position $position" }
                 }
 
                 override fun updateSelectState(position: Int, isSelected: Boolean): Boolean {

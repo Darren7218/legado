@@ -17,8 +17,9 @@ import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.withStyledAttributes
 import androidx.core.graphics.alpha
-import androidx.core.view.forEach
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.forEach
+import androidx.core.view.updatePadding
 import androidx.core.view.children
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.tabs.TabLayout
@@ -213,8 +214,16 @@ class TitleBar @JvmOverloads constructor(
 //            }
 
             if (fitStatusBar || fitNavigationBar) {
+                val initialLeft = paddingLeft
+                val initialRight = paddingRight
                 setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
-                    val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    val insets = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                    )
+                    updatePadding(
+                        left = initialLeft + insets.left,
+                        right = initialRight + insets.right,
+                    )
                     if (fitStatusBar) {
                         topPadding = insets.top
                     }

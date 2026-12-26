@@ -237,7 +237,7 @@ class TocReverseNavigationTest {
         instrumentation.runOnMainSync {
             val list = recycler() ?: return@runOnMainSync
             result = (0 until (list.adapter?.itemCount ?: 0)).mapNotNull { position ->
-                list.findViewHolderForAdapterPosition(position)?.itemView?.findViewById<TextView>(R.id.tv_chapter_name)?.text?.toString()
+                list.findViewHolderForLayoutPosition(position)?.itemView?.findViewById<TextView>(R.id.tv_chapter_name)?.text?.toString()
             }
         }
         return result

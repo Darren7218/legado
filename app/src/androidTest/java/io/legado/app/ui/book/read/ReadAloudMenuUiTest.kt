@@ -221,7 +221,7 @@ class ReadAloudMenuUiTest {
         scenario!!.onActivity { activity ->
             service = checkNotNull(readAloudService())
             // Keep the real service lifecycle/commands; voice availability is outside this gesture test.
-            service!!.clearTTS()
+            service.clearTTS()
             if (paused) ReadAloud.pause(activity) else ReadAloud.resume(activity)
             activity.showReadAloudControls()
         }
@@ -843,7 +843,7 @@ class ReadAloudMenuUiTest {
             coordinates[0] = location[0] + (column.start + column.end) / 2
             coordinates[1] = location[1] + (line.lineTop + line.lineBottom) / 2
         }
-        onView(withId(R.id.read_view)).perform(GeneralClickAction(Tap.LONG, { coordinates }, Press.FINGER))
+        onView(withId(R.id.read_view)).perform(GeneralClickAction(Tap.LONG, { coordinates }, Press.FINGER, android.view.InputDevice.SOURCE_TOUCHSCREEN, android.view.MotionEvent.BUTTON_PRIMARY))
         await("long press exposes the real selection popup") {
             it.textActionMenu.isShowing && it.findViewById<ReadView>(R.id.read_view).isTextSelected
         }
@@ -1021,7 +1021,6 @@ class ReadAloudMenuUiTest {
                     }
                     awaiting = CoroutineScope(Dispatchers.IO).async {
                         ReadBook.loadContentAwait(1, resetPageOffset = true)
-                        Unit
                     }
                 } else {
                     onView(withId(R.id.ll_back_to_speech)).perform(click())
