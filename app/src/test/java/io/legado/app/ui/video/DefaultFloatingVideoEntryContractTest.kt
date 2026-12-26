@@ -104,9 +104,10 @@ class DefaultFloatingVideoEntryContractTest {
 
         val destroy = activity.substringAfter("override fun onDestroy()")
         val cleanup = destroy.substringAfter("if (!forwardedToFloatingWindow) {")
-            .substringBefore("}")
+            .substringBefore("window.clearFlags")
         assertTrue(cleanup.contains("VideoPlay.saveRead()"))
         assertTrue(cleanup.contains("VideoPlay.stopLoading()"))
+        assertTrue(cleanup.contains("VideoPlay.releaseAllVideos()"))
         assertTrue(cleanup.contains("playerView.getCurrentPlayer().release()"))
 
         val sourceHelp = source("app/src/main/java/io/legado/app/help/source/SourceHelp.kt")

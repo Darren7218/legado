@@ -202,7 +202,8 @@ class Phase30And31ReaderMediaTest {
         assertTrue(httpAloud.contains("text.substring(paragraphStartPos.coerceIn(0, text.length))"))
 
         assertTrue(audioService.contains("MediaHelp.abandonFocus(mFocusRequest)"))
-        assertTrue(audioService.contains("if (!requestFocus()) return@runIfPlaybackCurrent"))
+        assertTrue(audioService.contains("if (!requestFocus()) {"))
+        assertTrue(audioService.contains("pause(abandonFocus = false)"))
         assertTrue(audioService.contains("if (isDestroyed) return"))
 
         assertTrue(videoPlay.contains("loadScope.coroutineContext.cancelChildren()"))

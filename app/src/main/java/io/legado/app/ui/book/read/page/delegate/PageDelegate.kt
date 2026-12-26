@@ -71,6 +71,8 @@ abstract class PageDelegate(protected val readView: ReadView) {
         readView.invalidate()
     }
 
+    private var stopScrollGeneration = 0L
+
     protected fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, animationSpeed: Int) {
         if (viewWidth <= 0 || viewHeight <= 0) return
         val duration = if (dx != 0) {
@@ -79,6 +81,7 @@ abstract class PageDelegate(protected val readView: ReadView) {
             (animationSpeed * abs(dy)) / viewHeight
         }
         scroller.startScroll(startX, startY, dx, dy, duration)
+        stopScrollGeneration++
         isRunning = true
         isStarted = true
         readView.invalidate()
@@ -86,7 +89,9 @@ abstract class PageDelegate(protected val readView: ReadView) {
 
     protected fun stopScroll() {
         isStarted = false
+        val generation = ++stopScrollGeneration
         readView.post {
+            if (generation != stopScrollGeneration || isStarted || readView.isTouching) return@post
             isMoved = false
             isRunning = false
             readView.invalidate()

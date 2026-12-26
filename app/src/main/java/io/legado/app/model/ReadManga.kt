@@ -246,48 +246,29 @@ object ReadManga : CoroutineScope by MainScope() {
         if (canceled || chapter.bookUrl != book?.bookUrl || chapter.index !in durChapterIndex - 1..durChapterIndex + 1) {
             return
         }
-        when (val offset = chapter.index - durChapterIndex) {
-            0 -> {
-                if (content == null) {
-                    withContext(Main) { mCallback?.loadFail(errorMsg) }
-                    return
-                }
-                if (content.isEmpty() && !chapter.isVolume) {
-                    withContext(Main) { mCallback?.loadFail("正文内容为空") }
-                    return
-                }
-                val mangaChapter = getManageChapter(chapter, content)
-                if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-                    withContext(Main) { mCallback?.loadFail("正文没有图片") }
-                    return
-                }
-                withContext(Main) {
-                    if (chapter.bookUrl == book?.bookUrl && chapter.index == durChapterIndex) {
-                        curMangaChapter = mangaChapter
-                        mCallback?.upContent()
-                    }
-                }
+        val initialOffset = chapter.index - durChapterIndex
+        if (content == null) {
+            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail(errorMsg) }
+            return
+        }
+        if (content.isEmpty() && !chapter.isVolume) {
+            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail("正文内容为空") }
+            return
+        }
+        val mangaChapter = getManageChapter(chapter, content)
+        if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
+            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail("正文没有图片") }
+            return
+        }
+        withContext(Main) {
+            if (chapter.bookUrl != book?.bookUrl) return@withContext
+            when (chapter.index - durChapterIndex) {
+                -1 -> prevMangaChapter = mangaChapter
+                0 -> curMangaChapter = mangaChapter
+                1 -> nextMangaChapter = mangaChapter
+                else -> return@withContext
             }
-
-            -1, 1 -> {
-                if (content == null || (!chapter.isVolume && content.isEmpty())) {
-                    return
-                }
-                val mangaChapter = getManageChapter(chapter, content)
-                if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-                    return
-                }
-
-                withContext(Main) {
-                    if (chapter.bookUrl != book?.bookUrl) return@withContext
-                    when (chapter.index - durChapterIndex) {
-                        -1 -> prevMangaChapter = mangaChapter
-                        1 -> nextMangaChapter = mangaChapter
-                        else -> return@withContext
-                    }
-                    mCallback?.upContent()
-                }
-            }
+            mCallback?.upContent()
         }
     }
 

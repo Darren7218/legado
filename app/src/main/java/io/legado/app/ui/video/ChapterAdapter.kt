@@ -55,6 +55,9 @@ class ChapterAdapter(
     @SuppressLint("NotifyDataSetChanged")
     fun updateData(newToc: List<BookChapter>?) {
         this.chapters = newToc ?: return
+        if (selectedPosition !in chapters.indices) {
+            selectedPosition = RecyclerView.NO_POSITION
+        }
         notifyDataSetChanged() //全量更新
     }
 
@@ -69,15 +72,15 @@ class ChapterAdapter(
                 tvChapterName.setTextColor(ContextCompat.getColor(itemView.context,R.color.primaryText))
             }
             itemView.setOnClickListener {
+                val pos = bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION || pos !in chapters.indices) return@setOnClickListener
                 val previousPosition = selectedPosition
-                selectedPosition = bindingAdapterPosition
-                if (previousPosition >= 0) {
+                selectedPosition = pos
+                if (previousPosition in chapters.indices) {
                     notifyItemChanged(previousPosition) //更新之前的
                 }
-                if (selectedPosition >= 0) {
-                    notifyItemChanged(selectedPosition) //更新当前选中的
-                }
-                onChapterClick(chapter, selectedPosition)
+                notifyItemChanged(pos) //更新当前选中的
+                onChapterClick(chapters[pos], pos)
             }
         }
     }

@@ -375,7 +375,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     /**
      * 加载播放URL
      */
-    private fun loadPlayUrl() {
+    private fun loadPlayUrl(generation: Long = currentPlaybackGeneration()) {
         val index = durChapterIndex
         if (addLoading(index)) {
             val book = book
@@ -405,7 +405,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                         chapter,
                     )
                 }.onSuccess { cachedAudio ->
-                    if (!isCurrentChapter(book.bookUrl, chapter, cacheKey)) {
+                    if (!isCurrentChapter(book.bookUrl, chapter, cacheKey) || generation != currentPlaybackGeneration()) {
                         removeLoading(index)
                         return@onSuccess
                     }
@@ -425,7 +425,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                         upPlayUrl()
                         preloadNextPlayUrl(index)
                     } else if (source != null && preloadKey != null) {
-                        loadRemotePlayUrl(book, source, chapter, preloadKey)
+                        loadRemotePlayUrl(book, source, chapter, preloadKey, generation)
                     } else {
                         removeLoading(index)
                         appCtx.toastOnUi("book source is null")
@@ -433,9 +433,10 @@ object AudioPlay : CoroutineScope by MainScope() {
                 }.onError {
                     AppLog.put("Read audio cache failed\n${it.localizedMessage}", it)
                     if (isCurrentChapter(book.bookUrl, chapter, cacheKey) &&
+                        generation == currentPlaybackGeneration() &&
                         source != null && preloadKey != null
                     ) {
-                        loadRemotePlayUrl(book, source, chapter, preloadKey)
+                        loadRemotePlayUrl(book, source, chapter, preloadKey, generation)
                     } else {
                         removeLoading(index)
                     }
@@ -454,9 +455,14 @@ object AudioPlay : CoroutineScope by MainScope() {
         bookSource: BookSource,
         chapter: BookChapter,
         preloadKey: AudioPlayUrlKey,
+        generation: Long,
     ) {
         clearPlayingCache()
         playUrlPreloadStore.consume(preloadKey)?.let { preloaded ->
+            if (generation != currentPlaybackGeneration() || book.bookUrl != AudioPlay.book?.bookUrl) {
+                removeLoading(chapter.index)
+                return
+            }
             durPlayUrl = preloaded.url
             durMediaUrl = preloaded.url
             durLyric = preloaded.lyric
@@ -474,7 +480,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                 if (content.isEmpty()) {
                     appCtx.toastOnUi("未获取到资源链接")
                 } else {
-                    contentLoadFinish(chapter, content)
+                    contentLoadFinish(book.bookUrl, chapter, content, generation)
                 }
             }.onError {
                 AppLog.put("获取资源链接出错\n$it", it, true)
@@ -500,14 +506,21 @@ object AudioPlay : CoroutineScope by MainScope() {
     /**
      * 加载完成
      */
-    private fun contentLoadFinish(chapter: BookChapter, content: String) {
-        if (chapter.index == book?.durChapterIndex) {
-            clearPlayingCache()
-            durPlayUrl = content
-            durMediaUrl = content
-            durLyric = chapter.getVariable("lyric")
-            upPlayUrl()
-            preloadNextPlayUrl(chapter.index)
+    private fun contentLoadFinish(
+        bookUrl: String,
+        chapter: BookChapter,
+        content: String,
+        generation: Long,
+    ) {
+        runIfPlaybackCurrent(generation) {
+            if (bookUrl == book?.bookUrl && chapter.index == durChapterIndex) {
+                clearPlayingCache()
+                durPlayUrl = content
+                durMediaUrl = content
+                durLyric = chapter.getVariable("lyric")
+                upPlayUrl()
+                preloadNextPlayUrl(chapter.index)
+            }
         }
     }
 
@@ -859,6 +872,7 @@ object AudioPlay : CoroutineScope by MainScope() {
     }
 
     private fun invalidatePlayback(): Long = synchronized(this) {
+        coroutineContext.cancelChildren()
         playbackGeneration.incrementAndGet()
     }
 
@@ -891,7 +905,7 @@ object AudioPlay : CoroutineScope by MainScope() {
         Coroutine.async {
             synchronized(this@AudioPlay) {
                 if (generation == playbackGeneration.get()) {
-                    loadPlayUrl()
+                    loadPlayUrl(generation)
                 }
             }
         }

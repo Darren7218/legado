@@ -256,6 +256,9 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         if (startResult == START_NOT_STICKY) return startResult
         if (!Settings.canDrawOverlays(this)) {
             io.legado.app.constant.AppLog.put("缺少悬浮窗权限，无法从服务启动视频悬浮窗")
+            if (intent?.getBooleanExtra("isNew", true) == false) {
+                VideoPlay.release()
+            }
             stopSelfResult(startId)
             return START_NOT_STICKY
         }

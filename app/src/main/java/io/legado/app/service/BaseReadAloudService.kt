@@ -541,12 +541,19 @@ abstract class BaseReadAloudService : BaseService(),
                 .submit()
             try {
                 val loaded = target.get()
-                loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false) ?: loaded
+                val copyConfig = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    loaded.config == Bitmap.Config.HARDWARE
+                ) {
+                    Bitmap.Config.ARGB_8888
+                } else {
+                    loaded.config ?: Bitmap.Config.ARGB_8888
+                }
+                loaded.copy(copyConfig, false)
             } finally {
                 Glide.with(this@BaseReadAloudService).clear(target)
             }
         }.onSuccess {
-            if (isDestroyed) return@onSuccess
+            if (isDestroyed || it == null) return@onSuccess
             if (it.width > 16 && it.height > 16) {
                 cover = it
                 upReadAloudNotification()
@@ -845,7 +852,11 @@ abstract class BaseReadAloudService : BaseService(),
             }
             if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
                 toLast = true
-                ReadBook.moveToPrevChapter(true, syncReadAloudFollow = true)
+                if (shouldSyncSpeechNavigation()) {
+                    ReadBook.moveToPrevChapter(true, syncReadAloudFollow = true)
+                } else {
+                    loadSpeechChapterOnly(speechChapterIndex() - 1)
+                }
                 return
             }
             textChapter?.let {
@@ -862,7 +873,11 @@ abstract class BaseReadAloudService : BaseService(),
             play()
         } else {
             toLast = true
-            ReadBook.moveToPrevChapter(true, syncReadAloudFollow = true)
+            if (shouldSyncSpeechNavigation()) {
+                ReadBook.moveToPrevChapter(true, syncReadAloudFollow = true)
+            } else {
+                loadSpeechChapterOnly(speechChapterIndex() - 1)
+            }
         }
     }
 
@@ -1331,9 +1346,18 @@ abstract class BaseReadAloudService : BaseService(),
                 .split("\n")
                 .filter { it.isNotEmpty() }
             if (contentList.isNotEmpty()) {
-                upTtsProgress(0)
+                if (toLast) {
+                    toLast = false
+                    nowSpeak = contentList.lastIndex
+                    val totalLen = contentList.sumOf { it.length + 1 }
+                    readAloudNumber = (totalLen - contentList.last().length - 1).coerceAtLeast(0)
+                    upTtsProgress(readAloudNumber)
+                } else {
+                    upTtsProgress(0)
+                }
                 play()
             } else {
+                toLast = false
                 stopSelf()
             }
         }.onError(Main) {

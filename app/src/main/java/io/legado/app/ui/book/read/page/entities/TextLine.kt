@@ -181,6 +181,7 @@ data class TextLine(
 
     fun getColumn(index: Int): BaseColumn {
         val snapshot = columnsSnapshot
+        if (index < 0) return snapshot.first()
         return snapshot.getOrElse(index) {
             snapshot.last()
         }
@@ -607,30 +608,37 @@ data class TextLine(
                 val ink = scratchRect.get()!!.apply { setEmpty() }
                 val border = 1f.dpToPx()
                 val basePaint = PaintPool.obtain()
-                for (i in index until endIndex) {
-                    val column = columns[i] as TextBaseColumn
-                    basePaint.set(if (column is TextHtmlColumn) ChapterProvider.contentPaint else textPaint)
-                    if (column is TextHtmlColumn) basePaint.textSize = column.mTextSize
-                    val paint = HighlightDraw.obtainTextPaint(basePaint, column.highlightStyle!!, 0, column.charData)
-                    paint.getTextBounds(column.charData, 0, column.charData.length, ink)
-                    if (!ink.isEmpty) {
-                        val offset = (column as? TextColumn)?.drawOffset ?: 0f
-                        val origin = column.start + offset +
-                            if (atLeastApi35) paint.letterSpacing * paint.textSize * 0.5f else 0f
-                        val inkTop = baseline + ink.top
-                        val inkBottom = baseline + ink.bottom
-                        leftRadius = minOf(leftRadius, HighlightGeometry.pillRadiusX(
-                            padding, origin + ink.left - left, inkTop, inkBottom,
-                            band.top, band.bottom, border
-                        ))
-                        rightRadius = minOf(rightRadius, HighlightGeometry.pillRadiusX(
-                            padding, right - origin - ink.right, inkTop, inkBottom,
-                            band.top, band.bottom, border
-                        ))
+                try {
+                    for (i in index until endIndex) {
+                        val column = columns[i] as TextBaseColumn
+                        val columnStyle = column.highlightStyle ?: continue
+                        basePaint.set(if (column is TextHtmlColumn) ChapterProvider.contentPaint else textPaint)
+                        if (column is TextHtmlColumn) basePaint.textSize = column.mTextSize
+                        val paint = HighlightDraw.obtainTextPaint(basePaint, columnStyle, 0, column.charData)
+                        try {
+                            paint.getTextBounds(column.charData, 0, column.charData.length, ink)
+                            if (!ink.isEmpty) {
+                                val offset = (column as? TextColumn)?.drawOffset ?: 0f
+                                val origin = column.start + offset +
+                                    if (atLeastApi35) paint.letterSpacing * paint.textSize * 0.5f else 0f
+                                val inkTop = baseline + ink.top
+                                val inkBottom = baseline + ink.bottom
+                                leftRadius = minOf(leftRadius, HighlightGeometry.pillRadiusX(
+                                    padding, origin + ink.left - left, inkTop, inkBottom,
+                                    band.top, band.bottom, border
+                                ))
+                                rightRadius = minOf(rightRadius, HighlightGeometry.pillRadiusX(
+                                    padding, right - origin - ink.right, inkTop, inkBottom,
+                                    band.top, band.bottom, border
+                                ))
+                            }
+                        } finally {
+                            HighlightDraw.recycleTextPaint(paint)
+                        }
                     }
-                    HighlightDraw.recycleTextPaint(paint)
+                } finally {
+                    PaintPool.recycle(basePaint)
                 }
-                PaintPool.recycle(basePaint)
             }
             HighlightDraw.drawFillRun(
                 canvas,

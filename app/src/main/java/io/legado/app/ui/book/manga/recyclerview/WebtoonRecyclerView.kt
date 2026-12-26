@@ -164,6 +164,13 @@ class WebtoonRecyclerView @JvmOverloads constructor(
                 activeAnimator = null
                 isZooming = false
                 currentScale = toRate
+                if (toRate >= 1f) {
+                    layoutParams.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    if (originalHeight > 0) {
+                        halfHeight = originalHeight / 2
+                    }
+                    requestLayout()
+                }
             }
         }
         activeAnimator = animatorSet
@@ -210,6 +217,11 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     fun resetZoom() {
+        layoutParams.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        if (originalHeight > 0) {
+            halfHeight = originalHeight / 2
+        }
+        requestLayout()
         zoom(currentScale, DEFAULT_RATE, x, 0f, y, 0f)
     }
 

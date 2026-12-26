@@ -116,6 +116,7 @@ class TTSReadAloudService : BaseReadAloudService() {
             textToSpeech?.let {
                 it.setOnUtteranceProgressListener(ttsUtteranceListener)
                 ttsInitFinish = true
+                upSpeechRate(reset = false)
                 if (pause) return
                 play()
             }

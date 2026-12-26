@@ -422,7 +422,11 @@ class AudioPlayService : BaseService(),
                         exoPlayer.setMediaItem(resolvedItem)
                     }
                     position = startPosition
-                    if (!requestFocus()) return@runIfPlaybackCurrent
+                    if (!requestFocus()) {
+                        AudioPlay.upLoading(false)
+                        pause(abandonFocus = false)
+                        return@runIfPlaybackCurrent
+                    }
                     if (useWakeLock) {
                         wakeLock.acquire()
                         wifiLock?.acquire()
@@ -519,7 +523,11 @@ class AudioPlayService : BaseService(),
             }
             var startProgress = false
             val resumed = AudioPlay.runIfPlaybackCurrent(generation) {
-                if (!requestFocus()) return@runIfPlaybackCurrent
+                if (!requestFocus()) {
+                    AudioPlay.upLoading(false)
+                    pause(abandonFocus = false)
+                    return@runIfPlaybackCurrent
+                }
                 if (useWakeLock) {
                     wakeLock.acquire()
                     wifiLock?.acquire()

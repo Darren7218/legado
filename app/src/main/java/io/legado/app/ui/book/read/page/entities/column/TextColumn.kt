@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.os.Build
 import androidx.annotation.Keep
 import io.legado.app.help.HighlightStyle
+import io.legado.app.help.PaintPool
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.HighlightDraw
@@ -82,23 +83,32 @@ data class TextColumn(
             styleTextColor != 0 -> styleTextColor
             else -> textLine.textColor
         }
-        if (textPaint.color != baseTextColor) {
-            textPaint.color = baseTextColor
+        val basePaint = PaintPool.obtain()
+        try {
+            basePaint.set(textPaint)
+            if (basePaint.color != baseTextColor) {
+                basePaint.color = baseTextColor
+            }
+            val styledPaint = style?.takeIf {
+                it.textColor != 0 || it.bold || it.italic || it.shadow != null ||
+                    it.resolvedFontPath.isNotEmpty() || it.changesTextMetrics
+            }?.let { HighlightDraw.obtainTextPaint(basePaint, it, textColor, charData) }
+            try {
+                val drawPaint = styledPaint ?: basePaint
+                val y = textLine.lineBase - textLine.lineTop
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    val letterSpacing = drawPaint.letterSpacing * drawPaint.textSize
+                    val letterSpacingHalf = letterSpacing * 0.5f
+                    canvas.drawText(charData, start + drawOffset + letterSpacingHalf, y, drawPaint)
+                } else {
+                    canvas.drawText(charData, start + drawOffset, y, drawPaint)
+                }
+            } finally {
+                styledPaint?.let(HighlightDraw::recycleTextPaint)
+            }
+        } finally {
+            PaintPool.recycle(basePaint)
         }
-        val styledPaint = style?.takeIf {
-            it.textColor != 0 || it.bold || it.italic || it.shadow != null ||
-                it.resolvedFontPath.isNotEmpty() || it.changesTextMetrics
-        }?.let { HighlightDraw.obtainTextPaint(textPaint, it, textColor, charData) }
-        val drawPaint = styledPaint ?: textPaint
-        val y = textLine.lineBase - textLine.lineTop
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            val letterSpacing = drawPaint.letterSpacing * drawPaint.textSize
-            val letterSpacingHalf = letterSpacing * 0.5f
-            canvas.drawText(charData, start + drawOffset + letterSpacingHalf, y, drawPaint)
-        } else {
-            canvas.drawText(charData, start + drawOffset, y, drawPaint)
-        }
-        styledPaint?.let(HighlightDraw::recycleTextPaint)
         style?.takeIf { it.underline == null }?.emphasis?.let {
             HighlightDraw.drawEmphasis(
                 canvas,

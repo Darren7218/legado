@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
@@ -179,7 +180,8 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         if (isNew &&
             intent.action == null &&
             VideoPlay.defaultFloatWindow &&
-            !intent.getBooleanExtra("forceNormalPlayer", false)
+            !intent.getBooleanExtra("forceNormalPlayer", false) &&
+            Settings.canDrawOverlays(this)
         ) {
             forwardedToFloatingWindow = true
             intent.putExtra("forwardedToFloatingWindow", true)
@@ -206,9 +208,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             val bookUrl = intent.getStringExtra("bookUrl")
             val record = intent.getStringExtra("record")
             VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
+            viewModel.upStarMenuData.observe(this) { upStarMenu() }
             setupPlayerView()
-            initView()
-            upView()
+            binding.root.setBackgroundColor(backgroundColor)
+            binding.data.invisible()
+            binding.chaptersContainer.invisible()
             lifecycleScope.launch {
                 val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     VideoPlay.initSource(sourceKey, sourceType, bookUrl, record)
@@ -218,11 +222,14 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                     super.finish()
                     return@launch
                 }
+                initView()
+                invalidateOptionsMenu()
                 VideoPlay.startPlay(playerView)
                 VideoPlay.saveRead()
                 upView()
             }
         } else {
+            viewModel.upStarMenuData.observe(this) { upStarMenu() }
             VideoPlay.clonePlayState(playerView)
             playerView.setSurfaceToPlay()
             playerView.startAfterPrepared()
@@ -241,7 +248,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun initView() {
-        viewModel.upStarMenuData.observe(this) { upStarMenu() }
         binding.root.setBackgroundColor(backgroundColor)
         val book = VideoPlay.book
         if (book == null) {
@@ -249,6 +255,8 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             binding.chaptersContainer.invisible()
             return
         }
+        binding.data.visible()
+        binding.chaptersContainer.visible()
         showBook(book)
         if (VideoPlay.episodes.isNullOrEmpty()) {
             binding.chapters.gone()
@@ -478,6 +486,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
 
     private fun scrollToDurChapter(recyclerView: RecyclerView, index: Int) {
         recyclerView.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            val adapter = recyclerView.adapter as? ChapterAdapter ?: return@postDelayed
+            if (index !in 0 until adapter.itemCount) return@postDelayed
             val layoutManager = recyclerView.layoutManager as? LinearLayoutManager
             layoutManager?.run {
                 val smoothScroller = object : LinearSmoothScroller(this@VideoPlayerActivity) {
@@ -488,8 +499,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 smoothScroller.targetPosition = index
                 this.startSmoothScroll(smoothScroller)
             }
-            val adapter = recyclerView.adapter as? ChapterAdapter
-            adapter?.updateSelectedPosition(index)
+            adapter.updateSelectedPosition(index)
         }, 200)
     }
 
@@ -736,6 +746,10 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun startFloatingWindow() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
+            return
+        }
         VideoPlay.savePlayState(playerView)
         // 启动悬浮窗服务
         val intent = Intent(this, VideoPlayService::class.java).apply {
@@ -796,7 +810,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun callBackBookEnd() {
-        SourceCallBack.callBackBook(SourceCallBack.END_READ, VideoPlay.source as BookSource?, VideoPlay.book, VideoPlay.chapter)
+        SourceCallBack.callBackBook(SourceCallBack.END_READ, VideoPlay.source as? BookSource, VideoPlay.book, VideoPlay.chapter)
     }
 
     override fun updateFavorite(title: String?, group: String?) {
@@ -830,7 +844,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         if (!forwardedToFloatingWindow) {
             VideoPlay.saveRead()
             VideoPlay.stopLoading()
-            playerView.getCurrentPlayer().release()
+            if (!isChangingConfigurations) {
+                VideoPlay.releaseAllVideos()
+            } else {
+                playerView.getCurrentPlayer().release()
+            }
         }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }

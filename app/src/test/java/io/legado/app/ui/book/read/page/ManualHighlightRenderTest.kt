@@ -208,7 +208,7 @@ class ManualHighlightRenderTest {
             "src/main/java/io/legado/app/ui/book/read/page/provider/ChapterProvider.kt"
         )
 
-        assertTrue(text.contains("HighlightDraw.obtainTextPaint(textPaint, it, textColor, charData)"))
+        assertTrue(text.contains("HighlightDraw.obtainTextPaint(basePaint, it, textColor, charData)"))
         assertTrue(text.contains("HighlightDraw::recycleTextPaint"))
         assertTrue(html.contains("HighlightDraw.obtainTextPaint(textPaint, it, textColor, charData)"))
         assertTrue(html.contains("HighlightDraw::recycleTextPaint"))

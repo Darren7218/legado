@@ -166,7 +166,7 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         }
         val lastLineTop = visiblePage.lines.last().lineTop.toInt()
         val offset = lastLineTop - ChapterProvider.paddingTop
-        return -offset
+        return if (offset <= 0) -visibleHeight else -offset
     }
 
     private fun calcPrevPageOffset(): Int {
@@ -182,6 +182,6 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
         }
         val firstLineBottom = visiblePage.lines.first().lineBottom.toInt()
         val offset = visibleHeight - (firstLineBottom - ChapterProvider.paddingTop)
-        return offset
+        return if (offset <= 0) visibleHeight else offset
     }
 }

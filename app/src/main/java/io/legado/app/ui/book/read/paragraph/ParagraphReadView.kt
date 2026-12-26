@@ -583,13 +583,14 @@ class ParagraphReadView @JvmOverloads constructor(
                 holder.image.setOnClickListener { onImage?.invoke(item) }
                 val book = ReadBook.book ?: return
                 val src = item.imageSrc ?: return
+                val targetWidth = list.width.takeIf { it > 0 } ?: context.resources.displayMetrics.widthPixels
                 holder.imageJob = scope.launch {
                     var decoded: Bitmap? = null
                     try {
                         withContext(Dispatchers.IO) {
                             decoded = runCatching {
                                 ImageProvider.cacheImage(book, src, ReadBook.bookSource)
-                                ImageProvider.getImage(book, src, list.width.coerceAtLeast(1))
+                                ImageProvider.getImage(book, src, targetWidth)
                                     .copy(Bitmap.Config.ARGB_8888, false)
                             }.getOrNull()
                         }

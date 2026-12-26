@@ -107,6 +107,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     override fun onDetachedFromWindow() {
         isViewAttached = false
+        longScreenshot = false
+        scrollY = 0
         cancelHighlightTap()
         closePdfRenderer()
         super.onDetachedFromWindow()
@@ -758,8 +760,9 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         if (textLine.columns.isEmpty()) return
         selectStart.relativePagePos = relativePagePos
         selectStart.lineIndex = lineIndex
-        selectStart.columnIndex = max(0, charIndex).coerceAtMost(textLine.columns.lastIndex)
-        val textColumn = textLine.getColumn(charIndex)
+        val clampedIndex = max(0, charIndex).coerceAtMost(textLine.columns.lastIndex)
+        selectStart.columnIndex = clampedIndex
+        val textColumn = textLine.getColumn(clampedIndex)
         upSelectedStart(
             if (charIndex < textLine.columns.size) textColumn.start else textColumn.end,
             textLine.lineBottom + relativeOffset(relativePagePos),
@@ -785,8 +788,9 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         if (textLine.columns.isEmpty()) return
         selectEnd.relativePagePos = relativePage
         selectEnd.lineIndex = lineIndex
-        selectEnd.columnIndex = min(max(0, charIndex), textLine.columns.lastIndex)
-        val textColumn = textLine.getColumn(charIndex)
+        val clampedIndex = min(max(0, charIndex), textLine.columns.lastIndex)
+        selectEnd.columnIndex = clampedIndex
+        val textColumn = textLine.getColumn(clampedIndex)
         upSelectedEnd(
             if (charIndex > -1) textColumn.end else textColumn.start,
             textLine.lineBottom + relativeOffset(relativePage)
@@ -1115,13 +1119,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        when (event.action) {
+        when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 longScreenshot = true
                 scrollY = 0
             }
 
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
                 longScreenshot = false
                 scrollY = 0
             }

@@ -454,6 +454,13 @@ object VideoPlay : CoroutineScope by MainScope(){
 
     fun initSource(sourceKey: String?, sourceType: Int?, bookUrl: String?, record:String?): Boolean {
         isLoading = true
+        book = null
+        toc = null
+        chapter = null
+        volumes.clear()
+        episodes = null
+        rssStar = null
+        rssRecord = null
         source = sourceKey?.let {
             when (sourceType) {
                 SourceType.book -> appDb.bookSourceDao.getBookSource(it)

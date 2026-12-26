@@ -1586,12 +1586,20 @@ object ReadBook : CoroutineScope by MainScope() {
             )
             when (val offset = chapter.index - durChapterIndex) {
                 0 -> curChapterLoadingLock.withLock {
-                    withContext(Main) {
+                    val isLive = withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         ensureActive()
+                        if (chapter.index - durChapterIndex != offset) {
+                            return@withContext false
+                        }
                         curTextChapter?.invalidateHighlightRuleMatches()
                         curTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
+                        true
+                    }
+                    if (!isLive) {
+                        textChapter.cancelLayout()
+                        return@async
                     }
                     callBack?.upMenuView()
                     var available = false
@@ -1635,12 +1643,20 @@ object ReadBook : CoroutineScope by MainScope() {
                 }
 
                 -1 -> prevChapterLoadingLock.withLock {
-                    withContext(Main) {
+                    val isLive = withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         ensureActive()
+                        if (chapter.index - durChapterIndex != offset) {
+                            return@withContext false
+                        }
                         prevTextChapter?.invalidateHighlightRuleMatches()
                         prevTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
+                        true
+                    }
+                    if (!isLive) {
+                        textChapter.cancelLayout()
+                        return@async
                     }
                     textChapter.layoutChannel.receiveAsFlow().collect { ensureContentCurrent(book, contentToken) }
                     if (upContent) {
@@ -1653,12 +1669,20 @@ object ReadBook : CoroutineScope by MainScope() {
                 }
 
                 1 -> nextChapterLoadingLock.withLock {
-                    withContext(Main) {
+                    val isLive = withContext(Main) {
                         ensureContentCurrent(book, contentToken)
                         ensureActive()
+                        if (chapter.index - durChapterIndex != offset) {
+                            return@withContext false
+                        }
                         nextTextChapter?.invalidateHighlightRuleMatches()
                         nextTextChapter = textChapter
                         observeHighlightRuleLayout(textChapter)
+                        true
+                    }
+                    if (!isLive) {
+                        textChapter.cancelLayout()
+                        return@async
                     }
                     for (page in textChapter.layoutChannel) {
                         ensureContentCurrent(book, contentToken)
@@ -1729,11 +1753,19 @@ object ReadBook : CoroutineScope by MainScope() {
                     textChapter = chapterLayout
                     when (val offset = chapter.index - durChapterIndex) {
                         0 -> curChapterLoadingLock.withLock {
-                            withContext(Main) {
+                            val isLive = withContext(Main) {
                                 ensureContentCurrent(book, contentToken)
+                                if (chapter.index - durChapterIndex != offset) {
+                                    return@withContext false
+                                }
                                 curTextChapter?.cancelLayout()
                                 curTextChapter = chapterLayout
                                 observeHighlightRuleLayout(chapterLayout)
+                                true
+                            }
+                            if (!isLive) {
+                                chapterLayout.cancelLayout()
+                                return@coroutineScope
                             }
                             callBack?.upMenuView()
                             var available = false
@@ -1777,11 +1809,19 @@ object ReadBook : CoroutineScope by MainScope() {
                         }
 
                         -1 -> prevChapterLoadingLock.withLock {
-                            withContext(Main) {
+                            val isLive = withContext(Main) {
                                 ensureContentCurrent(book, contentToken)
+                                if (chapter.index - durChapterIndex != offset) {
+                                    return@withContext false
+                                }
                                 prevTextChapter?.cancelLayout()
                                 prevTextChapter = chapterLayout
                                 observeHighlightRuleLayout(chapterLayout)
+                                true
+                            }
+                            if (!isLive) {
+                                chapterLayout.cancelLayout()
+                                return@coroutineScope
                             }
                             chapterLayout.layoutChannel.receiveAsFlow()
                                 .collect { ensureContentCurrent(book, contentToken) }
@@ -1795,11 +1835,19 @@ object ReadBook : CoroutineScope by MainScope() {
                         }
 
                         1 -> nextChapterLoadingLock.withLock {
-                            withContext(Main) {
+                            val isLive = withContext(Main) {
                                 ensureContentCurrent(book, contentToken)
+                                if (chapter.index - durChapterIndex != offset) {
+                                    return@withContext false
+                                }
                                 nextTextChapter?.cancelLayout()
                                 nextTextChapter = chapterLayout
                                 observeHighlightRuleLayout(chapterLayout)
+                                true
+                            }
+                            if (!isLive) {
+                                chapterLayout.cancelLayout()
+                                return@coroutineScope
                             }
                             for (page in chapterLayout.layoutChannel) {
                                 ensureContentCurrent(book, contentToken)
@@ -2079,6 +2127,14 @@ object ReadBook : CoroutineScope by MainScope() {
             if (clearAll || index !in durChapterIndex - 1..durChapterIndex + 1) {
                 job.cancel()
                 iterator.remove()
+            }
+        }
+        val awaitIterator = chapterAwaitLoadingJobs.iterator()
+        while (awaitIterator.hasNext()) {
+            val (index, job) = awaitIterator.next()
+            if (clearAll || index !in durChapterIndex - 1..durChapterIndex + 1) {
+                job.cancel()
+                awaitIterator.remove()
             }
         }
     }
