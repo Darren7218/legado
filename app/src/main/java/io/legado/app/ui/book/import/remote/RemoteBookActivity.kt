@@ -23,6 +23,7 @@ import io.legado.app.ui.book.import.BaseImportBookActivity
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.FileDoc
+import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.find
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.showHelp
@@ -46,6 +47,7 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     private var groupMenu: SubMenu? = null
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        binding.root.applyNavigationBarPadding(withInitialPadding = true)
         searchView.queryHint = getString(R.string.screen) + " • " + getString(R.string.remote_book)
         onBackPressedDispatcher.addCallback(this) {
             if (!goBackDir()) {

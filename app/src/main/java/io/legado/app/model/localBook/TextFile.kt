@@ -36,12 +36,12 @@ class TextFile(private var book: Book) {
 
         @Synchronized
         private fun getTextFile(book: Book): TextFile {
-            if (textFile == null || textFile?.book?.bookUrl != book.bookUrl || book.isLocalModified()) {
-                textFile = TextFile(book)
-                return textFile!!
+            val current = textFile
+            if (current == null || current.book.bookUrl != book.bookUrl || book.isLocalModified()) {
+                return TextFile(book).also { textFile = it }
             }
-            textFile?.book = book
-            return textFile!!
+            current.book = book
+            return current
         }
 
         @Synchronized
@@ -418,15 +418,16 @@ class TextFile(private var book: Book) {
             }
             toc.lastOrNull()?.let { chapter ->
                 //章节字数太多进行拆分
-                if (book.getSplitLongChapter() && chapter.end!! - chapter.start!! > maxLengthWithToc) {
-                    val end = chapter.end!!
-                    chapter.end = chapter.start
+                val start = chapter.start
+                val end = chapter.end
+                if (book.getSplitLongChapter() && start != null && end != null && end - start > maxLengthWithToc) {
+                    chapter.end = start
                     chapter.isVolume = true
                     chapter.tag = null
                     val lastTitle = chapter.title
                     lastVolumeTitle.value = lastTitle
                     val (chapters, _) = analyze(
-                        chapter.start!!, end
+                        start, end
                     )
                     chapters.forEachIndexed { index, bookChapter ->
                         bookChapter.title = "$lastTitle(${index + 1})"
@@ -548,8 +549,9 @@ class TextFile(private var book: Book) {
                         lastChapterWordCount = content.length
                         val chapter = BookChapter()
                         chapter.title = "第${blockPos}章($chapterPos)"
-                        chapter.start = toc.lastOrNull()?.end ?: curOffset
-                        chapter.end = chapter.start!! + end - chapterOffset
+                        val chapterStart = toc.lastOrNull()?.end ?: curOffset
+                        chapter.start = chapterStart
+                        chapter.end = chapterStart + end - chapterOffset
                         chapter.wordCount = StringUtils.wordCountFormat(content.length)
                         toc.add(chapter)
                         //减去已经被分配的长度
@@ -572,14 +574,15 @@ class TextFile(private var book: Book) {
             if (bufferStart > 100 || toc.isEmpty()) {
                 val chapter = BookChapter()
                 chapter.title = "第${blockPos}章(${chapterPos})"
-                chapter.start = toc.lastOrNull()?.end ?: curOffset
-                chapter.end = chapter.start!! + bufferStart
+                val chapterStart = toc.lastOrNull()?.end ?: curOffset
+                chapter.start = chapterStart
+                chapter.end = chapterStart + bufferStart
                 chapter.wordCount = StringUtils.wordCountFormat(content.length)
                 toc.add(chapter)
             } else {
                 val wordCount = lastChapterWordCount + content.length
                 toc.lastOrNull()?.let {
-                    it.end = it.end!! + bufferStart
+                    it.end = (it.end ?: curOffset) + bufferStart
                     it.wordCount = StringUtils.wordCountFormat(wordCount)
                 }
             }

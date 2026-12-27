@@ -82,6 +82,7 @@ import io.legado.app.utils.setMarkdown
 import io.legado.app.utils.setTintMutate
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
+import io.legado.app.utils.startForegroundServiceCompat
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.toggleSystemBar
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -192,8 +193,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
             forwardedToFloatingWindow = true
             intent.putExtra("forwardedToFloatingWindow", true)
             playerView.needDestroy = false
-            ContextCompat.startForegroundService(
-                this,
+            startForegroundServiceCompat(
                 Intent(intent).setClass(this, VideoPlayService::class.java)
             )
             super.finish()
@@ -768,7 +768,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         val intent = Intent(this, VideoPlayService::class.java).apply {
             putExtra("isNew", false)
         }
-        ContextCompat.startForegroundService(this, intent)
+        startForegroundServiceCompat(intent)
         forwardedToFloatingWindow = true
         playerView.needDestroy = false
         super.finish() // 避免未加书架的视频被 finish() 提前删除或弹窗

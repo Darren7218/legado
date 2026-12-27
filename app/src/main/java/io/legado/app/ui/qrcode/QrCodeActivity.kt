@@ -13,6 +13,7 @@ import io.legado.app.base.BaseActivity
 import io.legado.app.databinding.ActivityQrcodeCaptureBinding
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.utils.QRCodeUtils
+import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.readBytes
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -61,6 +62,7 @@ class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultC
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        binding.root.applyNavigationBarPadding(withInitialPadding = true)
         val fTag = "qrCodeFragment"
         if (supportFragmentManager.findFragmentByTag(fTag) == null) {
             val qrCodeFragment = QrCodeFragment()

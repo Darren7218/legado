@@ -496,7 +496,7 @@ data class TextLine(
             2f.dpToPx()
         )
         if (points.size < 4) return
-        val path = scratchPath.get()!!.apply { reset() }
+        val path = scratchPath.get()?.apply { reset() } ?: return
         path.moveTo(points[0], points[1])
         var index = 2
         while (index < points.size) {
@@ -512,7 +512,7 @@ data class TextLine(
         val baseline = lineBase - lineTop
         var left = Float.POSITIVE_INFINITY
         var right = Float.NEGATIVE_INFINITY
-        val ink = scratchRect.get()!!.apply { setEmpty() }
+        val ink = scratchRect.get()?.apply { setEmpty() } ?: return (0f to 0f)
         val base = PaintPool.obtain()
         try {
             for (index in start until end) {
@@ -605,7 +605,7 @@ data class TextLine(
                         break
                     }
                 }
-                val ink = scratchRect.get()!!.apply { setEmpty() }
+                val ink = scratchRect.get()?.apply { setEmpty() } ?: continue
                 val border = 1f.dpToPx()
                 val basePaint = PaintPool.obtain()
                 try {

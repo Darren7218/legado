@@ -31,7 +31,7 @@ class ExploreShowAdapter(context: Context, val callBack: CallBack) :
             bind(binding, item)
         } else {
             for (i in payloads.indices) {
-                val bundle = payloads[i] as Bundle
+                val bundle = payloads[i] as? Bundle ?: continue
                 bindChange(binding, item, bundle)
             }
         }

@@ -58,6 +58,7 @@ import io.legado.app.utils.isJsonArray
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.servicePendingIntent
+import io.legado.app.utils.startForegroundServiceCompat
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
@@ -119,8 +120,7 @@ class AudioPlayService : BaseService(),
         internal fun updateNotification(context: Context) {
             if (isRun) {
                 runCatching {
-                    ContextCompat.startForegroundService(
-                        context,
+                    context.startForegroundServiceCompat(
                         Intent(context, AudioPlayService::class.java)
                             .setAction(ACTION_UPDATE_NOTIFICATION),
                     )

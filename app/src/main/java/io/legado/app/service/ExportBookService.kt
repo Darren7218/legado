@@ -568,7 +568,11 @@ class ExportBookService : BaseService() {
                 val blockTop = lineTops[startLine]
                 val blockBottom = lineBottoms[endLine - 1]
                 val blockHeight = (blockBottom - blockTop).toFloat()
-                currentPage!!.canvas.withSave {
+                val page = currentPage ?: run {
+                    startPage()
+                    currentPage ?: return
+                }
+                page.canvas.withSave {
                     clipRect(margin, y, margin + contentWidth.toFloat(), y + blockHeight)
                     translate(margin, y - blockTop.toFloat())
                     layout.draw(this)
@@ -606,7 +610,11 @@ class ExportBookService : BaseService() {
                 val drawWidth = max(1f, bitmap.width * scale)
                 val drawHeight = max(1f, bitmap.height * scale)
                 val left = margin + (contentWidth - drawWidth) / 2f
-                currentPage!!.canvas.drawBitmap(
+                val page = currentPage ?: run {
+                    startPage()
+                    currentPage ?: return false
+                }
+                page.canvas.drawBitmap(
                     bitmap,
                     null,
                     RectF(left, y, left + drawWidth, y + drawHeight),

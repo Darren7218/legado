@@ -32,10 +32,10 @@ class RuleSubAdapter(context: Context, val callBack: Callback) :
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemRuleSubBinding) {
         binding.root.setOnClickListener {
-            callBack.openSubscription(getItem(holder.layoutPosition)!!)
+            getItem(holder.layoutPosition)?.let { callBack.openSubscription(it) }
         }
         binding.ivEdit.setOnClickListener {
-            callBack.editSubscription(getItem(holder.layoutPosition)!!)
+            getItem(holder.layoutPosition)?.let { callBack.editSubscription(it) }
         }
         binding.ivMenuMore.setOnClickListener {
             showMenu(binding.ivMenuMore, holder.layoutPosition)

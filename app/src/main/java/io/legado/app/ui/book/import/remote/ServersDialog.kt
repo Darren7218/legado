@@ -118,7 +118,8 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
         override fun registerListener(holder: ItemViewHolder, binding: ItemServerSelectBinding) {
             binding.rbServer.setOnUserCheckedChangeListener { isChecked ->
                 if (isChecked) {
-                    selectServerId = getItemByLayoutPosition(holder.layoutPosition)!!.id
+                    val server = getItemByLayoutPosition(holder.layoutPosition) ?: return@setOnUserCheckedChangeListener
+                    selectServerId = server.id
                     adapter.updateItems(0, itemCount - 1, "upSelect")
                 }
             }

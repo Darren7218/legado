@@ -146,19 +146,17 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
     }
 
     private fun registerItemListener(holder: ItemViewHolder) {
-        if (itemClickListener != null) {
-            holder.itemView.setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    itemClickListener?.invoke(holder, it)
-                }
+        holder.itemView.setOnClickListener {
+            val listener = itemClickListener ?: return@setOnClickListener
+            getItem(holder.layoutPosition)?.let {
+                listener.invoke(holder, it)
             }
         }
 
-        if (itemLongClickListener != null) {
-            holder.itemView.onLongClick {
-                getItem(holder.layoutPosition)?.let {
-                    itemLongClickListener?.invoke(holder, it)
-                }
+        holder.itemView.onLongClick {
+            val listener = itemLongClickListener ?: return@onLongClick
+            getItem(holder.layoutPosition)?.let {
+                listener.invoke(holder, it)
             }
         }
     }

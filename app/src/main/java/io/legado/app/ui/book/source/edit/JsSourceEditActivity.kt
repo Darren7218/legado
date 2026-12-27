@@ -16,6 +16,7 @@ import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.code.CodeEditActivity
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.utils.StartActivityContract
+import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.CancellationException
@@ -73,6 +74,7 @@ class JsSourceEditActivity : BaseActivity<ActivityJsSourceEditBinding>(imageBg =
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        binding.root.applyNavigationBarPadding(withInitialPadding = true)
         openedSourceUrl = savedInstanceState?.getString(STATE_OPENED_SOURCE_URL)
             ?: intent.getStringExtra("sourceUrl")
         pendingText = savedInstanceState?.getString(STATE_PENDING_TEXT)

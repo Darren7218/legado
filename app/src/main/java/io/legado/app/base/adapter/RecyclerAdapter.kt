@@ -280,8 +280,10 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
     @Synchronized
     fun removeItem(item: ITEM) {
         kotlin.runCatching {
-            if (this.items.remove(item)) {
-                notifyItemRemoved(this.items.indexOf(item) + getHeaderCount())
+            val index = this.items.indexOf(item)
+            if (index >= 0) {
+                this.items.removeAt(index)
+                notifyItemRemoved(index + getHeaderCount())
             }
             onCurrentListChanged()
         }
@@ -303,10 +305,8 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
         kotlin.runCatching {
             val size = getActualItemCount()
             if (oldPosition in 0 until size && newPosition in 0 until size) {
-                val srcPosition = oldPosition + getHeaderCount()
-                val targetPosition = newPosition + getHeaderCount()
-                Collections.swap(this.items, srcPosition, targetPosition)
-                notifyItemMoved(srcPosition, targetPosition)
+                Collections.swap(this.items, oldPosition, newPosition)
+                notifyItemMoved(oldPosition + getHeaderCount(), newPosition + getHeaderCount())
             }
             onCurrentListChanged()
         }
@@ -318,7 +318,7 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
             val index = this.items.indexOf(item)
             if (index >= 0) {
                 this.items[index] = item
-                notifyItemChanged(index)
+                notifyItemChanged(index + getHeaderCount())
             }
             onCurrentListChanged()
         }
@@ -442,19 +442,17 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
     }
 
     private fun registerItemListener(holder: ItemViewHolder) {
-        if (itemClickListener != null) {
-            holder.itemView.setOnClickListener {
-                getItemByLayoutPosition(holder.layoutPosition)?.let {
-                    itemClickListener?.invoke(holder, it)
-                }
+        holder.itemView.setOnClickListener {
+            val listener = itemClickListener ?: return@setOnClickListener
+            getItemByLayoutPosition(holder.layoutPosition)?.let {
+                listener.invoke(holder, it)
             }
         }
 
-        if (itemLongClickListener != null) {
-            holder.itemView.onLongClick {
-                getItemByLayoutPosition(holder.layoutPosition)?.let {
-                    itemLongClickListener?.invoke(holder, it)
-                }
+        holder.itemView.onLongClick {
+            val listener = itemLongClickListener ?: return@onLongClick
+            getItemByLayoutPosition(holder.layoutPosition)?.let {
+                listener.invoke(holder, it)
             }
         }
     }

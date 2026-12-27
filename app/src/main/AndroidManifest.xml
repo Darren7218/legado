@@ -168,6 +168,7 @@
         <!-- 书籍详情页 -->
         <activity
             android:name=".ui.book.info.BookInfoActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- 书籍信息编辑 -->
         <activity
@@ -228,6 +229,7 @@
         <!-- 配置界面 -->
         <activity
             android:name=".ui.config.ConfigActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="standard" />
         <!-- 底栏图集 -->
         <activity
@@ -239,6 +241,7 @@
         <!-- 搜索界面 -->
         <activity
             android:name=".ui.book.search.SearchActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="standard" />
         <!-- 关于界面 -->
         <activity
@@ -247,6 +250,7 @@
         <!-- 书源管理 -->
         <activity
             android:name=".ui.book.source.manage.BookSourceActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <activity
             android:name=".ui.autoTask.AutoTaskActivity"
@@ -262,6 +266,7 @@
         <!-- 订阅源管理 -->
         <activity
             android:name=".ui.rss.source.manage.RssSourceActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- txt目录规则管理 -->
         <activity
@@ -278,6 +283,7 @@
         <!-- 书籍管理 -->
         <activity
             android:name=".ui.book.manage.BookshelfManageActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- 书源调试 -->
         <activity
@@ -286,6 +292,7 @@
         <!-- 目录 -->
         <activity
             android:name=".ui.book.toc.TocActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- 正文搜索 -->
         <activity
@@ -312,6 +319,7 @@
         <!-- 发现界面 -->
         <activity
             android:name=".ui.book.explore.ExploreShowActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- 订阅源调试 -->
         <activity
@@ -328,6 +336,7 @@
         <!-- 缓存界面 -->
         <activity
             android:name=".ui.book.cache.CacheActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:launchMode="singleTop" />
         <!-- WebView界面 -->
         <activity

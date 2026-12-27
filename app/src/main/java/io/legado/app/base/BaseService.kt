@@ -119,15 +119,6 @@ abstract class BaseService : LifecycleService() {
         )
     }
 
-    /**
-     * 检测悬浮窗权限
-     */
-    fun checkFloatPermission() {
-        PermissionsCompat.Builder()
-            .addPermissions(Permissions.SYSTEM_ALERT_WINDOW)
-            .rationale(R.string.float_permission_rationale)
-            .request()
-    }
 }
 
 internal class PermissionRationaleGate {

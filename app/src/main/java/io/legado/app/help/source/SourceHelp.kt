@@ -22,6 +22,7 @@ import io.legado.app.utils.EncoderUtils
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.startActivity
+import io.legado.app.utils.startForegroundServiceCompat
 import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 
@@ -192,7 +193,7 @@ object SourceHelp {
                 putExtra("sourceKey", source?.getKey())
                 putExtra("sourceType", source?.getSourceType())
             }
-            ContextCompat.startForegroundService(appCtx, intent)
+            appCtx.startForegroundServiceCompat(intent)
         } else {
             appCtx.startActivity<VideoPlayerActivity> {
                 putExtra("forceNormalPlayer", true)

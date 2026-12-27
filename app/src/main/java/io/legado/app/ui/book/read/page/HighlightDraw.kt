@@ -88,7 +88,7 @@ object HighlightDraw {
         pillRightRadius: Float = pillLeftRadius
     ) {
         if (x1 <= x0 || bottom <= top) return
-        val state = drawState.get()!!
+        val state = drawState.get() ?: return
         val fillPaint = state.fillPaint
         fillPaint.shader = null
         when (shape) {
@@ -178,7 +178,7 @@ object HighlightDraw {
     }
 
     fun drawEmphasis(canvas: Canvas, start: Float, end: Float, height: Float, color: Int) {
-        val fillPaint = drawState.get()!!.fillPaint
+        val fillPaint = drawState.get()?.fillPaint ?: return
         val radius = 1.6f.dpToPx()
         fillPaint.color = color
         canvas.drawCircle(
@@ -202,7 +202,7 @@ object HighlightDraw {
         box: HighlightStyle.Deco?,
         fallbackColor: Int
     ) {
-        val state = drawState.get()!!
+        val state = drawState.get() ?: return
         val strokePaint = state.strokePaint
         val defaultStrokeWidth = 1.5f.dpToPx()
         strokePaint.strokeWidth = defaultStrokeWidth

@@ -69,14 +69,17 @@ class ParagraphItems {
     }
 
     fun mapSourceLine(sourceStart: Int, sourceEnd: Int, chapterStart: Int) {
-        while (sourceDraftCursor < blockDrafts.size
-            && blockDrafts[sourceDraftCursor].sourceEnd!! <= sourceStart
-        ) sourceDraftCursor++
+        while (sourceDraftCursor < blockDrafts.size) {
+            val draftEnd = blockDrafts[sourceDraftCursor].sourceEnd ?: break
+            if (draftEnd <= sourceStart) sourceDraftCursor++ else break
+        }
         for (index in sourceDraftCursor until blockDrafts.size) {
             val draft = blockDrafts[index]
-            if (draft.sourceStart!! >= sourceEnd) break
-            val start = maxOf(sourceStart, draft.sourceStart)
-            val end = minOf(sourceEnd, draft.sourceEnd!!)
+            val draftStart = draft.sourceStart ?: continue
+            val draftEnd = draft.sourceEnd ?: continue
+            if (draftStart >= sourceEnd) break
+            val start = maxOf(sourceStart, draftStart)
+            val end = minOf(sourceEnd, draftEnd)
             if (start >= end) continue
             val canonicalStart = chapterStart + start - sourceStart
             if (draft.imageSrc != null) {
@@ -86,7 +89,7 @@ class ParagraphItems {
                 if (draft.chapterPosition == null) draft.chapterPosition = canonicalStart
                 addRange(
                     draft.ranges,
-                    ParagraphPositionRange(start - draft.sourceStart, end - draft.sourceStart, canonicalStart),
+                    ParagraphPositionRange(start - draftStart, end - draftStart, canonicalStart),
                 )
             }
         }
@@ -94,7 +97,10 @@ class ParagraphItems {
 
     fun mapSourceImage(sourcePosition: Int, chapterPosition: Int, click: String?) {
         blockDrafts.firstOrNull {
-            it.imageSrc != null && sourcePosition >= it.sourceStart!! && sourcePosition < it.sourceEnd!!
+            val draftStart = it.sourceStart
+            val draftEnd = it.sourceEnd
+            it.imageSrc != null && draftStart != null && draftEnd != null &&
+                sourcePosition >= draftStart && sourcePosition < draftEnd
         }?.let {
             it.chapterPosition = chapterPosition
             it.imageClick = click

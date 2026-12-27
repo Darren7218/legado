@@ -135,8 +135,10 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         tabLayout.post {
             if (!isAdded || view == null) return@post
             tabLayout.removeOnTabSelectedListener(this)
-            tabLayout.getTabAt(AppConfig.saveTabPosition)?.select()
+            val targetPos = AppConfig.saveTabPosition.coerceIn(0, (tabLayout.tabCount - 1).coerceAtLeast(0))
+            tabLayout.getTabAt(targetPos)?.select()
             tabLayout.addOnTabSelectedListener(this)
+            onlyUpdateRead = selectedGroup?.onlyUpdateRead == true
         }
     }
 
@@ -152,6 +154,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     override fun onTabSelected(tab: TabLayout.Tab) {
         AppConfig.saveTabPosition = tab.position
+        onlyUpdateRead = selectedGroup?.onlyUpdateRead == true
     }
 
     override fun gotoTop() {

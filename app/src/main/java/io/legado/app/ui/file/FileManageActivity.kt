@@ -175,9 +175,9 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
     }
 
     inner class FileAdapter : RecyclerAdapter<File, ItemFileBinding>(this@FileManageActivity) {
-        private val upIcon = ConvertUtils.toDrawable(FilePickerIcon.getUpDir())!!
-        private val folderIcon = ConvertUtils.toDrawable(FilePickerIcon.getFolder())!!
-        private val fileIcon = ConvertUtils.toDrawable(FilePickerIcon.getFile())!!
+        private val upIcon = ConvertUtils.toDrawable(FilePickerIcon.getUpDir()) ?: android.graphics.drawable.ColorDrawable()
+        private val folderIcon = ConvertUtils.toDrawable(FilePickerIcon.getFolder()) ?: android.graphics.drawable.ColorDrawable()
+        private val fileIcon = ConvertUtils.toDrawable(FilePickerIcon.getFile()) ?: android.graphics.drawable.ColorDrawable()
 
         override fun getViewBinding(parent: ViewGroup): ItemFileBinding {
             return ItemFileBinding.inflate(inflater, parent, false)

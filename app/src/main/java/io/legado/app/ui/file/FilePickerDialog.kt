@@ -3,6 +3,7 @@ package io.legado.app.ui.file
 import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
@@ -219,13 +220,13 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
     inner class FileAdapter : RecyclerAdapter<File, ItemFilePickerBinding>(requireContext()) {
         private val primaryTextColor = context.getPrimaryTextColor(!AppConfig.isNightTheme)
         private val disabledTextColor = context.getPrimaryDisabledTextColor(!AppConfig.isNightTheme)
-        private val upIcon = ConvertUtils.toDrawable(FilePickerIcon.getUpDir())!!
-        private val folderIcon = ConvertUtils.toDrawable(FilePickerIcon.getFolder())!!
-        private val fileIcon = ConvertUtils.toDrawable(FilePickerIcon.getFile())!!
+        private val upIcon = ConvertUtils.toDrawable(FilePickerIcon.getUpDir()) ?: ColorDrawable()
+        private val folderIcon = ConvertUtils.toDrawable(FilePickerIcon.getFolder()) ?: ColorDrawable()
+        private val fileIcon = ConvertUtils.toDrawable(FilePickerIcon.getFile()) ?: ColorDrawable()
         private val selectDrawable =
-            ResourcesCompat.getDrawable(resources, R.drawable.shape_radius_1dp, null)!!.apply {
+            ResourcesCompat.getDrawable(resources, R.drawable.shape_radius_1dp, null)?.apply {
                 DrawableCompat.setTint(this, primaryTextColor)
-            }
+            } ?: ColorDrawable()
         var selectFile: File? = null
 
         override fun getViewBinding(parent: ViewGroup): ItemFilePickerBinding {

@@ -75,7 +75,7 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
                 onBind(item, position)
             } else {
                 for (i in payloads.indices) {
-                    val bundle = payloads[i] as Bundle
+                    val bundle = payloads[i] as? Bundle ?: continue
                     bundle.keySet().forEach {
                         when (it) {
                             "name" -> tvName.text = item.name
@@ -144,7 +144,7 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
                 onBind(item, position)
             } else {
                 for (i in payloads.indices) {
-                    val bundle = payloads[i] as Bundle
+                    val bundle = payloads[i] as? Bundle ?: continue
                     bundle.keySet().forEach {
                         when (it) {
                             "name" -> tvName.text = item.name
@@ -210,7 +210,7 @@ class BooksAdapterList(context: Context, callBack: CallBack) :
                 onBind(item, position)
             } else {
                 for (i in payloads.indices) {
-                    val bundle = payloads[i] as Bundle
+                    val bundle = payloads[i] as? Bundle ?: continue
                     bundle.keySet().forEach {
                         when (it) {
                             "groupName" -> tvName.text = item.group.groupName

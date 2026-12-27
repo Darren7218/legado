@@ -617,10 +617,11 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun upEditBook() {
-        bookData.value?.let {
-            appDb.bookDao.getBook(it.bookUrl)?.let { book ->
-                bookData.postValue(book)
-            }
+        val currentBookUrl = bookData.value?.bookUrl ?: return
+        execute {
+            appDb.bookDao.getBook(currentBookUrl)
+        }.onSuccess { book ->
+            book?.let { bookData.postValue(it) }
         }
     }
 

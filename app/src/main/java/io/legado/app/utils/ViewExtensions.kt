@@ -438,18 +438,39 @@ fun View.applyStatusBarPadding(withInitialPadding: Boolean = false) {
     }
 }
 
-fun View.applyNavigationBarPadding(withInitialPadding: Boolean = false) {
-    val initialPadding = if (withInitialPadding) bottomPadding else 0
+fun View.applyNavigationBarPadding(
+    withInitialPadding: Boolean = false,
+    applyHorizontalInsets: Boolean = true,
+) {
+    val initialLeft = if (withInitialPadding) paddingLeft else 0
+    val initialRight = if (withInitialPadding) paddingRight else 0
+    val initialBottom = if (withInitialPadding) bottomPadding else 0
     setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
-        bottomPadding = initialPadding + windowInsets.navigationBarHeight
+        val horizontal = if (applyHorizontalInsets) windowInsets.horizontalSafeInsets else null
+        setPadding(
+            initialLeft + (horizontal?.left ?: 0),
+            paddingTop,
+            initialRight + (horizontal?.right ?: 0),
+            initialBottom + windowInsets.navigationBarHeight,
+        )
         windowInsets
     }
 }
 
-fun View.applyNavigationBarMargin(withInitialMargin: Boolean = false) {
+fun View.applyNavigationBarMargin(
+    withInitialMargin: Boolean = false,
+    applyHorizontalInsets: Boolean = false,
+) {
     val initialMargin = if (withInitialMargin) marginBottom else 0
+    val initialLeftMargin = if (withInitialMargin) (layoutParams as? ViewGroup.MarginLayoutParams)?.leftMargin ?: 0 else 0
+    val initialRightMargin = if (withInitialMargin) (layoutParams as? ViewGroup.MarginLayoutParams)?.rightMargin ?: 0 else 0
     setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
+        val horizontal = if (applyHorizontalInsets) windowInsets.horizontalSafeInsets else null
         updateLayoutParams<ViewGroup.MarginLayoutParams> {
+            if (applyHorizontalInsets) {
+                leftMargin = initialLeftMargin + (horizontal?.left ?: 0)
+                rightMargin = initialRightMargin + (horizontal?.right ?: 0)
+            }
             bottomMargin = initialMargin + windowInsets.navigationBarHeight
         }
         windowInsets
