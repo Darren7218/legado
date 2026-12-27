@@ -17,7 +17,7 @@ import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.BackstageWebView
-import io.legado.app.help.http.CookieManager.cookieJarHeader
+import io.legado.app.help.http.CookieManager
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.StrResponse
@@ -647,23 +647,7 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     fun get(urlStr: String, headers: Any?, timeout: Int?): Connection.Response {
-        val headerMap = parseJsRequestHeaders(headers)
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headerMap.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headerMap
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
-            rhinoContextOrNull?.ensureActive()
-            Jsoup.connect(urlStr)
-                .sslContext(SSLHelper.unsafeSSLContext)
-                .timeout(timeout ?: 30000)
-                .ignoreContentType(true)
-                .followRedirects(false)
-                .headers(requestHeaders)
-                .method(Connection.Method.GET)
-                .execute()
-        }
-        return response
+        return executeJsoupRequest(urlStr, Connection.Method.GET, headers, null, timeout)
     }
 
     /**
@@ -674,23 +658,7 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     fun head(urlStr: String, headers: Any?, timeout: Int?): Connection.Response {
-        val headerMap = parseJsRequestHeaders(headers)
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headerMap.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headerMap
-        val rateLimiter = ConcurrentRateLimiter(getSource())
-        val response = rateLimiter.withLimitBlocking {
-            rhinoContextOrNull?.ensureActive()
-            Jsoup.connect(urlStr)
-                .sslContext(SSLHelper.unsafeSSLContext)
-                .timeout(timeout ?: 30000)
-                .ignoreContentType(true)
-                .followRedirects(false)
-                .headers(requestHeaders)
-                .method(Connection.Method.HEAD)
-                .execute()
-        }
-        return response
+        return executeJsoupRequest(urlStr, Connection.Method.HEAD, headers, null, timeout)
     }
 
     /**
@@ -701,24 +669,43 @@ interface JsExtensions : JsEncodeUtils {
     }
 
     fun post(urlStr: String, body: String, headers: Any?, timeout: Int?): Connection.Response {
-        val headerMap = parseJsRequestHeaders(headers)
-        val requestHeaders = if (getSource()?.enabledCookieJar == true) {
-            headerMap.toMutableMap().apply { put(cookieJarHeader, "1") }
-        } else headerMap
+        return executeJsoupRequest(urlStr, Connection.Method.POST, headers, body, timeout)
+    }
+
+    private fun executeJsoupRequest(
+        urlStr: String,
+        method: Connection.Method,
+        headers: Any?,
+        body: String?,
+        timeout: Int?,
+    ): Connection.Response {
+        val headerMap = parseJsRequestHeaders(headers).toMutableMap()
+        val useCookieJar = getSource()?.enabledCookieJar == true
+        if (useCookieJar && headerMap.keys.none { it.equals("Cookie", ignoreCase = true) }) {
+            val storedCookie = CookieStore.getCookie(urlStr)
+            if (storedCookie.isNotEmpty()) {
+                headerMap["Cookie"] = storedCookie
+            }
+        }
         val rateLimiter = ConcurrentRateLimiter(getSource())
         val response = rateLimiter.withLimitBlocking {
             rhinoContextOrNull?.ensureActive()
-            Jsoup.connect(urlStr)
+            val conn = Jsoup.connect(urlStr)
                 .sslContext(SSLHelper.unsafeSSLContext)
                 .timeout(timeout ?: 30000)
                 .ignoreContentType(true)
                 .followRedirects(false)
-                .requestBody(body)
-                .headers(requestHeaders)
-                .method(Connection.Method.POST)
-                .execute()
+                .headers(headerMap)
+                .method(method)
+            if (body != null) {
+                conn.requestBody(body)
+            }
+            conn.execute()
         }
-        return response
+        if (useCookieJar) {
+            runCatching { CookieManager.saveResponse(response) }
+        }
+        return SafeJsoupResponse(response)
     }
 
     /* Str转ByteArray */

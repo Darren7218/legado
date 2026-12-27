@@ -60,11 +60,13 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                 if (it is CancellationException) throw it
                 it.printOnDebug()
                 runCatching {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
-                        "调试连接异常",
-                        false
-                    )
+                    withContext(sendDispatcher) {
+                        close(
+                            NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
+                            "调试连接异常",
+                            false
+                        )
+                    }
                 }
             }
         }
@@ -190,11 +192,13 @@ class BookSourceDebugWebSocket(handshakeRequest: NanoHTTPD.IHTTPSession) :
                 if (it is CancellationException) throw it
                 it.printOnDebug()
                 runCatching {
-                    close(
-                        NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
-                        "调试连接异常",
-                        false
-                    )
+                    withContext(sendDispatcher) {
+                        close(
+                            NanoWSD.WebSocketFrame.CloseCode.InternalServerError,
+                            "调试连接异常",
+                            false
+                        )
+                    }
                 }
             }
         }

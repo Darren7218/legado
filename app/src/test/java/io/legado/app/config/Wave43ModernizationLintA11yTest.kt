@@ -44,7 +44,7 @@ class Wave43ModernizationLintA11yTest {
         assertFalse(main.contains("@file:Suppress(\"DEPRECATION\")"))
         assertTrue(main.contains("NavigationBarView.OnItemSelectedListener"))
         assertTrue(main.contains("NavigationBarView.OnItemReselectedListener"))
-        assertTrue(main.contains("(findTabFragment(0) as? BaseBookshelfFragment)?.gotoTop()"))
+        assertTrue(main.contains("(findTabFragment(getFragmentId(0)) as? BaseBookshelfFragment)?.gotoTop()"))
     }
 
     @Test

@@ -12,9 +12,11 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.io.ByteArrayInputStream
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
@@ -302,6 +304,7 @@ class BackstageWebView(
             request: WebResourceRequest
         ): Boolean {
             if (!ownsWebView(view, navigationContext)) return true
+            if (isRule) return true
             if (!isAllowedBackstageUrl(request.url.toString())) return true
             isRedirect = isRedirect || if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 request.isRedirect
@@ -309,6 +312,26 @@ class BackstageWebView(
                 request.url.toString() != view.url
             }
             return super.shouldOverrideUrlLoading(view, request)
+        }
+
+        override fun shouldInterceptRequest(
+            view: WebView,
+            request: WebResourceRequest
+        ): WebResourceResponse? {
+            if (isRule) {
+                val scheme = request.url.scheme?.lowercase()
+                if (scheme == "http" || scheme == "https" || request.isForMainFrame) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        403,
+                        "Forbidden",
+                        emptyMap(),
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
+            }
+            return super.shouldInterceptRequest(view, request)
         }
 
         override fun onPageFinished(view: WebView, url: String) {
@@ -586,18 +609,38 @@ internal fun compileOptionalRegex(pattern: String?): Regex? {
     return pattern?.takeIf { it.isNotBlank() }?.toRegex()
 }
 
-private val HEAD_OPEN_TAG_REGEX = Regex("<head(?=[\\s>/])", RegexOption.IGNORE_CASE)
-private const val RULE_HTML_CSP_META =
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\">"
+internal const val RULE_HTML_CSP_META =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">"
 
 internal fun injectRuleHtmlCsp(html: String): String {
-    val headMatch = HEAD_OPEN_TAG_REGEX.find(html)
-    if (headMatch != null) {
-        val headEnd = html.indexOf('>', headMatch.range.first)
-        if (headEnd >= 0) {
-            return html.substring(0, headEnd + 1) + RULE_HTML_CSP_META +
-                html.substring(headEnd + 1)
+    var i = 0
+    val len = html.length
+    while (i < len) {
+        val lt = html.indexOf('<', i)
+        if (lt < 0) break
+        if (html.startsWith("<!--", lt)) {
+            val endComment = html.indexOf("-->", lt + 4)
+            i = if (endComment >= 0) endComment + 3 else len
+            continue
         }
+        if (html.startsWith("<!", lt) || html.startsWith("<?", lt)) {
+            val gt = html.indexOf('>', lt + 2)
+            i = if (gt >= 0) gt + 1 else len
+            continue
+        }
+        if (lt + 5 <= len && html.regionMatches(lt, "<head", 0, 5, ignoreCase = true)) {
+            val next = html.getOrNull(lt + 5)
+            if (next != null && (next.isWhitespace() || next == '>' || next == '/')) {
+                val headEnd = html.indexOf('>', lt + 5)
+                if (headEnd >= 0) {
+                    return html.substring(0, headEnd + 1) + RULE_HTML_CSP_META +
+                        html.substring(headEnd + 1)
+                }
+            }
+        }
+        val tagEnd = html.indexOf('>', lt + 1)
+        if (tagEnd < 0) break
+        i = tagEnd + 1
     }
     return RULE_HTML_CSP_META + html
 }

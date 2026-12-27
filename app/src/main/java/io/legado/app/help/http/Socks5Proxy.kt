@@ -59,12 +59,11 @@ internal class Socks5SocketFactory(
 }
 
 private class Socks5Socket(
-    proxyHost: String,
-    proxyPort: Int,
+    private val proxyHost: String,
+    private val proxyPort: Int,
     private val credentials: ProxyCredentials,
 ) : Socket() {
 
-    private val proxyAddress = InetSocketAddress.createUnresolved(proxyHost, proxyPort)
     private val delegate = Socket()
 
     @Volatile
@@ -80,7 +79,7 @@ private class Socks5Socket(
         if (connected) throw SocketException("Socket is already connected")
         val target = endpoint as? InetSocketAddress
             ?: throw SocketException("Unsupported endpoint")
-        delegate.connect(proxyAddress, timeout)
+        delegate.connect(InetSocketAddress(proxyHost, proxyPort), timeout)
         val originalTimeout = delegate.soTimeout
         delegate.soTimeout = timeout.takeIf { it > 0 } ?: 15_000
         try {

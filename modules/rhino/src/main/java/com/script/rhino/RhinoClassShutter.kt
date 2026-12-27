@@ -143,6 +143,19 @@ object RhinoClassShutter : ClassShutter {
             "android.webkit",
             "okhttp3",
             "org.jsoup.helper",
+            "org.apache.commons.text.lookup",
+            "cn.hutool.core.util.URLUtil",
+            "cn.hutool.core.util.ZipUtil",
+            "cn.hutool.core.util.SystemPropsUtil",
+            "cn.hutool.core.thread",
+            "cn.hutool.core.net",
+            "cn.hutool.core.compiler",
+            "kotlin.io",
+            "kotlin.concurrent",
+            "kotlinx.coroutines",
+            "org.nanohttpd",
+            "io.ktor",
+            "me.zhanghai.android.libarchive",
             "androidx.core.content.FileProvider",
             "splitties.init.AppCtxKt",
             "okio.JvmSystemFileSystem",
@@ -199,7 +212,12 @@ object RhinoClassShutter : ClassShutter {
                 "setProperty",
                 "getProperties",
                 "setProperties",
+                "properties",
                 "clearProperty",
+                "inheritedChannel",
+                "getSecurityManager",
+                "setSecurityManager",
+                "securityManager",
                 "console",
                 "setIn",
                 "setOut",
@@ -210,7 +228,7 @@ object RhinoClassShutter : ClassShutter {
 
     internal val urlBlockedMethods: Set<String> by lazy {
         Collections.unmodifiableSet(
-            hashSetOf("openStream", "openConnection", "getContent")
+            hashSetOf("openStream", "openConnection", "getContent", "content")
         )
     }
 
@@ -278,13 +296,54 @@ object RhinoClassShutter : ClassShutter {
         return visibleToScripts(clazz.name)
     }
 
+    private val jsoupProtectedNames by lazy {
+        Collections.unmodifiableSet(hashSetOf("connect", "newSession"))
+    }
+
     fun wrapJavaClass(scope: VarScope, javaClass: Class<*>): Scriptable {
-        return when (javaClass) {
-            System::class.java -> {
+        return when (javaClass.name) {
+            System::class.java.name -> {
                 ProtectedNativeJavaClass(scope, javaClass, systemClassProtectedName)
             }
 
+            "org.jsoup.Jsoup" -> {
+                GuardedJsoupJavaClass(scope, javaClass, jsoupProtectedNames)
+            }
+
             else -> ProtectedNativeJavaClass(scope, javaClass)
+        }
+    }
+
+    private class GuardedJsoupJavaClass(
+        scope: VarScope,
+        javaClass: Class<*>,
+        protectedNames: Set<String>,
+    ) : ProtectedNativeJavaClass(scope, javaClass, protectedNames) {
+
+        override fun get(name: String, start: Scriptable?): Any? {
+            if (name == "parse") {
+                val member = super.get(name, start)
+                if (member is org.htmlunit.corejs.javascript.Function) {
+                    return object : org.htmlunit.corejs.javascript.BaseFunction() {
+                        override fun call(
+                            cx: org.htmlunit.corejs.javascript.Context,
+                            callScope: VarScope,
+                            thisObj: Scriptable?,
+                            args: Array<out Any?>,
+                        ): Any? {
+                            val first = args.firstOrNull()?.let { arg ->
+                                if (arg is org.htmlunit.corejs.javascript.Wrapper) arg.unwrap() else arg
+                            }
+                            if (first != null && first !is CharSequence) {
+                                throw SecurityException("Blocked Jsoup.parse overload for ${first.javaClass.name}")
+                            }
+                            return member.call(cx, callScope, thisObj, args)
+                        }
+                    }
+                }
+                return member
+            }
+            return super.get(name, start)
         }
     }
 

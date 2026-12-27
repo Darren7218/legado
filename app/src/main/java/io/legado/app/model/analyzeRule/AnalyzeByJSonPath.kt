@@ -45,11 +45,11 @@ class AnalyzeByJSonPath(
 
             if (result.isEmpty()) { //st为空，表明无成功替换的内嵌规则
                 try {
-                    val ob = ctx.read<Any>(rule)
-                    result = if (ob is List<*>) {
-                        ob.joinToString("\n")
-                    } else {
-                        ob.toString()
+                    val ob = ctx.read<Any?>(rule)
+                    result = when {
+                        ob == null -> ""
+                        ob is List<*> -> ob.filterNotNull().joinToString("\n")
+                        else -> ob.toString()
                     }
                 } catch (e: Exception) {
                     onError?.invoke(e) ?: e.printOnDebug()
@@ -82,10 +82,12 @@ class AnalyzeByJSonPath(
             val st = ruleAnalyzes.innerRule("{$.") { getString(it) } //替换所有{$.rule...}
             if (st.isEmpty()) { //st为空，表明无成功替换的内嵌规则
                 try {
-                    val obj = ctx.read<Any>(rule)
+                    val obj = ctx.read<Any?>(rule)
                     if (obj is List<*>) {
-                        for (o in obj) result.add(o.toString())
-                    } else {
+                        for (o in obj) {
+                            if (o != null) result.add(o.toString())
+                        }
+                    } else if (obj != null) {
                         result.add(obj.toString())
                     }
                 } catch (e: Exception) {

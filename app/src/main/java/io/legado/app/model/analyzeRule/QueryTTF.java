@@ -868,7 +868,8 @@ public class QueryTTF {
                 glyph.glyphSimple.endPtsOfContours = reader.ReadUInt16Array(glyph.numberOfContours);
                 if (glyph.glyphSimple.endPtsOfContours.length == 0) continue;
                 glyph.glyphSimple.instructionLength = reader.ReadUInt16();
-                glyph.glyphSimple.instructions = reader.ReadUInt8Array(glyph.glyphSimple.instructionLength);
+                reader.ensureRemaining(glyph.glyphSimple.instructionLength, 1);
+                reader.position(reader.position() + glyph.glyphSimple.instructionLength);
                 int flagLength = glyph.glyphSimple.endPtsOfContours[glyph.glyphSimple.endPtsOfContours.length - 1] + 1;
                 if (flagLength < 0 || flagLength > MAX_GLYPH_POINTS || totalPoints + flagLength > MAX_TOTAL_GLYPH_POINTS) {
                     throw new IllegalArgumentException("TTF glyph point count exceeds safety limit: " + flagLength);

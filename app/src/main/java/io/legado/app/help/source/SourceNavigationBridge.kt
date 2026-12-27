@@ -18,6 +18,30 @@ internal fun BaseSource.withSourceNavigationContext(context: CoroutineContext): 
         override fun login() = runScriptWithContext(context) { original.login() }
 
         @JavascriptInterface
+        override fun getLoginHeader(): String? = original.getLoginHeader()
+
+        @JavascriptInterface
+        override fun getLoginInfo(): String? = original.getLoginInfo()
+
+        @JavascriptInterface
+        override fun putLoginInfo(info: String): Boolean = original.putLoginInfo(info)
+
+        @JavascriptInterface
+        override fun removeLoginInfo() = original.removeLoginInfo()
+
+        @JavascriptInterface
+        override fun putVariable(variable: String?) = original.putVariable(variable)
+
+        @JavascriptInterface
+        override fun getVariable(): String = original.getVariable()
+
+        @JavascriptInterface
+        override fun put(key: String, value: String): String = original.put(key, value)
+
+        @JavascriptInterface
+        override fun get(key: String): String = original.get(key)
+
+        @JavascriptInterface
         override fun openVideoPlayer(url: String, title: String) =
             openVideoPlayer(url, title, VideoPlay.defaultFloatWindow)
 

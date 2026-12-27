@@ -388,7 +388,7 @@ object BookController {
         val fileData = files["fileData"]
             ?: return returnData.setErrorMsg("fileData 不能为空")
         kotlin.runCatching {
-            val uri = LocalBook.saveBookFile(File(fileData).inputStream(), fileName)
+            val uri = File(fileData).inputStream().use { LocalBook.saveBookFile(it, fileName) }
             LocalBook.importFile(uri)
         }.onFailure {
             return when (it) {
@@ -445,7 +445,7 @@ internal fun isSafeWebImageSrc(rawSrc: String): Boolean {
     if (host.startsWith("127.") || host.startsWith("169.254.") ||
         host.startsWith("10.") || host.startsWith("192.168.") ||
         host == "::1" || host.startsWith("fe80:") ||
-        host.startsWith("fc") || host.startsWith("fd")
+        (host.contains(':') && (host.startsWith("fc") || host.startsWith("fd")))
     ) {
         return false
     }
@@ -489,6 +489,31 @@ internal fun isSafeResolvedAddress(addr: InetAddress): Boolean {
         if (b0 == 0x00 && (bytes[1].toInt() and 0xFF) == 0x64 &&
             (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
             (4..11).all { bytes[it].toInt() == 0 }
+        ) {
+            return false
+        }
+        // Block NAT64 local-use prefix 64:ff9b:1::/48
+        if (b0 == 0x00 && (bytes[1].toInt() and 0xFF) == 0x64 &&
+            (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
+            bytes[4].toInt() == 0 && (bytes[5].toInt() and 0xFF) == 0x01
+        ) {
+            return false
+        }
+        // Block IPv4-compatible IPv6 ::/96 (and ::/128)
+        if ((0..11).all { bytes[it].toInt() == 0 }) return false
+        // Block IPv4-translated IPv6 ::ffff:0:0:0/96
+        if ((0..7).all { bytes[it].toInt() == 0 } &&
+            (bytes[8].toInt() and 0xFF) == 0xFF &&
+            (bytes[9].toInt() and 0xFF) == 0xFF &&
+            bytes[10].toInt() == 0 && bytes[11].toInt() == 0
+        ) {
+            return false
+        }
+        // Block 6to4 2002::/16
+        if (b0 == 0x20 && (bytes[1].toInt() and 0xFF) == 0x02) return false
+        // Block Teredo 2001:0000::/32
+        if (b0 == 0x20 && (bytes[1].toInt() and 0xFF) == 0x01 &&
+            bytes[2].toInt() == 0 && bytes[3].toInt() == 0
         ) {
             return false
         }

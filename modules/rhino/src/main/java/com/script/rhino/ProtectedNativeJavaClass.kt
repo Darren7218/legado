@@ -4,7 +4,7 @@ import org.htmlunit.corejs.javascript.NativeJavaClass
 import org.htmlunit.corejs.javascript.Scriptable
 import org.htmlunit.corejs.javascript.VarScope
 
-class ProtectedNativeJavaClass(
+open class ProtectedNativeJavaClass(
     scope: VarScope,
     javaClass: Class<*>,
     private val protectedName: Set<String> = emptySet()

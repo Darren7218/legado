@@ -63,8 +63,9 @@ class WebJsExtensions(
         if (disposed) return
         val safeId = sanitizeJsBridgeId(id) ?: return
         val activity = activityRef.get() ?: return
-        lateinit var task: Coroutine<String>
-        task = Coroutine.async(activity.lifecycleScope) {
+        var completed = false
+        var taskRef: Coroutine<String>? = null
+        val task = Coroutine.async(activity.lifecycleScope) {
             val params = Array(6) { i -> jsParam.getOrNull(i) }
             val p0 = params[0]
             val p1 = params[1]
@@ -179,24 +180,36 @@ class WebJsExtensions(
                 else -> throw NoStackTraceException("error funName")
             }
         }.onSuccess { data ->
-            synchronized(activeRequests) { activeRequests.remove(task) }
+            synchronized(activeRequests) {
+                completed = true
+                taskRef?.let(activeRequests::remove)
+            }
             if (disposed) return@onSuccess
             val webView = webViewRef.get() ?: return@onSuccess
             CacheManager.putMemory(safeId, data)
             val encodedId = GSON.toJson(safeId)
             webView.evaluateJavascript("window.$JSBridgeResult($encodedId, true);", null)
         }.onError {
-            synchronized(activeRequests) { activeRequests.remove(task) }
+            synchronized(activeRequests) {
+                completed = true
+                taskRef?.let(activeRequests::remove)
+            }
             if (disposed) return@onError
             val webView = webViewRef.get() ?: return@onError
             CacheManager.putMemory(safeId, it.localizedMessage ?: "err")
             val encodedId = GSON.toJson(safeId)
             webView.evaluateJavascript("window.$JSBridgeResult($encodedId, false);", null)
+        }.onCancel {
+            synchronized(activeRequests) {
+                completed = true
+                taskRef?.let(activeRequests::remove)
+            }
         }
         synchronized(activeRequests) {
+            taskRef = task
             if (disposed) {
                 task.cancel()
-            } else {
+            } else if (!completed) {
                 activeRequests.add(task)
             }
         }

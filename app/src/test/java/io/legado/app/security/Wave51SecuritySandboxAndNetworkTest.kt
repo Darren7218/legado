@@ -65,11 +65,11 @@ class Wave51SecuritySandboxAndNetworkTest {
     fun `injectRuleHtmlCsp targets head tag without matching header element`() {
         val withHead = "<html><head><title>x</title></head><body><script>evil()</script></body></html>"
         val injected = injectRuleHtmlCsp(withHead)
-        assertTrue(injected.contains("<head><meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\"><title>x</title>"))
+        assertTrue(injected.contains("<head><meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\"><title>x</title>"))
 
         val headerOnly = "<body><header>nav</header><div>body</div></body>"
         val prepended = injectRuleHtmlCsp(headerOnly)
-        assertTrue(prepended.startsWith("<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\"><body><header>"))
+        assertTrue(prepended.startsWith("<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\"><body><header>"))
         assertNull(HEAD_TAG_REGEX.find("<header>nav</header>"))
     }
 

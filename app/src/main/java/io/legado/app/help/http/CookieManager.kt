@@ -212,8 +212,9 @@ object CookieManager {
     private fun Map<String, List<String>>.toHeaders(): Headers {
         return Headers.Builder().apply {
             this@toHeaders.forEach { (k, v) ->
+                if (!k.equals("Set-Cookie", ignoreCase = true)) return@forEach
                 v.forEach {
-                    add(k, it)
+                    runCatching { addUnsafeNonAscii(k, it) }
                 }
             }
         }.build()

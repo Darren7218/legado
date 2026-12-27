@@ -246,6 +246,11 @@ open class WebDav(
                 if (WebDavFile.isDir(contentType, resourceType) && !fullURL.endsWith("/")) {
                     fullURL += "/"
                 }
+                val origin = url ?: continue
+                val childHttpUrl = fullURL.toHttpUrlOrNull() ?: continue
+                if (!shouldForwardWebDavAuth(origin, childHttpUrl.scheme, childHttpUrl.host, childHttpUrl.port)) {
+                    continue
+                }
                 webDavFile = WebDavFile(
                     fullURL,
                     authorization,

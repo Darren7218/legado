@@ -350,8 +350,9 @@ object Backup {
         }
         currentCoroutineContext().ensureActive()
         val preferenceSnapshot = HashMap<String, Any?>(appCtx.defaultSharedPreferences.all)
+        val fontDir = File(appCtx.externalFiles, "font")
         (preferenceSnapshot[PreferKey.coverFont] as? String)?.takeIf { it.isNotBlank() }?.let {
-            if (!File(it).exists()) preferenceSnapshot[PreferKey.coverFont] = ""
+            if (!isSafeCoverFontPath(it, fontDir)) preferenceSnapshot[PreferKey.coverFont] = ""
         }
         writePreferenceSnapshot(appCtx, backupPath, "config") {
             putInt("readRecordSort", LocalConfig.getInt("readRecordSort", 0))
@@ -403,11 +404,12 @@ object Backup {
         ) {
             val fontDir = File(appCtx.externalFiles, "font")
             (preferenceSnapshot[PreferKey.coverFont] as? String)?.takeIf { it.isNotBlank() }?.let { fontPath ->
-                check(isSafeCoverFontPath(fontPath, fontDir)) { "Invalid cover font: $fontPath" }
-                val fontBackup = File(backupPath, BookCover.fontBackupFileName)
-                val fontFile = File(fontPath)
-                fontFile.copyTo(fontBackup, overwrite = true)
-                paths.add(BookCover.fontBackupFileName)
+                if (isSafeCoverFontPath(fontPath, fontDir)) {
+                    val fontBackup = File(backupPath, BookCover.fontBackupFileName)
+                    val fontFile = File(fontPath)
+                    fontFile.copyTo(fontBackup, overwrite = true)
+                    paths.add(BookCover.fontBackupFileName)
+                }
             }
         }
         if (lanTransfer) {
