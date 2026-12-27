@@ -118,7 +118,7 @@ public class NCXDocumentV2 {
             if (node.getNodeType() != Document.ELEMENT_NODE) {
                 continue;
             }
-            if (!(node.getLocalName().equals(NCXTags.navPoint))) {
+            if (!NCXTags.navPoint.equals(node.getLocalName())) {
                 continue;
             }
             TOCReference tocReference = readTOCReference((Element) node, book);

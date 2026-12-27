@@ -164,10 +164,22 @@ interface BookSourceDao {
     @Query(
         """select * from book_sources 
         where enabled = 1 
-        and (bookSourceGroup = :group
-            or bookSourceGroup like :group || ',%' 
-            or bookSourceGroup like  '%,' || :group
-            or bookSourceGroup like  '%,' || :group || ',%')
+        and trim(:group, $GROUP_TRIM_CHARACTERS) <> ''
+        and exists (
+            with recursive book_source_groups(group_name, rest) as (
+                select '',
+                    replace(replace(replace(coalesce(bookSourceGroup, ''), ';', ','), '，', ','), '；', ',') || ','
+                union all
+                select
+                    trim(substr(rest, 1, instr(rest, ',') - 1), $GROUP_TRIM_CHARACTERS),
+                    substr(rest, instr(rest, ',') + 1)
+                from book_source_groups
+                where rest <> ''
+            )
+            select 1
+            from book_source_groups
+            where group_name = trim(:group, $GROUP_TRIM_CHARACTERS)
+        )
         order by customOrder asc"""
     )
     fun getEnabledByGroup(group: String): List<BookSource>
@@ -182,7 +194,7 @@ interface BookSourceDao {
 
     @Query(
         """select * from book_sources 
-        where bookUrlPattern != 'NONE' and bookSourceType = :type order by customOrder asc"""
+        where enabled = 1 and coalesce(bookUrlPattern, '') != 'NONE' and bookSourceType = :type order by customOrder asc"""
     )
     fun getEnabledByType(type: Int): List<BookSource>
 
@@ -199,7 +211,10 @@ interface BookSourceDao {
     )
     val hasBookUrlPattern: List<BookSourcePart>
 
-    @get:Query("select * from book_sources where bookSourceGroup is null or bookSourceGroup = ''")
+    @get:Query(
+        """select * from book_sources 
+        where """ + BOOK_SOURCE_NO_GROUP_FILTER
+    )
     val noGroup: List<BookSource>
 
     @get:Query("select * from book_sources order by customOrder asc")

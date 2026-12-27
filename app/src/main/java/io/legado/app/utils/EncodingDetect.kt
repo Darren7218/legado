@@ -11,7 +11,7 @@ import java.nio.charset.Charset
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 object EncodingDetect {
 
-    private val headTagRegex = "(?i)<head>[\\s\\S]*?</head>".toRegex()
+    private val headTagRegex = "(?i)<head(?:\\s[^>]*)?>[\\s\\S]*?</head>".toRegex()
     private val headOpenBytes = "<head>".toByteArray()
     private val headCloseBytes = "</head>".toByteArray()
 
@@ -25,7 +25,8 @@ object EncodingDetect {
                     head = String(bytes.copyOfRange(startIndex, endIndex + headCloseBytes.size))
                 }
             }
-            val doc = Jsoup.parseBodyFragment(head ?: headTagRegex.find(String(bytes))!!.value)
+            val fragment = head ?: headTagRegex.find(String(bytes))?.value ?: return getEncode(bytes)
+            val doc = Jsoup.parseBodyFragment(fragment)
             val metaTags = doc.getElementsByTag("meta")
             var charsetStr: String
             for (metaTag in metaTags) {
@@ -97,13 +98,11 @@ object EncodingDetect {
         try {
             file.inputStream().buffered().use {
                 while (pos < byteArray.size) {
-                    val n = it.read(byteArray, pos, 1)
+                    val n = it.read(byteArray, pos, byteArray.size - pos)
                     if (n == -1) {
                         break
                     }
-                    if (byteArray[pos] < 0) {
-                        pos++
-                    }
+                    pos += n
                 }
             }
         } catch (e: Exception) {

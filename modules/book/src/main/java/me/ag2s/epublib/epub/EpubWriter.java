@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -35,16 +36,16 @@ public class EpubWriter {
 
     public EpubWriter() {
         this(BookProcessor.IDENTITY_BOOKPROCESSOR);
-        this.epubWriterProcessor = new EpubWriterProcessor();
-        // 写入MimeType、Container，初始化TOCResource整体为1
-        // 写入PackageDocument 为1
-        // 关闭流 为1
-        this.epubWriterProcessor.setTotalProgress(3);
     }
 
 
     public EpubWriter(BookProcessor bookProcessor) {
         this.bookProcessor = bookProcessor;
+        this.epubWriterProcessor = new EpubWriterProcessor();
+        // 写入MimeType、Container，初始化TOCResource整体为1
+        // 写入PackageDocument 为1
+        // 关闭流 为1
+        this.epubWriterProcessor.setTotalProgress(3);
     }
 
     public EpubWriter setCallback(EpubWriterProcessor.Callback callback) {
@@ -146,7 +147,7 @@ public class EpubWriter {
      */
     private void writeContainer(ZipOutputStream resultStream) throws IOException {
         resultStream.putNextEntry(new ZipEntry("META-INF/container.xml"));
-        Writer out = new OutputStreamWriter(resultStream);
+        Writer out = new OutputStreamWriter(resultStream, StandardCharsets.UTF_8);
         out.write("<?xml version=\"1.0\"?>\n");
         out.write("<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n");
         out.write("\t<rootfiles>\n");
@@ -165,7 +166,7 @@ public class EpubWriter {
     private void writeMimeType(ZipOutputStream resultStream) throws IOException {
         ZipEntry mimetypeZipEntry = new ZipEntry("mimetype");
         mimetypeZipEntry.setMethod(ZipEntry.STORED);
-        byte[] mimetypeBytes = MediaTypes.EPUB.getName().getBytes();
+        byte[] mimetypeBytes = MediaTypes.EPUB.getName().getBytes(StandardCharsets.US_ASCII);
         mimetypeZipEntry.setSize(mimetypeBytes.length);
         mimetypeZipEntry.setCrc(calculateCrc(mimetypeBytes));
         resultStream.putNextEntry(mimetypeZipEntry);

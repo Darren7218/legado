@@ -70,27 +70,31 @@ class MobiReader {
     }
 
     internal fun readExth(buffer: ByteBuffer): Map<String, Any> {
+        if (buffer.limit() < 12) return emptyMap()
         val magic = buffer.readString(0, 4)
         check(magic == "EXTH") { "Invalid EXTH header" }
-        val count = buffer.readUInt32(8)
-        var offset = 12
+        val count = buffer.readUInt32(8).toLong() and 0xffffffffL
+        var offset = 12L
+        val limit = buffer.limit().toLong()
         val map = HashMap<String, Any>()
-        for (i in 0..<count) {
-            if (offset < 0 || offset + 8 > buffer.limit()) break
-            val type = buffer.readUInt32(offset)
-            val length = buffer.readUInt32(offset + 4)
-            if (length < 8 || offset + length > buffer.limit()) break
+        var i = 0L
+        while (i < count) {
+            if (offset < 0L || offset + 8L > limit) break
+            val type = buffer.readUInt32(offset.toInt())
+            val length = buffer.readUInt32((offset + 4L).toInt()).toLong() and 0xffffffffL
+            if (length < 8L || offset + length > limit) break
             if (type in exthRecordTypeMap) {
                 val exthRecordType = exthRecordTypeMap[type]!!
                 val name = exthRecordType.name
                 val data: Any = if (exthRecordType.type == "uint") {
-                    if (length < 12) {
+                    if (length < 12L) {
                         offset += length
+                        i++
                         continue
                     }
-                    buffer.readUInt32(offset + 8)
+                    buffer.readUInt32((offset + 8L).toInt())
                 } else {
-                    buffer.readString(offset + 8, length - 8)
+                    buffer.readString((offset + 8L).toInt(), (length - 8L).toInt())
                 }
                 if (exthRecordType.many) {
                     if (!map.contains(name)) {
@@ -104,6 +108,7 @@ class MobiReader {
                 }
             }
             offset += length
+            i++
         }
         return map
     }
@@ -137,14 +142,21 @@ class MobiReader {
         val huffcdic = content.readUInt32(112)
         val numHuffcdic = content.readUInt32(116)
         val exthFlag = content.readUInt32(128)
-        val trailingFlags = content.readUInt32(240)
-        val indx = content.readUInt32(244)
+        val headerEnd = (16L + (length.toLong() and 0xffffffffL)).coerceAtMost(content.limit().toLong())
+        val trailingFlags = if (headerEnd >= 244L && content.limit() >= 244) content.readUInt32(240) else 0
+        val indx = if (headerEnd >= 248L && content.limit() >= 248) content.readUInt32(244) else -1
         val charset: Charset = when (encoding) {
             65001 -> Charsets.UTF_8
             1252 -> Charset.forName("windows-1252")
             else -> error("unknown charset $encoding")
         }
-        val title = content.readString(titleOffset, titleLength, charset)
+        val titleOffsetLong = titleOffset.toLong() and 0xffffffffL
+        val titleLengthLong = titleLength.toLong() and 0xffffffffL
+        val title = if (titleLengthLong > 0L && titleOffsetLong + titleLengthLong <= content.limit().toLong()) {
+            content.readString(titleOffset, titleLength, charset)
+        } else {
+            ""
+        }
 
         val lang = mobiLangMap[localeLanguage]
         val language = lang?.getOrNull(localeRegion shr 2) ?: lang?.first() ?: ""

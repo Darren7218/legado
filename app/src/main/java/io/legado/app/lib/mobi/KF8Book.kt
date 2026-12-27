@@ -60,22 +60,22 @@ class KF8Book(
 
     fun parsePosURI(href: String): KF8Pos? {
         val match = kindlePosRegex.find(href) ?: return null
-        val fid = match.groupValues[1].toInt(32)
-        val off = match.groupValues[2].toInt(32)
+        val fid = match.groupValues[1].toIntOrNull(32) ?: return null
+        val off = match.groupValues[2].toIntOrNull(32) ?: return null
         return KF8Pos(fid, off)
     }
 
     private fun parseResourceURI(href: String): KF8Resource? {
         val match = kindleResourceRegex.find(href) ?: return null
         val resourceType = match.groupValues[1]
-        val id = match.groupValues[2].toInt(32)
+        val id = match.groupValues[2].toIntOrNull(32) ?: return null
         val type = match.groupValues[3]
         return KF8Resource(resourceType, id, type)
     }
 
     fun getResourceByHref(href: String): ByteArray? {
         val resource = parseResourceURI(href) ?: return null
-        if (resource.resourceType == "flow") return null
+        if (resource.resourceType == "flow" || resource.id < 1) return null
         return getResource(resource.id - 1).array()
     }
 
@@ -126,25 +126,32 @@ class KF8Book(
         for ((i, frag) in frags.withIndex()) {
             val isFirstFrag = i == 0
             val isLastFrag = i == frags.lastIndex
+            val firstTrim = if (isFirstFrag) firstFragOffset else 0
+            val lastTrim = if (isLastFrag) lastFragDroppedLength else 0
+            val copyLen = frag.length - firstTrim - lastTrim
+            if (copyLen < 0) continue
             val insertOffset = frag.insertOffset - skel.offset - droppedFragsLength
             val offset = skel.length + frag.offset
+            val currentEnd = skeleton.size - leftBytes
+            if (insertOffset !in 0..currentEnd || insertOffset + copyLen > skeleton.size) {
+                return ""
+            }
+            if (offset + firstTrim < 0 || offset + firstTrim + copyLen > raw.size) {
+                return ""
+            }
             skeleton.copyInto(
                 skeleton,
-                insertOffset + frag.length -
-                        (if (isFirstFrag) firstFragOffset else 0) -
-                        (if (isLastFrag) lastFragDroppedLength else 0),
+                insertOffset + copyLen,
                 insertOffset,
-                skeleton.size - leftBytes
+                currentEnd
             )
             raw.copyInto(
                 skeleton,
                 insertOffset,
-                offset + if (isFirstFrag) firstFragOffset else 0,
-                offset + frag.length - if (isLastFrag) lastFragDroppedLength else 0
+                offset + firstTrim,
+                offset + firstTrim + copyLen
             )
-            leftBytes -= frag.length -
-                    (if (isFirstFrag) firstFragOffset else 0) -
-                    (if (isLastFrag) lastFragDroppedLength else 0)
+            leftBytes -= copyLen
             if (isFirstFrag) {
                 droppedFragsLength += firstFragOffset
             }
@@ -157,18 +164,27 @@ class KF8Book(
         val frags = section.frags
         val length = section.length
         val raw = getRaw(skel.offset, length)
+        if (raw.size < skel.length || skel.length < 0) return ""
         val skeleton = ByteArray(raw.size)
         var leftBytes = raw.size
         raw.copyInto(skeleton, 0, 0, skel.length)
         leftBytes -= skel.length
         for (frag in frags) {
+            if (frag.length < 0) continue
             val insertOffset = frag.insertOffset - skel.offset
             val offset = skel.length + frag.offset
+            val currentEnd = skeleton.size - leftBytes
+            if (insertOffset !in 0..currentEnd || insertOffset + frag.length > skeleton.size) {
+                return ""
+            }
+            if (offset < 0 || offset + frag.length > raw.size) {
+                return ""
+            }
             skeleton.copyInto(
                 skeleton,
                 insertOffset + frag.length,
                 insertOffset,
-                skeleton.size - leftBytes
+                currentEnd
             )
             raw.copyInto(skeleton, insertOffset, offset, offset + frag.length)
             leftBytes -= frag.length
@@ -177,11 +193,26 @@ class KF8Book(
     }
 
     private fun getRaw(offset: Int, len: Int): ByteArray {
+        if (offset < 0 || len <= 0) return ByteArray(0)
         val inputStream = getTextRecordInputStream()
+        var remainingSkip = offset.toLong()
+        while (remainingSkip > 0L) {
+            val skipped = inputStream.skip(remainingSkip)
+            if (skipped > 0L) {
+                remainingSkip -= skipped
+            } else {
+                if (inputStream.read() == -1) return ByteArray(0)
+                remainingSkip--
+            }
+        }
         val byteArray = ByteArray(len)
-        inputStream.skip(offset.toLong())
-        inputStream.read(byteArray)
-        return byteArray
+        var totalRead = 0
+        while (totalRead < len) {
+            val read = inputStream.read(byteArray, totalRead, len - totalRead)
+            if (read <= 0) break
+            totalRead += read
+        }
+        return if (totalRead == len) byteArray else byteArray.copyOf(totalRead)
     }
 
     private fun processNCX() {

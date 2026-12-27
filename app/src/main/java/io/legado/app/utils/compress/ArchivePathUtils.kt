@@ -30,6 +30,9 @@ internal fun prepareArchiveEntryFile(
     isDirectory: Boolean,
 ): File {
     var entryFile = resolveArchiveEntryFile(destDir, entryName)
+    if (!isDirectory && entryFile == destDir.canonicalFile) {
+        throw SecurityException(INVALID_ARCHIVE_PATH)
+    }
     if (isDirectory) {
         if (!entryFile.exists() && !entryFile.mkdirs() && !entryFile.isDirectory) {
             throw FileNotFoundException("Unable to create archive directory: $entryFile")

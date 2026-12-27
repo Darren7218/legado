@@ -419,6 +419,8 @@ object FileUtils {
                 return String(data, Charset.forName(charset)).trim { it <= ' ' }
             }
         } catch (ignored: UnsupportedEncodingException) {
+        } catch (ignored: java.nio.charset.UnsupportedCharsetException) {
+        } catch (ignored: java.nio.charset.IllegalCharsetNameException) {
         }
 
         return ""
@@ -459,6 +461,10 @@ object FileUtils {
         return try {
             writeBytes(filepath, content.toByteArray(charset(charset)))
         } catch (e: UnsupportedEncodingException) {
+            false
+        } catch (e: java.nio.charset.UnsupportedCharsetException) {
+            false
+        } catch (e: java.nio.charset.IllegalCharsetNameException) {
             false
         }
 
@@ -588,9 +594,10 @@ object FileUtils {
      * 获取文件后缀,不包括“.”
      */
     fun getExtension(pathOrUrl: String): String {
-        val dotPos = pathOrUrl.lastIndexOf('.')
+        val name = pathOrUrl.substringAfterLast('/').substringAfterLast('\\')
+        val dotPos = name.lastIndexOf('.')
         return if (0 <= dotPos) {
-            pathOrUrl.substring(dotPos + 1)
+            name.substring(dotPos + 1)
         } else {
             "ext"
         }
@@ -653,16 +660,16 @@ object FileUtils {
     class SortByExtension : Comparator<File> {
 
         override fun compare(f1: File?, f2: File?): Int {
-            return if (f1 == null || f2 == null) {
-                if (f1 == null) -1 else 1
+            if (f1 === f2) return 0
+            if (f1 == null) return -1
+            if (f2 == null) return 1
+            return if (f1.isDirectory && f2.isFile) {
+                -1
+            } else if (f1.isFile && f2.isDirectory) {
+                1
             } else {
-                if (f1.isDirectory && f2.isFile) {
-                    -1
-                } else if (f1.isFile && f2.isDirectory) {
-                    1
-                } else {
-                    f1.name.compareTo(f2.name, ignoreCase = true)
-                }
+                val extCmp = f1.extension.compareTo(f2.extension, ignoreCase = true)
+                if (extCmp != 0) extCmp else f1.name.compareTo(f2.name, ignoreCase = true)
             }
         }
 
@@ -680,25 +687,20 @@ object FileUtils {
         }
 
         override fun compare(f1: File?, f2: File?): Int {
-            if (f1 == null || f2 == null) {
-                return if (f1 == null) {
-                    -1
-                } else {
-                    1
-                }
+            if (f1 === f2) return 0
+            if (f1 == null) return -1
+            if (f2 == null) return 1
+            return if (f1.isDirectory && f2.isFile) {
+                -1
+            } else if (f1.isFile && f2.isDirectory) {
+                1
             } else {
-                return if (f1.isDirectory && f2.isFile) {
-                    -1
-                } else if (f1.isFile && f2.isDirectory) {
-                    1
+                val s1 = f1.name
+                val s2 = f2.name
+                if (caseSensitive) {
+                    s1.cnCompare(s2)
                 } else {
-                    val s1 = f1.name
-                    val s2 = f2.name
-                    if (caseSensitive) {
-                        s1.cnCompare(s2)
-                    } else {
-                        s1.compareTo(s2, ignoreCase = true)
-                    }
+                    s1.compareTo(s2, ignoreCase = true)
                 }
             }
         }

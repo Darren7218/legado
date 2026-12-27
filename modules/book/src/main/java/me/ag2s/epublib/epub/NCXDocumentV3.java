@@ -122,7 +122,10 @@ public class NCXDocumentV3 {
             Element firstNavWithOl = null;
             for (int i = 0; i < navNodes.getLength(); i++) {
                 Element candidate = (Element) navNodes.item(i);
-                Element ol = (Element) candidate.getElementsByTagName(XHTMLTgs.ol).item(0);
+                Element ol = DOMUtil.getFirstChildElementByTagName(candidate, XHTMLTgs.ol);
+                if (ol == null) {
+                    ol = (Element) candidate.getElementsByTagName(XHTMLTgs.ol).item(0);
+                }
                 if (ol == null) continue;
                 if (firstNavWithOl == null) {
                     firstNavWithOl = ol;
@@ -338,7 +341,7 @@ public class NCXDocumentV3 {
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.body);
         //h1开始
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.h1);
-        serializer.text(title);
+        serializer.text(StringUtil.defaultIfNull(title));
         serializer.endTag(NAMESPACE_XHTML, XHTMLTgs.h1);
         //h1关闭
         //nav开始
@@ -413,14 +416,14 @@ public class NCXDocumentV3 {
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.a);
         serializer.attribute("", XHTMLAttributes.href, href);
         //attribute必须在Text之前设置。
-        serializer.text(title);
+        serializer.text(StringUtil.defaultIfNull(title));
         //serializer.attribute(NAMESPACE_XHTML, XHTMLAttributes.href, href);
         serializer.endTag(NAMESPACE_XHTML, XHTMLTgs.a);
     }
 
     protected static void writeLabel(String title, XmlSerializer serializer) throws IOException {
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.span);
-        serializer.text(title);
+        serializer.text(StringUtil.defaultIfNull(title));
         serializer.endTag(NAMESPACE_XHTML, XHTMLTgs.span);
     }
 

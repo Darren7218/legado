@@ -6,7 +6,6 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import io.legado.app.data.entities.Book
-import io.legado.app.help.book.getLocalUri
 import splitties.init.appCtx
 import java.io.InputStream
 import java.util.Collections
@@ -23,7 +22,7 @@ data class PdfOutlineNode(
 /** Navigation metadata only; existing PDF reading segments and saved positions are unchanged. */
 object PdfOutline {
     fun read(book: Book): List<PdfOutlineNode> =
-        requireNotNull(appCtx.contentResolver.openInputStream(book.getLocalUri())).use(::read)
+        LocalBook.getBookInputStream(book).use(::read)
 
     internal fun read(input: InputStream): List<PdfOutlineNode> {
         PDFBoxResourceLoader.init(appCtx)

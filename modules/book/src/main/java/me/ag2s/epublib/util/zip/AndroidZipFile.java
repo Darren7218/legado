@@ -14,6 +14,7 @@ import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -206,8 +207,11 @@ public class AndroidZipFile implements ZipConstants {
         int eocdIdx = -1;
         for (int i = searchLen - ENDHDR; i >= 0; i--) {
             if (readLeInt(tail, i) == ENDSIG) {
-                eocdIdx = i;
-                break;
+                int commentLen = readLeShort(tail, i + ENDCOM);
+                if (i + ENDHDR + commentLen == searchLen) {
+                    eocdIdx = i;
+                    break;
+                }
             }
         }
         if (eocdIdx < 0) {
@@ -231,6 +235,7 @@ public class AndroidZipFile implements ZipConstants {
             if (readLeInt(ebs, 0) != CENSIG)
                 throw new ZipException("Wrong Central Directory signature: " + name);
 
+            int flags = readLeShort(ebs, CENFLG);
             int method = readLeShort(ebs, CENHOW);
             int dostime = readLeInt(ebs, CENTIM);
             int crc = readLeInt(ebs, CENCRC);
@@ -249,8 +254,10 @@ public class AndroidZipFile implements ZipConstants {
             if (buffer.length < needBuffer)
                 buffer = new byte[needBuffer];
 
+            java.nio.charset.Charset entryCharset =
+                    (flags & 0x0800) != 0 ? StandardCharsets.UTF_8 : StandardCharsets.ISO_8859_1;
             PfdHelper.readFully(pfd, buffer, 0, nameLen);
-            String name = new String(buffer, 0, nameLen);
+            String name = new String(buffer, 0, nameLen, entryCharset);
 
             AndroidZipEntry entry = new AndroidZipEntry(name, nameLen);
             entry.setMethod(method);
@@ -265,7 +272,7 @@ public class AndroidZipFile implements ZipConstants {
             }
             if (commentLen > 0) {
                 PfdHelper.readFully(pfd, buffer, 0, commentLen);
-                entry.setComment(new String(buffer, 0, commentLen));
+                entry.setComment(new String(buffer, 0, commentLen, entryCharset));
             }
             entry.offset = offset;
             //ZipEntryHelper.setOffset(entry,offset);
@@ -492,6 +499,8 @@ public class AndroidZipFile implements ZipConstants {
         }
 
         public int read(byte[] b, int off, int len) throws IOException {
+            if (len == 0)
+                return 0;
             if (len > end - filepos) {
                 len = (int) (end - filepos);
                 if (len == 0)

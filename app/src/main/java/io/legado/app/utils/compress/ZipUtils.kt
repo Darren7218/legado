@@ -173,7 +173,7 @@ object ZipUtils {
     ): Boolean {
         var rootPath1 = rootPath
         if (!srcFile.exists()) return true
-        rootPath1 = rootPath1 + (if (isSpace(rootPath1)) "" else File.separator) + srcFile.name
+        rootPath1 = rootPath1 + (if (isSpace(rootPath1)) "" else "/") + srcFile.name
         if (srcFile.isDirectory) {
             val fileList = srcFile.listFiles()
             if (fileList == null || fileList.isEmpty()) {
@@ -304,9 +304,15 @@ object ZipUtils {
         zipInputStream: ZipInputStream,
         filter: ((String) -> Boolean)? = null
     ): List<String> {
+        val maxEntries = 10_000
         val fileNames = mutableListOf<String>()
+        var entryCount = 0
         var entry: ZipEntry?
         while (zipInputStream.nextEntry.also { entry = it } != null) {
+            entryCount++
+            if (entryCount > maxEntries) {
+                throw SecurityException("压缩包文件数量超出安全上限")
+            }
             if (entry!!.isDirectory) {
                 continue
             }

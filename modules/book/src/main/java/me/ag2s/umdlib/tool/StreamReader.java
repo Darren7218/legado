@@ -142,8 +142,18 @@ public class StreamReader {
     }
 
     public byte[] read(byte[] b, int off, int len) throws IOException {
-        is.read(b, off, len);
-        incCount(len);
+        if (len < 0 || off < 0 || off > b.length - len) {
+            throw new IndexOutOfBoundsException();
+        }
+        int total = 0;
+        while (total < len) {
+            int r = is.read(b, off + total, len - total);
+            if (r < 0) {
+                throw new EOFException("Unexpected EOF in UMD stream");
+            }
+            total += r;
+        }
+        incCount(total);
         return b;
     }
 

@@ -1,5 +1,6 @@
 package io.legado.app.utils
 
+import java.util.Locale
 import kotlin.math.abs
 
 fun Long.toTimeAgo(): String {
@@ -39,14 +40,14 @@ fun Long.toTimeAgo(): String {
 }
 
 fun Int.toDurationTime(): String {
-    val totalSeconds = this / 1000
+    val totalSeconds = this.coerceAtLeast(0) / 1000
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
 
     return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
+        "%d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds)
     } else {
-        "%02d:%02d".format(minutes, seconds)
+        "%02d:%02d".format(Locale.ROOT, minutes, seconds)
     }
 }

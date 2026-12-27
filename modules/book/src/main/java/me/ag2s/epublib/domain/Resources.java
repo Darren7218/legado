@@ -173,7 +173,11 @@ public class Resources implements Serializable {
      * @return the removed resource, null if not found
      */
     public Resource remove(String href) {
-        return resources.remove(href);
+        Resource removed = resources.remove(href);
+        if (removed != null && StringUtil.isNotBlank(removed.getId())) {
+            resourcesById.remove(removed.getId(), removed);
+        }
+        return removed;
     }
 
     private void fixResourceHref(Resource resource) {

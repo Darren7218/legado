@@ -141,7 +141,10 @@ interface RssSourceDao {
     @Query("delete from rssSources where sourceGroup like 'legado'")
     fun deleteDefault()
 
-    @get:Query("select * from rssSources where sourceGroup is null or sourceGroup = ''")
+    @get:Query(
+        """select * from rssSources
+        where """ + RSS_SOURCE_NO_GROUP_FILTER
+    )
     val noGroup: List<RssSource>
 
     @Query("select * from rssSources where sourceGroup like '%' || :group || '%'")

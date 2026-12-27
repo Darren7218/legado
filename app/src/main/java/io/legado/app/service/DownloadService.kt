@@ -81,6 +81,8 @@ class DownloadService : BaseService() {
     private val terminalJobs = ConcurrentHashMap<Long, Job>()
     private var nextNotificationId = NotificationId.Download
     private var upStateJob: Job? = null
+    @Volatile
+    private var latestStartId = 0
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             lifecycleScope.launch(Dispatchers.IO) {
@@ -121,6 +123,7 @@ class DownloadService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         val result = super.onStartCommand(intent, flags, startId)
         if (result == START_NOT_STICKY) return result
         when (intent?.action) {
@@ -173,7 +176,7 @@ class DownloadService : BaseService() {
     ) {
         if (url == null || fileName == null) {
             if (downloads.isEmpty()) {
-                stopSelf()
+                stopSelfResult(latestStartId)
             }
             return
         }
@@ -285,7 +288,7 @@ class DownloadService : BaseService() {
             updateResultNotification(downloadInfo)
         }
         if (downloads.isEmpty()) {
-            stopSelf()
+            stopSelfResult(latestStartId)
         }
     }
 
@@ -307,7 +310,7 @@ class DownloadService : BaseService() {
             if (downloads.isEmpty()) {
                 upStateJob?.cancel()
                 upStateJob = null
-                stopSelf()
+                stopSelfResult(latestStartId)
                 return
             }
             val ids = downloads

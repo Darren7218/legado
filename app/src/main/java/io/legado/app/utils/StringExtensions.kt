@@ -73,7 +73,7 @@ fun String?.isXml(): Boolean =
         str.startsWith("<") && str.endsWith(">")
     } ?: false
 
-private val falseBooleanRegex = Regex("(?i)^(?:false|no|not|0|0.0)$")
+private val falseBooleanRegex = Regex("(?i)^(?:false|no|not|0|0\\.0)$")
 private val chineseCharRegex = Pattern.compile("[\u4e00-\u9fa5]")
 @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.N)
 private object IcuZhCollator {

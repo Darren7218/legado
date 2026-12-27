@@ -71,7 +71,6 @@ public class PackageDocumentReader extends PackageDocumentBase {
         }
 
         //resources = fixHrefs(packageHref, resources);
-        readGuide(packageDocument, epubReader, book, resources);
 
         // Books sometimes use non-identifier ids. We map these here to legal ones
         Map<String, String> idMapping = new HashMap<>();
@@ -81,6 +80,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
                 resources, idMapping);
         book.setResources(resources);
         book.setVersion(version);
+        readGuide(packageDocument, packagePath, epubReader, book, resources);
         readCover(packageDocument, packagePath, book);
         book.setMetadata(
                 PackageDocumentMetadataReader.readMetadata(packageDocument));
@@ -210,7 +210,7 @@ public class PackageDocumentReader extends PackageDocumentBase {
      * @param resources       g
      */
     @SuppressWarnings("unused")
-    private static void readGuide(Document packageDocument,
+    private static void readGuide(Document packageDocument, URI packagePath,
                                   EpubReader epubReader, EpubBook book, Resources resources) {
         Element guideElement = DOMUtil
                 .getFirstElementByTagNameNS(packageDocument.getDocumentElement(),
@@ -228,8 +228,9 @@ public class PackageDocumentReader extends PackageDocumentBase {
             if (StringUtil.isBlank(resourceHref)) {
                 continue;
             }
+            String resolvedHref = resolvePath(packagePath, resourceHref);
             Resource resource = resources.getByHref(StringUtil
-                    .substringBefore(resourceHref, Constants.FRAGMENT_SEPARATOR_CHAR));
+                    .substringBefore(resolvedHref, Constants.FRAGMENT_SEPARATOR_CHAR));
             if (resource == null) {
                 Log.e(TAG, "Guide is referencing resource with href " + resourceHref
                         + " which could not be found");
@@ -480,7 +481,8 @@ public class PackageDocumentReader extends PackageDocumentBase {
 
         Collection<String> coverHrefs = findCoverHrefs(packageDocument, packagePath);
         for (String coverHref : coverHrefs) {
-            Resource resource = book.getResources().getByHref(coverHref);
+            String normalizedHref = StringUtil.substringBefore(coverHref, Constants.FRAGMENT_SEPARATOR_CHAR);
+            Resource resource = book.getResources().getByHref(normalizedHref);
             if (resource == null) {
                 Log.e(TAG, "Cover resource " + coverHref + " not found");
                 continue;

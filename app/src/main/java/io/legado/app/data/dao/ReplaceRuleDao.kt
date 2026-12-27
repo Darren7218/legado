@@ -100,16 +100,16 @@ interface ReplaceRuleDao {
 
     @Query(
         """SELECT * FROM replace_rules WHERE isEnabled = 1 and scopeContent = 1
-        AND (scope LIKE '%' || :name || '%' or scope LIKE '%' || :origin || '%' or scope is null or scope = '')
-        and (excludeScope is null or (excludeScope not LIKE '%' || :name || '%' and excludeScope not LIKE '%' || :origin || '%'))
+        AND ((:name <> '' AND scope LIKE '%' || :name || '%') or (:origin <> '' AND scope LIKE '%' || :origin || '%') or scope is null or scope = '')
+        and (excludeScope is null or excludeScope = '' or ((:name = '' or excludeScope not LIKE '%' || :name || '%') and (:origin = '' or excludeScope not LIKE '%' || :origin || '%')))
         order by sortOrder"""
     )
     fun findEnabledByContentScope(name: String, origin: String): List<ReplaceRule>
 
     @Query(
         """SELECT * FROM replace_rules WHERE isEnabled = 1 and scopeTitle = 1
-        AND (scope LIKE '%' || :name || '%' or scope LIKE '%' || :origin || '%' or scope is null or scope = '')
-        and (excludeScope is null or (excludeScope not LIKE '%' || :name || '%' and excludeScope not LIKE '%' || :origin || '%'))
+        AND ((:name <> '' AND scope LIKE '%' || :name || '%') or (:origin <> '' AND scope LIKE '%' || :origin || '%') or scope is null or scope = '')
+        and (excludeScope is null or excludeScope = '' or ((:name = '' or excludeScope not LIKE '%' || :name || '%') and (:origin = '' or excludeScope not LIKE '%' || :origin || '%')))
         order by sortOrder"""
     )
     fun findEnabledByTitleScope(name: String, origin: String): List<ReplaceRule>
@@ -123,7 +123,10 @@ interface ReplaceRuleDao {
     @Query("select * from replace_rules where `group` like '%' || :group || '%'")
     fun getByGroup(group: String): List<ReplaceRule>
 
-    @get:Query("select * from replace_rules where `group` is null or `group` = ''")
+    @get:Query(
+        """select * from replace_rules
+        where """ + REPLACE_RULE_NO_GROUP_FILTER
+    )
     val noGroup: List<ReplaceRule>
 
     @get:Query("SELECT COUNT(*) - SUM(isEnabled) FROM replace_rules")

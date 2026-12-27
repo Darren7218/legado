@@ -67,6 +67,9 @@ class CacheBookService : BaseService() {
     private val cachePool = IO.limitedParallelism(threadCount)
     @Volatile
     private var downloadJob: Job? = null
+    private val pendingAddCount = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile
+    private var latestStartId = 0
     private var notificationContent = appCtx.getString(R.string.service_starting)
     private val tocLocks = io.legado.app.help.book.RefCountedMutexLock()
     private val notificationBuilder by lazy {
@@ -98,6 +101,7 @@ class CacheBookService : BaseService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         intent?.action?.let { action ->
             when (action) {
                 IntentAction.start -> addDownloadData(
@@ -124,6 +128,7 @@ class CacheBookService : BaseService() {
 
     private fun addDownloadData(bookUrl: String?, start: Int, end: Int) {
         bookUrl ?: return
+        pendingAddCount.incrementAndGet()
         execute {
             val cacheBook = CacheBook.getOrCreate(bookUrl) ?: return@execute
             val chapterCount = appDb.bookChapterDao.getChapterCount(bookUrl)
@@ -172,10 +177,11 @@ class CacheBookService : BaseService() {
             notificationContent = CacheBook.downloadSummary
             upCacheBookNotification()
         }.onFinally {
+            pendingAddCount.decrementAndGet()
             if (downloadJob?.isActive != true && CacheBook.hasManualWork()) {
                 download()
-            } else if (!CacheBook.hasManualWork()) {
-                stopSelf()
+            } else if (pendingAddCount.get() == 0 && !CacheBook.hasManualWork()) {
+                stopSelfResult(latestStartId)
             }
         }
     }
@@ -187,8 +193,8 @@ class CacheBookService : BaseService() {
             download()
             return
         }
-        if (!CacheBook.hasManualWork()) {
-            stopSelf()
+        if (pendingAddCount.get() == 0 && !CacheBook.hasManualWork()) {
+            stopSelfResult(latestStartId)
         }
     }
 
@@ -202,8 +208,8 @@ class CacheBookService : BaseService() {
             if (downloadJob === job) {
                 downloadJob = null
             }
-            if (isRun && !CacheBook.hasManualWork()) {
-                stopSelf()
+            if (isRun && pendingAddCount.get() == 0 && !CacheBook.hasManualWork()) {
+                stopSelfResult(latestStartId)
             }
         }
     }

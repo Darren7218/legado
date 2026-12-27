@@ -3,6 +3,7 @@ package me.ag2s.umdlib.domain;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -80,6 +81,9 @@ public class UmdChapters {
     }
 
     public String getTitle(int index) {
+        if (index < 0 || index >= titles.size()) {
+            return "";
+        }
         return UmdUtils.unicodeBytesToString(titles.get(index));
     }
 
@@ -151,9 +155,9 @@ public class UmdChapters {
             len = Math.min(DEFAULT_CHUNK_INIT_SIZE, left);
 
             bos.reset();
-            DeflaterOutputStream zos = new DeflaterOutputStream(bos);
-            zos.write(allContents, startPos, len);
-            zos.close();
+            try (DeflaterOutputStream zos = new DeflaterOutputStream(bos)) {
+                zos.write(allContents, startPos, len);
+            }
             byte[] chunk = bos.toByteArray();
 
             byte[] rb = UmdUtils.genRandomBytes(4);
@@ -197,7 +201,7 @@ public class UmdChapters {
 
     public void addFile(File f, String title) throws IOException {
         byte[] temp = UmdUtils.readFile(f);
-        String s = new String(temp);
+        String s = new String(temp, StandardCharsets.UTF_8);
         addChapter(title, s);
     }
 

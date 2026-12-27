@@ -266,7 +266,7 @@ class PdfFile(var book: Book) : AutoCloseable {
         } else {
             upBookCover()
             if (book.name.isEmpty()) {
-                book.name = book.originName.replace(".pdf", "")
+                book.name = book.originName.replace(Regex("(?i)\\.pdf$"), "")
             }
         }
 

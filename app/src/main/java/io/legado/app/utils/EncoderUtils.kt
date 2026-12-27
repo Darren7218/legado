@@ -22,12 +22,11 @@ object EncoderUtils {
                 continue
             }
 
-            val prefix = when {
-                charCode < 16 -> "%0"
-                charCode < 256 -> "%"
-                else -> "%u"
+            val hex = charCode.toString(16)
+            when {
+                charCode < 256 -> tmp.append('%').append(hex.padStart(2, '0'))
+                else -> tmp.append("%u").append(hex.padStart(4, '0'))
             }
-            tmp.append(prefix).append(charCode.toString(16))
         }
         return tmp.toString()
     }

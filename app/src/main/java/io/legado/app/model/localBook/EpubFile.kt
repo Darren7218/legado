@@ -496,11 +496,21 @@ class EpubFile(var book: Book) : AutoCloseable {
                     return
                 }
                 /*部分书籍DRM处理后，封面获取异常，待优化*/
-                it.coverImage?.data?.let { data ->
+                val coverResource = it.coverImage
+                val data = try {
+                    coverResource?.data
+                } finally {
+                    coverResource?.close()
+                }
+                if (data != null && data.isNotEmpty() && data.size <= 32 * 1024 * 1024) {
                     val boundsOpts = BitmapFactory.Options().apply {
                         inJustDecodeBounds = true
                     }
                     BitmapFactory.decodeByteArray(data, 0, data.size, boundsOpts)
+                    if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+                        AppLog.putDebug("Epub: 封面尺寸无效. path: ${book.bookUrl}")
+                        return
+                    }
                     var sampleSize = 1
                     while (boundsOpts.outWidth / sampleSize > 1080 || boundsOpts.outHeight / sampleSize > 1080) {
                         sampleSize *= 2
@@ -526,7 +536,9 @@ class EpubFile(var book: Book) : AutoCloseable {
                     if (!saved) {
                         coverFile.delete()
                     }
-                } ?: AppLog.putDebug("Epub: 封面获取为空. path: ${book.bookUrl}")
+                } else {
+                    AppLog.putDebug("Epub: 封面获取为空. path: ${book.bookUrl}")
+                }
             }
         } catch (e: OutOfMemoryError) {
             AppLog.put("加载书籍封面内存不足\n${e.localizedMessage}", e)
@@ -545,7 +557,7 @@ class EpubFile(var book: Book) : AutoCloseable {
             val metadata = epubBook!!.metadata
             book.name = metadata.firstTitle
             if (book.name.isEmpty()) {
-                book.name = book.originName.replace(".epub", "")
+                book.name = book.originName.replace(Regex("(?i)\\.epub$"), "")
             }
 
             if (metadata.authors.isNotEmpty()) {

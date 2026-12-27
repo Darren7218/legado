@@ -1440,7 +1440,7 @@ internal fun computeEpubPartCount(total: Int, size: Int): Int {
         throw NoStackTraceException("每卷章节数必须大于0")
     }
     if (total <= 0) return 0
-    return (total + size - 1) / size
+    return ((total - 1) / size) + 1
 }
 
 internal fun parseCustomExportScope(scope: String, maxCount: Int): LinkedHashSet<Int> {

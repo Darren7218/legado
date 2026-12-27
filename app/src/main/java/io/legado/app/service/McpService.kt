@@ -73,7 +73,6 @@ class McpService : BaseService() {
         }
     }
 
-    private val serverDispatcher = IO.limitedParallelism(1)
     private var engine: EmbeddedServer<*, *>? = null
     private var activeAddressKeys: List<String> = emptyList()
     @Volatile
@@ -119,15 +118,19 @@ class McpService : BaseService() {
             IntentAction.stop -> stopServiceWithNotification()
             "copyHostAddress" -> sendToClip(hostAddress)
             ACTION_RESTART -> {
-                terminalStopJob?.cancel()
-                terminalStopJob = null
-                stopping = false
+                synchronized(this) {
+                    terminalStopJob?.cancel()
+                    terminalStopJob = null
+                    stopping = false
+                }
                 lifecycleScope.launch(sharedServerDispatcher) { upMcpServer() }
             }
             else -> {
-                terminalStopJob?.cancel()
-                terminalStopJob = null
-                stopping = false
+                synchronized(this) {
+                    terminalStopJob?.cancel()
+                    terminalStopJob = null
+                    stopping = false
+                }
                 lifecycleScope.launch(sharedServerDispatcher) { upMcpServer() }
             }
         }

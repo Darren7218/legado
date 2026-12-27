@@ -467,7 +467,7 @@ interface BookDao {
     @Query("update books set type = :type, `order` = :order where bookUrl = :bookUrl")
     fun updateShelfState(bookUrl: String, type: Int, order: Int)
 
-    @Query("update books set `group` = :newGroupId where `group` = :oldGroupId")
+    @Query("update books set `group` = ((`group` & (~:oldGroupId)) | :newGroupId) where (`group` & :oldGroupId) != 0")
     fun upGroup(oldGroupId: Long, newGroupId: Long)
 
     @Query("update books set `group` = `group` | :groupId where bookUrl in (:bookUrls)")

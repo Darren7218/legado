@@ -31,7 +31,7 @@ class Phase15PlatformServicesImportTest {
         assertTrue(videoService.contains("ContextCompat.RECEIVER_NOT_EXPORTED"))
 
         assertTrue(mcpService.contains("context.startForegroundServiceCompat("))
-        assertTrue(mcpService.contains("private val serverDispatcher = IO.limitedParallelism(1)"))
+        assertTrue(mcpService.contains("sharedServerDispatcher"))
         val mcpDestroy = mcpService.substringAfter("override fun onDestroy()")
             .substringBefore("private fun stopServiceWithNotification")
         assertFalse(mcpDestroy.contains("stopEngine()"))
