@@ -22,8 +22,17 @@ class Wave60AdaptersUiAndAndroid17Test {
         assertTrue(recycler.contains("Collections.swap(this.items, oldPosition, newPosition)"))
         assertTrue(recycler.contains("notifyItemChanged(index + getHeaderCount())"))
         assertTrue(recycler.contains("val listener = itemClickListener ?: return@setOnClickListener"))
+        assertTrue(recycler.contains("val listener = itemLongClickListener ?: return@setOnLongClickListener false"))
         assertTrue(diffRecycler.contains("val listener = itemClickListener ?: return@setOnClickListener"))
-        assertTrue(diffRecycler.contains("val listener = itemLongClickListener ?: return@onLongClick"))
+        assertTrue(diffRecycler.contains("val listener = itemLongClickListener ?: return@setOnLongClickListener false"))
+        assertTrue(
+            "RecyclerAdapter must register default item listener before subclass registerListener",
+            recycler.indexOf("registerItemListener(holder)") < recycler.indexOf("registerListener(holder, binding)")
+        )
+        assertTrue(
+            "DiffRecyclerAdapter must register default item listener before subclass registerListener",
+            diffRecycler.indexOf("registerItemListener(holder)") < diffRecycler.indexOf("registerListener(holder, binding)")
+        )
     }
 
     @Test

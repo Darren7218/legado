@@ -9,7 +9,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
-import splitties.views.onLongClick
 
 /**
  * Created by Invincible on 2017/12/15.
@@ -121,8 +120,8 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ItemViewHolder {
         val binding = getViewBinding(parent)
         return ItemViewHolder(binding).also { holder ->
-            registerListener(holder, binding)
             registerItemListener(holder)
+            registerListener(holder, binding)
         }
     }
 
@@ -156,14 +155,12 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
             }
         }
 
-        holder.itemView.onLongClick {
-            val listener = itemLongClickListener ?: return@onLongClick
+        holder.itemView.setOnLongClickListener {
+            val listener = itemLongClickListener ?: return@setOnLongClickListener false
             val pos = holder.bindingAdapterPosition
                 .takeIf { it != RecyclerView.NO_POSITION }
                 ?: holder.layoutPosition
-            getItem(pos)?.let {
-                listener.invoke(holder, it)
-            }
+            getItem(pos)?.let { listener.invoke(holder, it) } ?: false
         }
     }
 

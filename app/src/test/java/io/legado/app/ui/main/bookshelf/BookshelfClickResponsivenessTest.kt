@@ -57,11 +57,19 @@ class BookshelfClickResponsivenessTest {
         assertTrue(diff.contains("getItem(position)?.let"))
         assertFalse(diff.contains("getItem(holder.layoutPosition)?.let {\n            convert("))
         assertTrue(diff.contains("val pos = holder.bindingAdapterPosition"))
+        assertTrue(
+            "DiffRecyclerAdapter must call registerItemListener before registerListener so subclass click listeners are not overwritten",
+            diff.indexOf("registerItemListener(holder)") < diff.indexOf("registerListener(holder, binding)")
+        )
 
         val recycler = readRoot("app/src/main/java/io/legado/app/base/adapter/RecyclerAdapter.kt")
         assertTrue(recycler.contains("if (!isHeader(position) && !isFooter(position))"))
         assertTrue(recycler.contains("getItemByLayoutPosition(position)?.let"))
         assertTrue(recycler.contains("val pos = holder.bindingAdapterPosition"))
+        assertTrue(
+            "RecyclerAdapter must call registerItemListener before registerListener so subclass click listeners are not overwritten",
+            recycler.indexOf("registerItemListener(holder)") < recycler.indexOf("registerListener(holder, binding)")
+        )
 
         val base = readRoot("app/src/main/java/io/legado/app/ui/main/bookshelf/style1/books/BaseBooksAdapter.kt")
         assertTrue(base.contains("holder.bindingAdapter as? BaseBooksAdapter<*>"))

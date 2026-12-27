@@ -14,7 +14,6 @@ import io.legado.app.utils.withTimeoutOrNullAsync
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import splitties.views.onLongClick
 import java.util.Collections
 import androidx.core.util.size
 
@@ -412,8 +411,8 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
         else -> {
             val binding = getViewBinding(parent)
             ItemViewHolder(binding).also { holder ->
-                registerListener(holder, binding)
                 registerItemListener(holder)
+                registerListener(holder, binding)
             }
         }
     }
@@ -452,14 +451,12 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
             }
         }
 
-        holder.itemView.onLongClick {
-            val listener = itemLongClickListener ?: return@onLongClick
+        holder.itemView.setOnLongClickListener {
+            val listener = itemLongClickListener ?: return@setOnLongClickListener false
             val pos = holder.bindingAdapterPosition
                 .takeIf { it != RecyclerView.NO_POSITION }
                 ?: holder.layoutPosition
-            getItemByLayoutPosition(pos)?.let {
-                listener.invoke(holder, it)
-            }
+            getItemByLayoutPosition(pos)?.let { listener.invoke(holder, it) } ?: false
         }
     }
 
