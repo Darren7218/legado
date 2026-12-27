@@ -2,14 +2,20 @@ package io.legado.app.ui.main.bookshelf.style1.books
 
 import android.content.Context
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.RecyclerView
 import androidx.viewbinding.ViewBinding
+import io.legado.app.R
 import io.legado.app.base.adapter.DiffRecyclerAdapter
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.data.entities.Book
+import splitties.views.onLongClick
 
 abstract class BaseBooksAdapter<VB : ViewBinding>(context: Context) :
     DiffRecyclerAdapter<Book, VB>(context) {
+
+    var viewLifecycle: Lifecycle? = null
 
     override val keepScrollPosition = true
 
@@ -68,10 +74,34 @@ abstract class BaseBooksAdapter<VB : ViewBinding>(context: Context) :
 
         }
 
+    protected fun bindClickOwner(holder: ItemViewHolder) {
+        holder.itemView.setTag(R.id.tag_bookshelf_adapter, this)
+    }
+
+    protected fun registerBookClickListeners(holder: ItemViewHolder) {
+        holder.itemView.setOnClickListener { view ->
+            val owner = view.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>
+                ?: return@setOnClickListener
+            val position = holder.bindingAdapterPosition
+            if (position == RecyclerView.NO_POSITION) return@setOnClickListener
+            owner.getItem(position)?.let { owner.onBookClick(it) }
+        }
+        holder.itemView.onLongClick {
+            val owner = holder.itemView.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>
+                ?: return@onLongClick
+            val position = holder.bindingAdapterPosition
+            if (position == RecyclerView.NO_POSITION) return@onLongClick
+            owner.getItem(position)?.let { owner.onBookLongClick(it) }
+        }
+    }
+
+    protected abstract fun onBookClick(book: Book)
+
+    protected abstract fun onBookLongClick(book: Book)
+
     override fun onViewRecycled(holder: ItemViewHolder) {
         super.onViewRecycled(holder)
-        holder.itemView.setOnClickListener(null)
-        holder.itemView.setOnLongClickListener(null)
+        holder.itemView.setTag(R.id.tag_bookshelf_adapter, null)
     }
 
     fun notification(bookUrl: String) {

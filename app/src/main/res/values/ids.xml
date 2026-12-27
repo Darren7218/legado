@@ -20,5 +20,6 @@
     <item name="toolbar_overflow_menu_state" type="id" />
     <item name="menu_show_explore_categories" type="id" />
     <item name="code_share_selection" type="id" />
+    <item name="tag_bookshelf_adapter" type="id" />
 
 </resources>

@@ -13,14 +13,17 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.main.bookshelf.updateBookshelfReadProgress
 import io.legado.app.utils.invisible
 import io.legado.app.utils.toTimeAgo
-import splitties.views.onLongClick
 
 class BooksAdapterList(
     context: Context,
     private val fragment: Fragment,
     private val callBack: CallBack,
-    private val lifecycle: Lifecycle
+    lifecycle: Lifecycle
 ) : BaseBooksAdapter<ItemBookshelfListBinding>(context) {
+
+    init {
+        viewLifecycle = lifecycle
+    }
 
     override fun getViewBinding(parent: ViewGroup): ItemBookshelfListBinding {
         return ItemBookshelfListBinding.inflate(inflater, parent, false)
@@ -32,17 +35,18 @@ class BooksAdapterList(
         item: Book,
         payloads: MutableList<Any>
     ) = binding.run {
+        bindClickOwner(holder)
         if (payloads.isEmpty()) {
             tvName.text = item.name
             tvAuthor.text = item.author
             tvRead.text = item.durChapterTitle
             tvLast.text = item.latestChapterTitle
-            ivCover.load(item, false, fragment, lifecycle)
+            ivCover.load(item, false, fragment, viewLifecycle)
             upRefresh(binding, item)
             upLastUpdateTime(binding, item)
         } else {
             for (i in payloads.indices) {
-                val bundle = payloads[i] as Bundle
+                val bundle = payloads[i] as? Bundle ?: continue
                 bundle.keySet().forEach {
                     when (it) {
                         "name" -> tvName.text = item.name
@@ -53,7 +57,7 @@ class BooksAdapterList(
                             item,
                             false,
                             fragment,
-                            lifecycle
+                            viewLifecycle
                         )
 
                         "refresh" -> upRefresh(binding, item)
@@ -92,18 +96,14 @@ class BooksAdapterList(
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemBookshelfListBinding) {
-        holder.itemView.apply {
-            setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    callBack.open(it)
-                }
-            }
+        registerBookClickListeners(holder)
+    }
 
-            onLongClick {
-                getItem(holder.layoutPosition)?.let {
-                    callBack.openBookInfo(it)
-                }
-            }
-        }
+    override fun onBookClick(book: Book) {
+        callBack.open(book)
+    }
+
+    override fun onBookLongClick(book: Book) {
+        callBack.openBookInfo(book)
     }
 }

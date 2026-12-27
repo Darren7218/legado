@@ -133,7 +133,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 binding.viewPagerMain.currentItem = 0
                 return@addCallback
             }
-            (fragmentMap[getFragmentId(0)] as? BookshelfFragment2)?.let {
+            (findTabFragment(getFragmentId(0)) as? BookshelfFragment2)?.let {
                 if (it.back()) {
                     return@addCallback
                 }
@@ -238,7 +238,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 if (System.currentTimeMillis() - bookshelfReselected > 300) {
                     bookshelfReselected = System.currentTimeMillis()
                 } else {
-                    (findTabFragment(0) as? BaseBookshelfFragment)?.gotoTop()
+                    (findTabFragment(getFragmentId(0)) as? BaseBookshelfFragment)?.gotoTop()
                 }
             }
 

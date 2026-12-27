@@ -109,7 +109,7 @@ class Wave23UiPerfLifecycleTest {
             "io/legado/app/ui/main/bookshelf/style1/books/BooksAdapterGrid.kt",
         ).forEach { path ->
             val src = readSource(path)
-            assertTrue("Expected lifecycle-bound ivCover.load in $path", src.contains("ivCover.load(item, false, fragment, lifecycle)"))
+            assertTrue("Expected lifecycle-bound ivCover.load in $path", src.contains("ivCover.load(item, false, fragment, viewLifecycle)"))
         }
     }
 }

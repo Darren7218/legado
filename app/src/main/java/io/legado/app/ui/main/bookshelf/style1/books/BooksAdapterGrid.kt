@@ -16,15 +16,18 @@ import io.legado.app.ui.main.bookshelf.updateBookshelfReadProgress
 import io.legado.app.utils.gone
 import io.legado.app.utils.invisible
 import io.legado.app.utils.visible
-import splitties.views.onLongClick
 
 class BooksAdapterGrid(
     context: Context,
     private val callBack: CallBack,
     private val fragment: Fragment? = null,
-    private val lifecycle: Lifecycle? = null,
+    lifecycle: Lifecycle? = null,
 ) :
     BaseBooksAdapter<ViewBinding>(context) {
+
+    init {
+        viewLifecycle = lifecycle
+    }
     private val showBookname = AppConfig.showBookname
     override fun getViewBinding(parent: ViewGroup): ViewBinding {
         return when (showBookname) {
@@ -39,6 +42,7 @@ class BooksAdapterGrid(
         item: Book,
         payloads: MutableList<Any>
     ) {
+        bindClickOwner(holder)
         when (binding) {
             is ItemBookshelfGridBinding -> binding.run {
                 if (payloads.isEmpty()) {
@@ -48,11 +52,11 @@ class BooksAdapterGrid(
                     } else {
                         tvName.gone()
                     }
-                    ivCover.load(item, false, fragment, lifecycle)
+                    ivCover.load(item, false, fragment, viewLifecycle)
                     upRefresh(binding, item)
                 } else {
                     for (i in payloads.indices) {
-                        val bundle = payloads[i] as Bundle
+                        val bundle = payloads[i] as? Bundle ?: continue
                         bundle.keySet().forEach {
                             when (it) {
                                 "name" -> tvName.text = item.name
@@ -60,7 +64,7 @@ class BooksAdapterGrid(
                                     item,
                                     false,
                                     fragment,
-                                    lifecycle
+                                    viewLifecycle
                                 )
 
                                 "refresh" -> upRefresh(binding, item)
@@ -72,11 +76,11 @@ class BooksAdapterGrid(
             is ItemBookshelfGrid2Binding -> binding.run {
                 if (payloads.isEmpty()) {
                     tvName.text = item.name
-                    ivCover.load(item, false, fragment, lifecycle)
+                    ivCover.load(item, false, fragment, viewLifecycle)
                     upRefresh(binding, item)
                 } else {
                     for (i in payloads.indices) {
-                        val bundle = payloads[i] as Bundle
+                        val bundle = payloads[i] as? Bundle ?: continue
                         bundle.keySet().forEach {
                             when (it) {
                                 "name" -> tvName.text = item.name
@@ -84,7 +88,7 @@ class BooksAdapterGrid(
                                     item,
                                     false,
                                     fragment,
-                                    lifecycle
+                                    viewLifecycle
                                 )
 
                                 "refresh" -> upRefresh(binding, item)
@@ -133,18 +137,14 @@ class BooksAdapterGrid(
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ViewBinding) {
-        holder.itemView.apply {
-            setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    callBack.open(it)
-                }
-            }
+        registerBookClickListeners(holder)
+    }
 
-            onLongClick {
-                getItem(holder.layoutPosition)?.let {
-                    callBack.openBookInfo(it)
-                }
-            }
-        }
+    override fun onBookClick(book: Book) {
+        callBack.open(book)
+    }
+
+    override fun onBookLongClick(book: Book) {
+        callBack.openBookInfo(book)
     }
 }

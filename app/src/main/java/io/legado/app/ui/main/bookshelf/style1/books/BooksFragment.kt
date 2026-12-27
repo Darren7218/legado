@@ -101,6 +101,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
             onlyUpdateRead = it.getBoolean("onlyUpdateRead", false)
             binding.refreshLayout.isEnabled = enableRefresh
         }
+        booksAdapter.viewLifecycle = viewLifecycleOwner.lifecycle
         initRecyclerView()
         upRecyclerData()
     }
@@ -300,6 +301,7 @@ class BooksFragment() : BaseFragment(R.layout.fragment_books),
         /**
          * 将 RecyclerView 中的视图全部回收到 RecycledViewPool 中
          */
+        booksAdapter.viewLifecycle = null
         binding.rvBookshelf.setItemViewCacheSize(0)
         binding.rvBookshelf.adapter = null
         super.onDestroyView()
