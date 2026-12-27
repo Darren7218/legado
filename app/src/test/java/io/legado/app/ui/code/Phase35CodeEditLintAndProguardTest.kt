@@ -115,11 +115,6 @@ class Phase35CodeEditLintAndProguardTest {
         val reviewDialog = readRepoFile("app/src/main/java/io/legado/app/ui/book/read/ReviewDetailDialog.kt")
         assertTrue(reviewDialog.contains("Player.STATE_IDLE ->"))
 
-        val videoControl = readRepoFile("app/src/main/res/layout/video_player_control.xml")
-        assertFalse(videoControl.contains("exo_icon_"))
-        assertTrue(videoControl.contains("@drawable/ic_play_24dp"))
-        assertTrue(videoControl.contains("@drawable/ic_fullscreen"))
-
         val floatingVideo = readRepoFile("app/src/main/res/layout/video_layout_floating.xml")
         assertTrue(floatingVideo.contains("tools:targetApi=\"s\""))
         assertFalse(floatingVideo.contains("layout_alignParentTop"))

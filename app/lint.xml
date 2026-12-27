@@ -33,4 +33,6 @@
     <issue id="UsableSpace" severity="error" />
     <issue id="VectorPath" severity="error" />
     <issue id="PluralsCandidate" severity="error" />
+    <!-- Wave 61 ratchet: zeroed UnusedResources -->
+    <issue id="UnusedResources" severity="error" />
 </lint>

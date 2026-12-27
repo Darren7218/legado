@@ -76,7 +76,6 @@ class Wave36NotificationsPickerA11yTest {
     fun `core layouts fix missing contentDescriptions, touch targets, and hardcoded strings`() {
         listOf(
             "video_layout_controller_full.xml",
-            "video_player_control.xml",
             "video_layout_controller.xml",
             "video_layout_floating.xml",
             "item_http_tts.xml",

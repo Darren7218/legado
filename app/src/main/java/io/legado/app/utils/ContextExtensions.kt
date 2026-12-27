@@ -240,23 +240,6 @@ val Context.sysScreenOffTime: Int
         }.getOrDefault(0)
     }
 
-val Context.statusBarHeight: Int
-    @SuppressLint("DiscouragedApi", "InternalInsetResource")
-    get() {
-        if (Build.BOARD == "windows") {
-            return 0
-        }
-        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return resources.getDimensionPixelSize(resourceId)
-    }
-
-val Context.navigationBarHeight: Int
-    @SuppressLint("DiscouragedApi", "InternalInsetResource")
-    get() {
-        val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-        return resources.getDimensionPixelSize(resourceId)
-    }
-
 fun Context.share(text: String, title: String = getString(R.string.share)) {
     kotlin.runCatching {
         val intent = Intent(Intent.ACTION_SEND)
