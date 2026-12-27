@@ -32,6 +32,7 @@ import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.BookType
 import io.legado.app.constant.EventBus
+import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookProgress
@@ -49,6 +50,8 @@ import io.legado.app.model.localBook.PdfFile
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.book.manga.config.MangaColorFilterConfig
 import io.legado.app.ui.book.manga.config.MangaColorFilterDialog
 import io.legado.app.ui.book.manga.config.MangaEpaperDialog
@@ -78,6 +81,7 @@ import io.legado.app.utils.getCompatColor
 import io.legado.app.utils.gone
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.toggleSystemBar
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -506,6 +510,8 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
     override fun showLoading() {
         lifecycleScope.launch {
             contentUpdateId++
+            binding.llLoading.isVisible = true
+            binding.llRetry.isGone = true
             binding.flLoading.isVisible = true
         }
     }
@@ -616,7 +622,7 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
         onSuccess: () -> Unit,
     ) {
         if (book.isImage) {
-            binding.flLoading.isVisible = true
+            showLoading()
             viewModel.changeTo(book, toc, onSuccess)
         } else {
             toastOnUi("所选择的源不是漫画源")
@@ -807,6 +813,30 @@ class ReadMangaActivity : VMBaseActivity<ActivityMangaBinding, ReadMangaViewMode
                 putExtra("author", it.author)
             }
         }
+    }
+
+    override fun showLogin() {
+        val source = ReadManga.bookSource ?: return
+        startActivity<SourceLoginActivity> {
+            putExtra("type", "bookSource")
+            putExtra("key", source.bookSourceUrl)
+            ReadManga.book?.bookUrl?.let { putExtra("bookUrl", it) }
+        }
+    }
+
+    override fun openSourceEditActivity() {
+        val source = ReadManga.bookSource ?: return
+        startActivity<BookSourceEditActivity> {
+            putExtra("sourceUrl", source.bookSourceUrl)
+        }
+    }
+
+    override fun disableSource() {
+        val source = ReadManga.bookSource ?: return
+        lifecycleScope.launch(IO) {
+            appDb.bookSourceDao.enable(source.bookSourceUrl, false)
+        }
+        toastOnUi(getString(R.string.disable_book_source))
     }
 
     override fun upSystemUiVisibility(menuIsVisible: Boolean) {

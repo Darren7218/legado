@@ -398,8 +398,10 @@ class HttpReadAloudService : BaseReadAloudService(),
                     withContext(Main) { armParagraphPrefetch(request) }
                 } finally {
                     downloaderChannel.close()
+                    withContext(NonCancellable) {
+                        worker?.join()
+                    }
                 }
-                worker?.join()
             }
         }.onError {
             if (it !is CancellationException && isParagraphRequestActive(request)) {

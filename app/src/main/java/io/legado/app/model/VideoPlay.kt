@@ -274,6 +274,7 @@ object VideoPlay : CoroutineScope by MainScope(){
             return
         }
         videoTitle = chapter.title
+        postEvent(EventBus.VIDEO_SUB_TITLE, videoTitle ?: appCtx.getString(R.string.data_loading))
         val bookSource = source as? BookSource ?: run {
             isLoading = false
             appCtx.toastOnUi("未找到书源")
@@ -567,8 +568,11 @@ object VideoPlay : CoroutineScope by MainScope(){
                 book.durChapterTime = durTime
                 book.durVolumeIndex = durVolumeIndex
                 book.chapterInVolumeIndex = chapterInVolumeIndex
-                val durChapterIndex = if (volumes.isEmpty()) chapterInVolumeIndex else
-                    (durVolume?.index ?: 0) + chapterInVolumeIndex + 1
+                val durChapterIndex = when {
+                    volumes.isEmpty() -> chapterInVolumeIndex
+                    episodes.isNullOrEmpty() -> durVolume?.index ?: 0
+                    else -> (durVolume?.index ?: 0) + chapterInVolumeIndex + 1
+                }
                 book.durChapterIndex = durChapterIndex
                 book.durChapterPos = durPos
                 val chapter = toc?.getOrNull(durChapterIndex)

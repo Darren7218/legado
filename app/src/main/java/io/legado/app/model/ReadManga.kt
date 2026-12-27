@@ -139,6 +139,7 @@ object ReadManga : CoroutineScope by MainScope() {
             rateLimiter = ConcurrentRateLimiter(it)
         } ?: let {
             bookSource = null
+            rateLimiter = ConcurrentRateLimiter(null)
         }
     }
 
@@ -248,16 +249,16 @@ object ReadManga : CoroutineScope by MainScope() {
         }
         val initialOffset = chapter.index - durChapterIndex
         if (content == null) {
-            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail(errorMsg) }
+            if (initialOffset == 0 || initialOffset == 1) withContext(Main) { mCallback?.loadFail(errorMsg) }
             return
         }
         if (content.isEmpty() && !chapter.isVolume) {
-            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail("正文内容为空") }
+            if (initialOffset == 0 || initialOffset == 1) withContext(Main) { mCallback?.loadFail("正文内容为空") }
             return
         }
         val mangaChapter = getManageChapter(chapter, content)
         if (mangaChapter.imageCount == 0 && !chapter.isVolume) {
-            if (initialOffset == 0) withContext(Main) { mCallback?.loadFail("正文没有图片") }
+            if (initialOffset == 0 || initialOffset == 1) withContext(Main) { mCallback?.loadFail("正文没有图片") }
             return
         }
         withContext(Main) {

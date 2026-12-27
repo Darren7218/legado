@@ -478,6 +478,7 @@ object AudioPlay : CoroutineScope by MainScope() {
             .onSuccess { content ->
                 val content = content.trim()
                 if (content.isEmpty()) {
+                    upLoading(false)
                     appCtx.toastOnUi("未获取到资源链接")
                 } else {
                     contentLoadFinish(book.bookUrl, chapter, content, generation)
@@ -486,6 +487,7 @@ object AudioPlay : CoroutineScope by MainScope() {
                 AppLog.put("获取资源链接出错\n$it", it, true)
                 upLoading(false)
             }.onCancel {
+                upLoading(false)
                 removeLoading(chapter.index)
             }.onFinally {
                 callback?.upLyric(durLyric)
@@ -767,7 +769,14 @@ object AudioPlay : CoroutineScope by MainScope() {
         val generation = stopPlayAndGetGeneration()
         val changed = synchronized(this) {
             if (generation == playbackGeneration.get() && durChapterIndex > 0) {
-                durChapterIndex -= 1
+                var targetIndex = durChapterIndex - 1
+                val bookUrl = book?.bookUrl
+                if (bookUrl != null) {
+                    while (targetIndex > 0 && appDb.bookChapterDao.getChapter(bookUrl, targetIndex)?.isVolume == true) {
+                        targetIndex--
+                    }
+                }
+                durChapterIndex = targetIndex
                 durChapterPos = 0
                 durPlayUrl = ""
                 durMediaUrl = ""

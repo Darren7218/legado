@@ -250,6 +250,11 @@ class TTSReadAloudService : BaseReadAloudService() {
                 }
                 added = true
             }
+            if (!added && isCurrentPlayback(sessionId)) {
+                callbackHandler.post {
+                    if (isCurrentPlayback(sessionId)) nextChapter(auto = true)
+                }
+            }
         }.onError {
             if (isCurrentPlayback(sessionId)) {
                 AppLog.put("tts朗读出错\n${it.localizedMessage}", it, true)
@@ -304,6 +309,7 @@ class TTSReadAloudService : BaseReadAloudService() {
      */
     override fun resumeReadAloud() {
         super.resumeReadAloud()
+        if (pause) return
         play()
     }
 

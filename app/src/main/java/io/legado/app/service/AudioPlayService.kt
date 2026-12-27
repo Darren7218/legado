@@ -243,7 +243,14 @@ class AudioPlayService : BaseService(),
             try {
                 val loaded = target.get()
                 if (loaded.width > 16 && loaded.height > 16) {
-                    loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                    val config = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        loaded.config == Bitmap.Config.HARDWARE
+                    ) {
+                        Bitmap.Config.ARGB_8888
+                    } else {
+                        loaded.config ?: Bitmap.Config.ARGB_8888
+                    }
+                    loaded.copy(config, false)
                 } else {
                     null
                 }
@@ -424,7 +431,7 @@ class AudioPlayService : BaseService(),
                     position = startPosition
                     if (!requestFocus()) {
                         AudioPlay.upLoading(false)
-                        pause(abandonFocus = false)
+                        pause(abandonFocus = false, savePosition = false)
                         return@runIfPlaybackCurrent
                     }
                     if (useWakeLock) {
@@ -471,7 +478,7 @@ class AudioPlayService : BaseService(),
     /**
      * 暂停播放
      */
-    private fun pause(abandonFocus: Boolean = true) {
+    private fun pause(abandonFocus: Boolean = true, savePosition: Boolean = true) {
         if (useWakeLock) {
             releaseLocksSafely()
         }
@@ -482,9 +489,11 @@ class AudioPlayService : BaseService(),
                 abandonFocus()
             }
             upPlayProgressJob?.cancel()
-            position = exoPlayer.currentPosition.toInt()
-            AudioPlay.playPositionChanged(position)
-            if (exoPlayer.isPlaying) exoPlayer.pause()
+            if (savePosition && exoPlayer.playbackState != Player.STATE_IDLE) {
+                position = exoPlayer.currentPosition.toInt()
+                AudioPlay.playPositionChanged(position)
+            }
+            exoPlayer.pause()
             upMediaSessionPlaybackState(MediaPlaybackState.PAUSED)
             AudioPlay.status = Status.PAUSE
             postEvent(EventBus.AUDIO_STATE, Status.PAUSE)

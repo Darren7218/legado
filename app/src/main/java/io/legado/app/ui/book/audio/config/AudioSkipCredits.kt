@@ -11,8 +11,12 @@ import io.legado.app.data.entities.Book
 import io.legado.app.databinding.DialogAudioSkipCreditsBinding
 import io.legado.app.help.book.savePreservingCustomCoverUrl
 import io.legado.app.help.config.AppConfig
+import io.legado.app.model.AudioPlay
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.viewbindingdelegate.viewBinding
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
 class AudioSkipCredits : BaseDialogFragment(R.layout.dialog_audio_skip_credits) {
@@ -28,11 +32,14 @@ class AudioSkipCredits : BaseDialogFragment(R.layout.dialog_audio_skip_credits) 
         }
     }
 
-    private val book: Book by lazy {
-        bookRef?.get() ?: throw IllegalStateException("Book reference lost")
-    }
- 
+    private val bookOrNull: Book?
+        get() = bookRef?.get() ?: AudioPlay.book
+
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        if (bookOrNull == null) {
+            dismissAllowingStateLoss()
+            return
+        }
         initData()
         initView()
     }
@@ -44,8 +51,9 @@ class AudioSkipCredits : BaseDialogFragment(R.layout.dialog_audio_skip_credits) 
     }
 
     private fun initData() {
+        val currentBook = bookOrNull ?: return
         binding.run {
-            rgScope.check(if (book.isAudioSkipUsingGlobal()) R.id.rb_global else R.id.rb_book)
+            rgScope.check(if (currentBook.isAudioSkipUsingGlobal()) R.id.rb_global else R.id.rb_book)
             updateValues()
         }
     }
@@ -53,27 +61,31 @@ class AudioSkipCredits : BaseDialogFragment(R.layout.dialog_audio_skip_credits) 
     private fun initView() {
         binding.run {
             rgScope.setOnCheckedChangeListener { _, checkedId ->
-                book.setAudioSkipUsingGlobal(checkedId == R.id.rb_global)
+                bookOrNull?.setAudioSkipUsingGlobal(checkedId == R.id.rb_global)
                 updateValues()
             }
             openCredits.onChanged = {
                 if (rbGlobal.isChecked) AppConfig.audioSkipOpenCredits = it
-                else book.setOpenCredits(it)
+                else bookOrNull?.setOpenCredits(it)
             }
             closeCredits.onChanged = {
                 if (rbGlobal.isChecked) AppConfig.audioSkipCloseCredits = it
-                else book.setCloseCredits(it)
+                else bookOrNull?.setCloseCredits(it)
             }
         }
     }
 
     private fun updateValues() = binding.run {
-        openCredits.progress = book.getOpenCredits()
-        closeCredits.progress = book.getCloseCredits()
+        val currentBook = bookOrNull ?: return@run
+        openCredits.progress = currentBook.getOpenCredits()
+        closeCredits.progress = currentBook.getCloseCredits()
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        book.savePreservingCustomCoverUrl()
+        val currentBook = bookOrNull ?: return
+        CoroutineScope(Dispatchers.IO).launch {
+            currentBook.savePreservingCustomCoverUrl()
+        }
     }
 }

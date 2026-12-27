@@ -864,11 +864,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 { context.longToastOnUi(context.getString(R.string.sync_book_progress_success)) })
 
             13 -> {
-                if (BaseReadAloudService.isPlay()) {
-                    ReadAloud.pause(context)
-                } else {
-                    ReadAloud.resume(context)
-                }
+                callBack.onClickReadAloud()
             }
         }
     }
@@ -1292,5 +1288,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
         fun openSearchActivity(searchWord: String?)
         fun upSystemUiVisibility()
         fun sureNewProgress(progress: BookProgress)
+        fun onClickReadAloud()
     }
 }

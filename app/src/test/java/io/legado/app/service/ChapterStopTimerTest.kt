@@ -90,6 +90,6 @@ class ChapterStopTimerTest {
         assertTrue(base.contains("IntentAction.next -> nextChapter()"))
         assertTrue(base.contains("open fun nextChapter(auto: Boolean = false)"))
         assertTrue(http.contains("nextChapter(auto = true)"))
-        assertEquals(2, Regex("nextChapter\\(auto = true\\)").findAll(tts).count())
+        assertEquals(3, Regex("nextChapter\\(auto = true\\)").findAll(tts).count())
     }
 }

@@ -217,8 +217,10 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud),
     }
 
     private fun upSeekTimer() {
-        binding.seekTimer.post {
-            binding.seekTimer.progress = when {
+        val seekTimer = binding.seekTimer
+        seekTimer.post {
+            if (!isAdded || view == null) return@post
+            seekTimer.progress = when {
                 BaseReadAloudService.timeMinute > 0 -> BaseReadAloudService.timeMinute
                 BaseReadAloudService.chapterToStop > 0 -> 0
                 else -> AppConfig.ttsTimer

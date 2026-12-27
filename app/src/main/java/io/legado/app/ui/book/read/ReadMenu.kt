@@ -114,27 +114,28 @@ class ReadMenu @JvmOverloads constructor(
         .setPressedColor(ColorUtils.darkenColor(bgColor))
         .create()
     private var onMenuOutEnd: (() -> Unit)? = null
+    private var menuAnimGeneration = 0L
     private val showBrightnessView
         get() = context.getPrefBoolean(
             PreferKey.showBrightnessView,
             true
         )
     private val menuInListener = object : Animation.AnimationListener {
+        private var startedGeneration = -1L
+
         override fun onAnimationStart(animation: Animation) {
+            startedGeneration = menuAnimGeneration
             binding.tvSourceAction.text =
                 ReadBook.bookSource?.bookSourceName ?: context.getString(R.string.book_source)
             binding.tvSourceAction.isGone = ReadBook.isLocalBook
-            ReadBook.bookSource?.let {
-                if (it.customButton) {
-                    binding.tvCustomBtn.visibility = VISIBLE
-                }
-            }
+            binding.tvCustomBtn.isVisible = ReadBook.bookSource?.customButton == true
             callBack.upSystemUiVisibility()
             binding.llBrightness.visible(showBrightnessView)
         }
 
         @SuppressLint("RtlHardcoded")
         override fun onAnimationEnd(animation: Animation) {
+            if (startedGeneration != menuAnimGeneration) return
             binding.vwMenuBg.setOnClickListener { runMenuOut() }
             callBack.upSystemUiVisibility()
             if (!LocalConfig.readMenuHelpVersionIsLast) {
@@ -145,18 +146,24 @@ class ReadMenu @JvmOverloads constructor(
         override fun onAnimationRepeat(animation: Animation) = Unit
     }
     private val menuOutListener = object : Animation.AnimationListener {
+        private var startedGeneration = -1L
+
         override fun onAnimationStart(animation: Animation) {
+            startedGeneration = menuAnimGeneration
             isMenuOutAnimating = true
             binding.vwMenuBg.setOnClickListener(null)
         }
 
         override fun onAnimationEnd(animation: Animation) {
+            if (startedGeneration != menuAnimGeneration) return
             this@ReadMenu.invisible()
             binding.titleBar.invisible()
             binding.bottomMenu.invisible()
             canShowMenu = false
             isMenuOutAnimating = false
-            onMenuOutEnd?.invoke()
+            val endCallback = onMenuOutEnd
+            onMenuOutEnd = null
+            endCallback?.invoke()
             callBack.upSystemUiVisibility()
         }
 
@@ -373,6 +380,9 @@ class ReadMenu @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        menuAnimGeneration++
+        isMenuOutAnimating = false
+        onMenuOutEnd = null
         contentObserver?.let {
             context.contentResolver.unregisterContentObserver(it)
             contentObserver = null
@@ -380,6 +390,11 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
+        menuAnimGeneration++
+        isMenuOutAnimating = false
+        onMenuOutEnd = null
+        binding.titleBar.clearAnimation()
+        binding.bottomMenu.clearAnimation()
         val showMemo = context.getPrefBoolean(PreferKey.showBookMemo, false)
         binding.llMemo.isVisible = showMemo
         binding.memoSpacer.isVisible = showMemo
@@ -403,6 +418,9 @@ class ReadMenu @JvmOverloads constructor(
         callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
+            menuAnimGeneration++
+            binding.titleBar.clearAnimation()
+            binding.bottomMenu.clearAnimation()
             if (anim) {
                 binding.titleBar.startAnimation(menuTopOut)
                 binding.bottomMenu.startAnimation(menuBottomOut)

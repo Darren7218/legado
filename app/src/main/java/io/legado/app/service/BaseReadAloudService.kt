@@ -864,7 +864,7 @@ abstract class BaseReadAloudService : BaseService(),
                     val paragraphs = it.getParagraphs(true)
                     if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber++
                 }
-                if (readAloudNumber < it.getReadLength(pageIndex)) {
+                if (pageIndex > 0 && readAloudNumber < it.getReadLength(pageIndex)) {
                     pageIndex--
                     ReadBook.moveToPrevPage(syncReadAloudFollow = true)
                 }
@@ -891,12 +891,20 @@ abstract class BaseReadAloudService : BaseService(),
             readAloudNumber += contentList[nowSpeak].length.plus(1) - paragraphStartPos
             paragraphStartPos = 0
             nowSpeak++
+            while (nowSpeak < contentList.size - 1 && contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                readAloudNumber += contentList[nowSpeak].length.plus(1)
+                nowSpeak++
+            }
+            if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
+                nextChapter()
+                return
+            }
             textChapter?.let {
                 if (readAloudByPage) {
                     val paragraphs = it.getParagraphs(true)
                     if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber--
                 }
-                if (pageIndex + 1 < it.pageSize
+                while (pageIndex + 1 < it.pageSize
                     && readAloudNumber >= it.getReadLength(pageIndex + 1)
                 ) {
                     pageIndex++
@@ -1355,7 +1363,7 @@ abstract class BaseReadAloudService : BaseService(),
                 } else {
                     upTtsProgress(0)
                 }
-                play()
+                if (pause) pageChanged = true else play()
             } else {
                 toLast = false
                 stopSelf()

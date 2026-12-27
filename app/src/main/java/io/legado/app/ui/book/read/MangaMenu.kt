@@ -13,22 +13,22 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import io.legado.app.R
 import io.legado.app.databinding.ViewMangaMenuBinding
+import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.getSourceType
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.model.ReadManga
 import io.legado.app.ui.browser.WebViewActivity
+import io.legado.app.ui.widget.popupActionMenu
 import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
 import io.legado.app.utils.ColorUtils
-import io.legado.app.utils.ConstraintModify
 import io.legado.app.utils.activity
 import io.legado.app.utils.applyNavigationBarPadding
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.gone
 import io.legado.app.utils.invisible
 import io.legado.app.utils.loadAnimation
-import io.legado.app.utils.modifyBegin
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.visible
@@ -53,15 +53,20 @@ class MangaMenu @JvmOverloads constructor(
         loadAnimation(context, R.anim.anim_readbook_bottom_out)
     }
     private var isMenuOutAnimating = false
+    private var menuAnimGeneration = 0L
     private var bgColor = context.bottomBackground
 
     private val menuOutListener = object : Animation.AnimationListener {
+        private var startedGeneration = -1L
+
         override fun onAnimationStart(animation: Animation) {
+            startedGeneration = menuAnimGeneration
             isMenuOutAnimating = true
             binding.vwMenuBg.setOnClickListener(null)
         }
 
         override fun onAnimationEnd(animation: Animation) {
+            if (startedGeneration != menuAnimGeneration) return
             this@MangaMenu.invisible()
             binding.titleBar.invisible()
             binding.bottomMenu.invisible()
@@ -73,15 +78,17 @@ class MangaMenu @JvmOverloads constructor(
         override fun onAnimationRepeat(animation: Animation) = Unit
     }
     private val menuInListener = object : Animation.AnimationListener {
+        private var startedGeneration = -1L
+
         override fun onAnimationStart(animation: Animation) {
-            binding.tvSourceAction.text =
-                ReadManga.bookSource?.bookSourceName ?: context.getString(R.string.book_source)
+            startedGeneration = menuAnimGeneration
+            upBookView()
             callBack.upSystemUiVisibility(true)
-            binding.tvSourceAction.isGone = false
         }
 
         @SuppressLint("RtlHardcoded")
         override fun onAnimationEnd(animation: Animation) {
+            if (startedGeneration != menuAnimGeneration) return
             binding.run {
                 vwMenuBg.setOnClickListener { runMenuOut() }
             }
@@ -111,25 +118,29 @@ class MangaMenu @JvmOverloads constructor(
         } else {
             titleBarAddition.gone()
         }
-        upBrightnessVwPos()
-        /**
-         * 确保视图不被导航栏遮挡
-         */
         bottomMenu.applyNavigationBarPadding(withInitialPadding = true)
     }
 
-    private fun upBrightnessVwPos() {
-        if (AppConfig.brightnessVwPos) {
-            binding.root.modifyBegin()
-                .clear(R.id.ll_brightness, ConstraintModify.Anchor.LEFT)
-                .rightToRightOf(R.id.ll_brightness, R.id.vw_menu_root)
-                .commit()
-        } else {
-            binding.root.modifyBegin()
-                .clear(R.id.ll_brightness, ConstraintModify.Anchor.RIGHT)
-                .leftToLeftOf(R.id.ll_brightness, R.id.vw_menu_root)
-                .commit()
-        }
+    fun upBookView() = binding.run {
+        val book = ReadManga.book
+        titleBar.title = book?.name ?: ""
+        val chapter = ReadManga.curMangaChapter?.chapter
+        tvChapterName.text = chapter?.title ?: ""
+        tvChapterName.isGone = chapter == null
+        val isLocal = book?.isLocal == true
+        tvChapterUrl.text = chapter?.url ?: ""
+        tvChapterUrl.isGone = isLocal || chapter?.url.isNullOrBlank()
+        tvPre.isEnabled = ReadManga.durChapterIndex > 0
+        tvNext.isEnabled = ReadManga.durChapterIndex + 1 < ReadManga.chapterSize
+        tvSourceAction.text = ReadManga.bookSource?.bookSourceName
+            ?: context.getString(R.string.book_source)
+        tvSourceAction.isGone = isLocal || ReadManga.bookSource == null
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        menuAnimGeneration++
+        isMenuOutAnimating = false
     }
 
     private fun initAnimation() {
@@ -142,6 +153,9 @@ class MangaMenu @JvmOverloads constructor(
             return
         }
         if (this.isVisible) {
+            menuAnimGeneration++
+            binding.titleBar.clearAnimation()
+            binding.bottomMenu.clearAnimation()
             if (anim) {
                 binding.titleBar.startAnimation(menuTopOut)
                 binding.bottomMenu.startAnimation(menuBottomOut)
@@ -153,6 +167,10 @@ class MangaMenu @JvmOverloads constructor(
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
+        menuAnimGeneration++
+        isMenuOutAnimating = false
+        binding.titleBar.clearAnimation()
+        binding.bottomMenu.clearAnimation()
         this.visible()
         binding.titleBar.visible()
         binding.bottomMenu.visible()
@@ -209,6 +227,20 @@ class MangaMenu @JvmOverloads constructor(
         tvPre.setOnClickListener {
             ReadManga.moveToPrevChapter(true)
         }
+        tvSourceAction.setOnClickListener {
+            val hasLogin = ReadManga.bookSource?.hasLogin() == true
+            popupActionMenu(context) {
+                item(context.getString(R.string.login), "login", hasLogin)
+                item(context.getString(R.string.edit_book_source), "editSource")
+                item(context.getString(R.string.disable_book_source), "disableSource")
+            }.show(tvSourceAction) { action ->
+                when (action) {
+                    "login" -> callBack.showLogin()
+                    "editSource" -> callBack.openSourceEditActivity()
+                    "disableSource" -> callBack.disableSource()
+                }
+            }
+        }
 
         seekReadPage.setOnSeekBarChangeListener(object : SeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
@@ -244,6 +276,9 @@ class MangaMenu @JvmOverloads constructor(
         fun openBookInfoActivity()
         fun upSystemUiVisibility(menuIsVisible: Boolean)
         fun skipToPage(index: Int)
+        fun showLogin()
+        fun openSourceEditActivity()
+        fun disableSource()
     }
 
 }

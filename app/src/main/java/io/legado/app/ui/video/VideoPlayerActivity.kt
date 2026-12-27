@@ -110,10 +110,12 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         view
     }
     private var pooledWebView: PooledWebView? = null
-    private val imgAvailableWidth by lazy {
-        val textView = introTextView
-        textView.width - textView.paddingLeft - textView.paddingRight - 8.dpToPx()
-    }
+    private val imgAvailableWidth: Int
+        get() {
+            val textView = introTextView
+            val raw = textView.width - textView.paddingLeft - textView.paddingRight - 8.dpToPx()
+            return if (raw > 0) raw else (resources.displayMetrics.widthPixels - 32.dpToPx()).coerceAtLeast(1)
+        }
     private var initGetter = false
     private val glideImageGetter by lazy {
         initGetter = true
@@ -166,7 +168,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 } else {
                     binding.chapters.visibility = View.VISIBLE
                     val adapter = binding.chapters.adapter as? ChapterAdapter
-                    adapter?.updateData(VideoPlay.episodes)
+                    if (adapter == null) {
+                        showToc(VideoPlay.episodes!!)
+                    } else {
+                        adapter.updateData(VideoPlay.episodes)
+                    }
                 }
                 upView()
                 VideoPlay.startPlay(playerView)
@@ -195,10 +201,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         }
         playerView.enlargeImageRes = R.drawable.ic_fullscreen
         if (isNew) {
-            intent.getStringExtra("videoUrl")?.let {
-                VideoPlay.videoUrl = it
-                VideoPlay.singleUrl = true
-            }
+            val videoUrl = intent.getStringExtra("videoUrl")
+            VideoPlay.videoUrl = videoUrl
+            VideoPlay.singleUrl = videoUrl != null
             intent.getStringExtra("videoTitle")?.let {
                 binding.titleBar.title = it
                 VideoPlay.videoTitle = it
@@ -258,11 +263,17 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         binding.data.visible()
         binding.chaptersContainer.visible()
         showBook(book)
-        if (VideoPlay.episodes.isNullOrEmpty()) {
+        binding.ivChapter.setOnClickListener {
+            VideoPlay.book?.bookUrl?.let {
+                tocActivityResult.launch(it)
+            }
+        }
+        val episodes = VideoPlay.episodes
+        if (episodes.isNullOrEmpty()) {
             binding.chapters.gone()
         } else {
             binding.chapters.visible()
-            showToc(VideoPlay.episodes!!)
+            showToc(episodes)
         }
         if (VideoPlay.volumes.isEmpty()) {
             binding.volumes.gone()
@@ -335,7 +346,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
         if (intro.startsWith("<useweb>")) {
             val lastIndex = intro.lastIndexOf("<")
             if (lastIndex < 8) {
+                destroyWeb()
+                binding.tvIntroContainer.removeAllViews()
                 introTextView.text = intro
+                binding.tvIntroContainer.addView(introTextView)
+                isIntroTextViewAttached = true
                 return
             }
             val html = intro.substring(8, lastIndex)
@@ -403,24 +418,21 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                     tvIntro.setTextClassifier(TextClassifier.NO_OP)
                 }
                 val context = this@VideoPlayerActivity
-                val markwon: Markwon
+                val requestManager = Glide.with(context)
+                    .applyDefaultRequestOptions(
+                        RequestOptions()
+                            .override(imgAvailableWidth)
+                            .encodeQuality(88)
+                    )
+                val markwon = Markwon.builder(context)
+                    .usePlugin(GlideImagesPlugin.create(requestManager))
+                    .usePlugin(HtmlPlugin.create())
+                    .usePlugin(TablePlugin.create(context))
+                    .build()
                 val markdown = withContext(IO) {
-                    markwon = Markwon.builder(context)
-                        .usePlugin(
-                            GlideImagesPlugin.create(
-                                Glide.with(context)
-                                    .applyDefaultRequestOptions(
-                                        RequestOptions()
-                                            .override(imgAvailableWidth)
-                                            .encodeQuality(88)
-                                    )
-                            )
-                        )
-                        .usePlugin(HtmlPlugin.create())
-                        .usePlugin(TablePlugin.create(context))
-                        .build()
                     markwon.toMarkdown(mark)
                 }
+                if (isFinishing || isDestroyed) return@launch
                 tvIntro.setMarkdown(
                     markwon,
                     markdown,
@@ -439,11 +451,6 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
     }
 
     private fun showToc(toc: List<BookChapter>) {
-        binding.ivChapter.setOnClickListener {
-            VideoPlay.book?.bookUrl?.let {
-                tocActivityResult.launch(it)
-            }
-        }
         val recyclerView = binding.chapters
         val layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         recyclerView.layoutManager = layoutManager
@@ -473,7 +480,11 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 } else {
                     binding.chapters.visibility = View.VISIBLE
                     val adapter = binding.chapters.adapter as? ChapterAdapter
-                    adapter?.updateData(VideoPlay.episodes)
+                    if (adapter == null) {
+                        showToc(VideoPlay.episodes!!)
+                    } else {
+                        adapter.updateData(VideoPlay.episodes)
+                    }
                 }
                 VideoPlay.saveRead(0)
                 upVolumesView()
@@ -542,7 +553,9 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                 binding.data.visible()
             }
             playerView.postDelayed({
-                playerView.backFromFull(this)
+                if (!isFinishing && !isDestroyed) {
+                    playerView.backFromFull(this)
+                }
             }, if (VideoPlay.isPortraitVideo) 300 else 0)
             upView()
         }
@@ -712,7 +725,7 @@ class VideoPlayerActivity : VMBaseActivity<ActivityVideoPlayerBinding, VideoPlay
                     ) {
                         sendToClip(url)
                     }
-                }
+                } ?: sendToClip(url)
             }
             R.id.menu_open_other_video_player -> {
                 val url = VideoPlay.videoUrl

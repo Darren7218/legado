@@ -1895,6 +1895,8 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
         loadStates = false
         loadReviewSummaryIfNeeded()
+        success?.invoke()
+        Unit
     }
 
     override fun upPageAnim(upRecorder: Boolean) {

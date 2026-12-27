@@ -217,6 +217,9 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         initMediaSession()
         initBroadcastReceiver()
         application.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
+    }
+
+    private fun loadCoverAsync() {
         val book = VideoPlay.book
         val coverPath = book?.getDisplayCover() ?: VideoPlay.getDisplayCover()
         val sourceOrigin = if (book != null) {
@@ -236,7 +239,14 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             try {
                 val loaded = target.get()
                 if (loaded.width > 16 && loaded.height > 16) {
-                    loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)
+                    val config = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                        loaded.config == Bitmap.Config.HARDWARE
+                    ) {
+                        Bitmap.Config.ARGB_8888
+                    } else {
+                        loaded.config ?: Bitmap.Config.ARGB_8888
+                    }
+                    loaded.copy(config, false)
                 } else {
                     null
                 }
@@ -267,6 +277,10 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             return START_NOT_STICKY
         }
         intent.action?.let { action ->
+            if (!playerInitialized || floatingView.parent == null) {
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
             when (action) {
                 IntentAction.pause -> pause()
                 IntentAction.resume -> resume()
@@ -303,6 +317,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
                 if (!initialized) {
                     stopSelfResult(startId)
                 } else {
+                    loadCoverAsync()
                     VideoPlay.startPlay(playerView)
                     VideoPlay.saveRead()
                 }
@@ -315,6 +330,7 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
             if (floatingView.parent == null) {
                 createFloatingWindow()
             }
+            loadCoverAsync()
             VideoPlay.clonePlayState(playerView)
             playerView.setSurfaceToPlay()
             playerView.startAfterPrepared()
@@ -622,8 +638,6 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
                         params.y = (initialY + (event.rawY - initialTouchY)).toInt()
                         updateViewPosition()
                         cancelAnimator()
-                    } else {
-                        isClick = true
                     }
                 }
 
@@ -633,7 +647,12 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
                     } else {
                         startEdgeAnimation()
                     }
+                }
 
+                MotionEvent.ACTION_CANCEL -> {
+                    if (!isClick) {
+                        startEdgeAnimation()
+                    }
                 }
             }
             return false
@@ -759,6 +778,10 @@ class VideoPlayService : BaseService(), AudioManager.OnAudioFocusChangeListener 
         runCatching {
             if (playerInitialized && !handingOffToActivity) {
                 playerView.release()
+            }
+            if (!handingOffToActivity) {
+                VideoPlay.stopLoading()
+                VideoPlay.releaseAllVideos()
             }
         }
         runCatching { notificationManager.cancel(NotificationId.VideoPlayService) }

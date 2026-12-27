@@ -79,6 +79,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
         }.onError {
             val msg = "初始化数据失败\n${it.localizedMessage}"
             AppLog.put(msg, it)
+            ReadManga.loadFail(msg)
         }.onFinally {
             ReadManga.saveRead()
         }
@@ -147,7 +148,23 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
     }
 
     private suspend fun loadChapterListAwait(book: Book): Boolean {
-        val bookSource = ReadManga.bookSource ?: return true
+        if (book.isLocal) {
+            return runCatching {
+                val cList = LocalBook.getChapterList(book)
+                appDb.bookChapterDao.replaceByBook(book.bookUrl, cList)
+                book.update()
+                ReadManga.onChapterListUpdated(book)
+                true
+            }.getOrElse {
+                currentCoroutineContext().ensureActive()
+                ReadManga.loadFail(appCtx.getString(R.string.error_load_toc))
+                false
+            }
+        }
+        val bookSource = ReadManga.bookSource ?: run {
+            ReadManga.loadFail(appCtx.getString(R.string.error_no_source))
+            return false
+        }
         val oldBook = book.copy()
         WebBook.getChapterListAwait(bookSource, book, true).onSuccess { cList ->
             if (oldBook.bookUrl == book.bookUrl) {
@@ -279,6 +296,7 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
             onSuccess()
         }.onError {
             AppLog.put("换源失败\n$it", it, true)
+            ReadManga.loadFail("换源失败: ${it.localizedMessage}")
         }.onFinally {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
@@ -320,11 +338,13 @@ class ReadMangaViewModel(application: Application) : BaseViewModel(application) 
 
     fun refreshContentDur(book: Book) {
         execute {
-            appDb.bookChapterDao.getChapter(book.bookUrl, ReadManga.durChapterIndex)
-                ?.let { chapter ->
-                    BookHelp.delContent(book, chapter)
-                    openChapter(ReadManga.durChapterIndex, ReadManga.durChapterPos)
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, ReadManga.durChapterIndex)
+            if (chapter == null) {
+                ReadManga.loadFail("未找到章节")
+                return@execute
             }
+            BookHelp.delContent(book, chapter)
+            openChapter(ReadManga.durChapterIndex, ReadManga.durChapterPos)
         }
     }
 

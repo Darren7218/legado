@@ -356,6 +356,7 @@ class AudioPlayActivity :
         observeEventSticky<AudioPlay.PlayMode>(EventBus.PLAY_MODE_CHANGED) {
             playMode = it
             updatePlayModeIcon()
+            updateSkipButtonsEnabled()
         }
         binding.playerProgress.setOnSeekBarChangeListener(object : SeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
@@ -419,6 +420,13 @@ class AudioPlayActivity :
         binding.ivPlayMode.setImageResource(playMode.iconRes)
     }
 
+    private fun updateSkipButtonsEnabled() {
+        binding.ivSkipPrevious.isEnabled = AudioPlay.durChapterIndex > 0
+        binding.ivSkipNext.isEnabled = AudioPlay.simulatedChapterSize > 0 &&
+            (playMode != AudioPlay.PlayMode.LIST_END_STOP ||
+                AudioPlay.durChapterIndex < AudioPlay.simulatedChapterSize - 1)
+    }
+
     private fun upCover(path: String?) {
         val sourceOrigin = AudioPlay.book?.getCoverSourceOrigin()
         BookCover.load(this, path, sourceOrigin = sourceOrigin) {
@@ -477,8 +485,8 @@ class AudioPlayActivity :
     private fun playButton(noLyr: Boolean = true) {
         val status = AudioPlay.status
         when (status) {
-            Status.PLAY if noLyr -> {
-                AudioPlay.pause(this)
+            Status.PLAY -> {
+                if (noLyr) AudioPlay.pause(this)
             }
             Status.PAUSE -> {
                 AudioPlay.resume(this)
@@ -595,9 +603,7 @@ class AudioPlayActivity :
             } else {
                 binding.tvChapterIndex.gone()
             }
-            binding.ivSkipPrevious.isEnabled = AudioPlay.durChapterIndex > 0
-            binding.ivSkipNext.isEnabled =
-                AudioPlay.durChapterIndex < AudioPlay.simulatedChapterSize - 1
+            updateSkipButtonsEnabled()
         }
         observeEventSticky<Int>(EventBus.AUDIO_SIZE) {
             binding.playerProgress.max = it

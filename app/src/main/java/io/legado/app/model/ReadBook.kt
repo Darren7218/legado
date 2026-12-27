@@ -1293,7 +1293,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 success?.invoke()
             }
         } else {
-            callBack?.upContent()
+            callBack?.upContent(success = success)
         }
         if (nextTextChapter == null) {
             loadContent(durChapterIndex + 1)

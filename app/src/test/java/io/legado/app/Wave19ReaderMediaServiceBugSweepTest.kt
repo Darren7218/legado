@@ -34,7 +34,8 @@ class Wave19ReaderMediaServiceBugSweepTest {
     @Test
     fun mediaServiceAndReaderModelFixesMatchContracts() {
         val audioService = readRepoFile("app/src/main/java/io/legado/app/service/AudioPlayService.kt")
-        assertTrue(audioService.contains("loaded.copy(loaded.config ?: Bitmap.Config.ARGB_8888, false)"))
+        assertTrue(audioService.contains("loaded.config == Bitmap.Config.HARDWARE"))
+        assertTrue(audioService.contains("loaded.copy(config, false)"))
         assertTrue(audioService.contains("Glide.with(this@AudioPlayService).clear(target)"))
 
         val videoService = readRepoFile("app/src/main/java/io/legado/app/service/VideoPlayService.kt")

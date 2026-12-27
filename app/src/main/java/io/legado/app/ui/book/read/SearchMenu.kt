@@ -42,6 +42,7 @@ class SearchMenu @JvmOverloads constructor(
             .setPressedColor(ColorUtils.darkenColor(bgColor)).create()
     private var onMenuOutEnd: (() -> Unit)? = null
     private var isMenuOutAnimating = false
+    private var menuAnimGeneration = 0L
 
     private val searchResultList: MutableList<SearchResult> = mutableListOf()
     private var currentSearchResultIndex: Int = -1
@@ -94,7 +95,19 @@ class SearchMenu @JvmOverloads constructor(
     }
 
 
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        menuAnimGeneration++
+        isMenuOutAnimating = false
+        onMenuOutEnd = null
+    }
+
     fun runMenuIn() {
+        menuAnimGeneration++
+        isMenuOutAnimating = false
+        onMenuOutEnd = null
+        binding.llBottomMenu.clearAnimation()
+        callBack.onMenuShow()
         this.visible()
         binding.llBottomMenu.visible()
         binding.vwMenuBg.visible()
@@ -105,8 +118,11 @@ class SearchMenu @JvmOverloads constructor(
         if (isMenuOutAnimating) {
             return
         }
+        callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
+            menuAnimGeneration++
+            binding.llBottomMenu.clearAnimation()
             binding.llBottomMenu.startAnimation(menuBottomOut)
         }
     }
@@ -174,7 +190,10 @@ class SearchMenu @JvmOverloads constructor(
     private fun initAnimation() {
         //显示菜单
         menuBottomIn.setAnimationListener(object : Animation.AnimationListener {
+            private var startedGeneration = -1L
+
             override fun onAnimationStart(animation: Animation) {
+                startedGeneration = menuAnimGeneration
                 callBack.upSystemUiVisibility()
                 binding.fabLeft.visible(hasSearchResult)
                 binding.fabRight.visible(hasSearchResult)
@@ -182,6 +201,7 @@ class SearchMenu @JvmOverloads constructor(
 
             @SuppressLint("RtlHardcoded")
             override fun onAnimationEnd(animation: Animation) {
+                if (startedGeneration != menuAnimGeneration) return
                 binding.vwMenuBg.setOnClickListener { runMenuOut() }
                 callBack.upSystemUiVisibility()
             }
@@ -191,18 +211,25 @@ class SearchMenu @JvmOverloads constructor(
 
         //隐藏菜单
         menuBottomOut.setAnimationListener(object : Animation.AnimationListener {
+            private var startedGeneration = -1L
+
             override fun onAnimationStart(animation: Animation) {
+                startedGeneration = menuAnimGeneration
                 isMenuOutAnimating = true
                 binding.vwMenuBg.setOnClickListener(null)
             }
 
             override fun onAnimationEnd(animation: Animation) {
+                if (startedGeneration != menuAnimGeneration) return
                 isMenuOutAnimating = false
+                this@SearchMenu.invisible()
                 binding.llBottomMenu.invisible()
                 binding.vwMenuBg.invisible()
                 binding.vwMenuBg.setOnClickListener { runMenuOut() }
 
-                onMenuOutEnd?.invoke()
+                val endCallback = onMenuOutEnd
+                onMenuOutEnd = null
+                endCallback?.invoke()
                 callBack.upSystemUiVisibility()
             }
 
