@@ -434,8 +434,8 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
         position: Int,
         payloads: MutableList<Any>
     ) {
-        if (!isHeader(holder.layoutPosition) && !isFooter(holder.layoutPosition)) {
-            getItemByLayoutPosition(holder.layoutPosition)?.let { item ->
+        if (!isHeader(position) && !isFooter(position)) {
+            getItemByLayoutPosition(position)?.let { item ->
                 convert(holder, holder.binding as VB, item, payloads)
             }
         }
@@ -444,14 +444,20 @@ abstract class RecyclerAdapter<ITEM, VB : ViewBinding>(protected val context: Co
     private fun registerItemListener(holder: ItemViewHolder) {
         holder.itemView.setOnClickListener {
             val listener = itemClickListener ?: return@setOnClickListener
-            getItemByLayoutPosition(holder.layoutPosition)?.let {
+            val pos = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
+            getItemByLayoutPosition(pos)?.let {
                 listener.invoke(holder, it)
             }
         }
 
         holder.itemView.onLongClick {
             val listener = itemLongClickListener ?: return@onLongClick
-            getItemByLayoutPosition(holder.layoutPosition)?.let {
+            val pos = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
+            getItemByLayoutPosition(pos)?.let {
                 listener.invoke(holder, it)
             }
         }

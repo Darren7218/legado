@@ -106,7 +106,8 @@ fun Fragment.startActivityForBook(
         !book.isLocal && book.isImage && AppConfig.showMangaUi -> ReadMangaActivity::class.java
         else -> ReadBookActivity::class.java
     }
-    val intent = Intent(requireActivity(), cls)
+    val hostActivity = activity ?: return
+    val intent = Intent(hostActivity, cls)
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     intent.putExtra("bookUrl", book.bookUrl)
     intent.apply(configIntent)

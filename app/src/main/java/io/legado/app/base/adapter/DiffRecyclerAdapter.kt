@@ -140,7 +140,7 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
         position: Int,
         payloads: MutableList<Any>
     ) {
-        getItem(holder.layoutPosition)?.let {
+        getItem(position)?.let {
             convert(holder, holder.binding as VB, it, payloads)
         }
     }
@@ -148,14 +148,20 @@ abstract class DiffRecyclerAdapter<ITEM, VB : ViewBinding>(protected val context
     private fun registerItemListener(holder: ItemViewHolder) {
         holder.itemView.setOnClickListener {
             val listener = itemClickListener ?: return@setOnClickListener
-            getItem(holder.layoutPosition)?.let {
+            val pos = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
+            getItem(pos)?.let {
                 listener.invoke(holder, it)
             }
         }
 
         holder.itemView.onLongClick {
             val listener = itemLongClickListener ?: return@onLongClick
-            getItem(holder.layoutPosition)?.let {
+            val pos = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
+            getItem(pos)?.let {
                 listener.invoke(holder, it)
             }
         }

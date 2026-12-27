@@ -77,7 +77,10 @@ class SearchAdapter(context: Context, val callBack: CallBack) :
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemSearchBinding) {
         binding.root.setOnClickListener {
-            getItem(holder.layoutPosition)?.let {
+            val pos = holder.bindingAdapterPosition
+                .takeIf { it != androidx.recyclerview.widget.RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
+            getItem(pos)?.let {
                 callBack.showBookInfo(it.name, it.author, it.bookUrl)
             }
         }

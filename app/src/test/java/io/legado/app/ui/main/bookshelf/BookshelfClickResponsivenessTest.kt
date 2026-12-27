@@ -50,4 +50,40 @@ class BookshelfClickResponsivenessTest {
         assertTrue(mainActivity.contains("(findTabFragment(getFragmentId(0)) as? BaseBookshelfFragment)?.gotoTop()"))
         assertTrue(mainActivity.contains("(findTabFragment(getFragmentId(0)) as? BookshelfFragment2)"))
     }
+
+    @Test
+    fun `adapters bind by position and reader reopen does not stall on idle queue`() {
+        val diff = readRoot("app/src/main/java/io/legado/app/base/adapter/DiffRecyclerAdapter.kt")
+        assertTrue(diff.contains("getItem(position)?.let"))
+        assertFalse(diff.contains("getItem(holder.layoutPosition)?.let {\n            convert("))
+        assertTrue(diff.contains("val pos = holder.bindingAdapterPosition"))
+
+        val recycler = readRoot("app/src/main/java/io/legado/app/base/adapter/RecyclerAdapter.kt")
+        assertTrue(recycler.contains("if (!isHeader(position) && !isFooter(position))"))
+        assertTrue(recycler.contains("getItemByLayoutPosition(position)?.let"))
+        assertTrue(recycler.contains("val pos = holder.bindingAdapterPosition"))
+
+        val base = readRoot("app/src/main/java/io/legado/app/ui/main/bookshelf/style1/books/BaseBooksAdapter.kt")
+        assertTrue(base.contains("holder.bindingAdapter as? BaseBooksAdapter<*>"))
+
+        val shelf1 = readRoot("app/src/main/java/io/legado/app/ui/main/bookshelf/style1/BookshelfFragment1.kt")
+        assertFalse(shelf1.contains("onlyUpdateRead = group.onlyUpdateRead"))
+
+        val search = readRoot("app/src/main/java/io/legado/app/ui/book/search/SearchAdapter.kt")
+        assertTrue(search.contains("holder.bindingAdapterPosition"))
+
+        val readBook = readRoot("app/src/main/java/io/legado/app/ui/book/read/ReadBookActivity.kt")
+        assertFalse(readBook.contains("Looper.myQueue().addIdleHandler"))
+        assertTrue(readBook.contains("binding.readView.post"))
+        val onNewIntent = readBook.substringAfter("override fun onNewIntent(intent: Intent)")
+            .substringBefore("override fun onWindowFocusChanged")
+        assertTrue(onNewIntent.contains("viewModel.initReadBookConfig(intent)"))
+
+        val bookInfoVm = readRoot("app/src/main/java/io/legado/app/ui/book/info/BookInfoViewModel.kt")
+        assertTrue(bookInfoVm.contains("保存书籍失败"))
+        assertTrue(bookInfoVm.contains("保存目录失败"))
+
+        val fragExt = readRoot("app/src/main/java/io/legado/app/utils/FragmentExtensions.kt")
+        assertTrue(fragExt.contains("val hostActivity = activity ?: return"))
+    }
 }

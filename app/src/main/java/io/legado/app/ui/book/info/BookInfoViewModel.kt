@@ -536,6 +536,9 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             }
         }.onSuccess {
             success?.invoke()
+        }.onError {
+            AppLog.put("保存书籍失败\n${it.localizedMessage}", it)
+            context.toastOnUi(it.localizedMessage ?: "保存书籍失败")
         }
     }
 
@@ -546,6 +549,9 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             }
         }.onSuccess {
             success?.invoke()
+        }.onError {
+            AppLog.put("保存目录失败\n${it.localizedMessage}", it)
+            context.toastOnUi(it.localizedMessage ?: "保存目录失败")
         }
     }
 

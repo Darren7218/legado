@@ -28,7 +28,7 @@ class ScrollReadPositionContractTest {
         val onPostCreate = activity.substringAfter("override fun onPostCreate")
             .substringBefore("override fun onNewIntent")
         val layout = onPostCreate.indexOf("binding.readView.doOnLayout")
-        val idle = onPostCreate.indexOf("Looper.myQueue().addIdleHandler")
+        val idle = onPostCreate.indexOf("binding.readView.post")
         val init = onPostCreate.indexOf("viewModel.initData(intent)")
 
         assertTrue(layout >= 0)

@@ -80,16 +80,22 @@ abstract class BaseBooksAdapter<VB : ViewBinding>(context: Context) :
 
     protected fun registerBookClickListeners(holder: ItemViewHolder) {
         holder.itemView.setOnClickListener { view ->
-            val owner = view.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>
+            val owner = (holder.bindingAdapter as? BaseBooksAdapter<*>)
+                ?: (view.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>)
                 ?: return@setOnClickListener
             val position = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
             if (position == RecyclerView.NO_POSITION) return@setOnClickListener
             owner.getItem(position)?.let { owner.onBookClick(it) }
         }
         holder.itemView.onLongClick {
-            val owner = holder.itemView.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>
+            val owner = (holder.bindingAdapter as? BaseBooksAdapter<*>)
+                ?: (holder.itemView.getTag(R.id.tag_bookshelf_adapter) as? BaseBooksAdapter<*>)
                 ?: return@onLongClick
             val position = holder.bindingAdapterPosition
+                .takeIf { it != RecyclerView.NO_POSITION }
+                ?: holder.layoutPosition
             if (position == RecyclerView.NO_POSITION) return@onLongClick
             owner.getItem(position)?.let { owner.onBookLongClick(it) }
         }

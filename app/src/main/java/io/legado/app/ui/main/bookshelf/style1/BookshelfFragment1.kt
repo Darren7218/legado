@@ -186,7 +186,6 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
         override fun createFragment(position: Int): Fragment {
             val group = bookGroups[position]
-            onlyUpdateRead = group.onlyUpdateRead
             return BooksFragment(position, group).also {
                 fragmentMap[group.groupId] = it
             }

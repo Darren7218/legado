@@ -661,9 +661,10 @@ class ReadBookActivity : BaseReadBookActivity(),
         viewModel.initReadBookConfig(intent)
         ChapterProvider.clearReviewProviders()
         binding.readView.doOnLayout {
-            Looper.myQueue().addIdleHandler {
-                viewModel.initData(intent)
-                false
+            binding.readView.post {
+                if (!isFinishing && !isDestroyed) {
+                    viewModel.initData(intent)
+                }
             }
         }
         justInitData = true
@@ -678,6 +679,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         editingHighlight = null
         resetBookmarkObserver()
         resetReviewSummaryState()
+        viewModel.initReadBookConfig(intent)
         viewModel.initData(intent)
     }
 
